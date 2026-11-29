@@ -1,5 +1,5 @@
 import os, json, logging, hmac, hashlib, re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl
 from fastapi import FastAPI, Request, HTTPException
@@ -156,7 +156,9 @@ def get_rules(uid):
         return [dict(r) for r in db.execute(text("SELECT id,kind,title,trigger_text,response_text,match_mode,enabled,priority FROM automation_rules WHERE telegram_id=:uid ORDER BY priority DESC,id DESC"),{"uid":uid}).mappings().all()]
 def plan_for(uid):
     if not engine:return "FREE"
-    with engine.begin() as db:p=db.execute(text("SELECT plan_key FROM user_settings WHERE telegram_id=:uid"),{"uid":uid}).scalar()
+    with engine.begin() as db:
+        g=db.execute(text("SELECT plan_key FROM admin_grants WHERE telegram_id=:u AND (expires_at IS NULL OR expires_at>NOW())"),{"u":uid}).scalar()
+        p=g or db.execute(text("SELECT plan_key FROM user_settings WHERE telegram_id=:uid"),{"uid":uid}).scalar()
     return p if p in PLANS else "FREE"
 @app.get("/api/app/rules")
 def get_rules_api(request:Request):
@@ -458,7 +460,7 @@ async def admin_tariff(request:Request):
 async def admin_broadcast(request:Request):
     u=require_user(request);admin_context(u,"broadcast");d=await request.json();msg=str(d.get("message","")).strip()
     if not msg or len(msg)>4000:raise HTTPException(400,"Message required (max 4000 characters)")
-    if not d.get("confirm"):return {"preview":True,"users":len((engine and [] ) or []),"message":msg}
+    if not d.get("confirm"):return {"preview":True,"users":(engine and engine.connect().execute(text("SELECT COUNT(*) FROM users")).scalar() or 0),"message":msg}
     with engine.begin() as db:uids=db.execute(text("SELECT telegram_id FROM users ORDER BY created_at")).scalars().all()
     sent=failed=0
     for uid in uids:
@@ -505,6 +507,10 @@ def valid_webapp_initdata(init_data:str):
 def require_user(request:Request):
     user=valid_webapp_initdata(request.headers.get("X-Telegram-Init-Data",""))
     if not user: raise HTTPException(status_code=401,detail="Open this app from Telegram to authenticate.")
+    if engine:
+        with engine.begin() as db:
+            ban=db.execute(text("SELECT reason FROM admin_bans WHERE telegram_id=:u AND (expires_at IS NULL OR expires_at>NOW())"),{"u":user["id"]}).first()
+        if ban:raise HTTPException(403,detail="Account blocked: "+(ban[0] or "no reason provided"))
     return user
 
 def persist_user(user):
