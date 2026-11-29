@@ -159,4 +159,15 @@ if($('#lang'))$('#lang').value=settings.reply_language||'auto';if($('#timezone')
 const renderBase=render;render=function(){renderBase();if(uiLang)applyUiLanguage();};
 function goto(p){const target=document.querySelector('#nav button[data-page="'+p+'"]');if(target){target.classList.remove('icon-spin');void target.offsetWidth;target.classList.add('icon-spin');setTimeout(()=>target.classList.remove('icon-spin'),650)}page=p;render();$('#sidebar').classList.remove('open');$('#backdrop').classList.remove('show');window.scrollTo({top:0,behavior:'smooth'})}
 $('#guidebtn').onclick=()=>alert('1. Включите автоответы.\\n2. Создайте команды, ключевые слова и сценарии.\\n3. Telegram → Настройки → Telegram Business → Чат-боты: подключите @AvtoXabarApp_bot.\\n4. Задайте график работы и текст Away Reply в Настройках.');$('#probtn').onclick=()=>tg?.openTelegramLink('https://t.me/VelorOfficial');$('#nav').onclick=e=>{let b=e.target.closest('[data-page]');if(b)goto(b.dataset.page)};$('#menubtn').onclick=()=>{$('#sidebar').classList.add('open');$('#backdrop').classList.add('show')};$('#backdrop').onclick=()=>{$('#sidebar').classList.remove('open');$('#backdrop').classList.remove('show')};$('#uilang').value=uiLang||'ru';$('#uilang').onchange=e=>setUiLanguage(e.target.value);refresh();if(uiLang)applyUiLanguage();window.finishPixelLoader?.();
+</script><script>
+(function(){
+ setTimeout(function(){
+  var root=document.getElementById('content'), heading=document.getElementById('heading');
+  if(!root||root.innerHTML.trim())return;
+  root.innerHTML='<div class="grid"><div class="card s12" style="text-align:center;padding:22px"><h2>Интерфейс не загрузился</h2><p>Не удалось запустить основной скрипт панели. Данные аккаунта не удалены.</p><button id="fallback-reload" class="btn">Перезагрузить приложение</button></div><div class="card s6"><h3>Команды</h3><p>Раздел временно недоступен, пока исправляется загрузка.</p></div><div class="card s6"><h3>Ключевые слова</h3><p>Раздел временно недоступен, пока исправляется загрузка.</p></div></div>';
+  var b=document.getElementById('fallback-reload');if(b)b.onclick=function(){location.reload()};
+  document.querySelectorAll('#nav button[data-page]').forEach(function(btn){btn.onclick=function(){if(heading)heading.textContent=btn.textContent.trim();root.innerHTML='<div class="card s12"><h3>'+btn.textContent.trim()+'</h3><p>Основной интерфейс сейчас не стартовал. Нажмите обновить и попробуйте снова.</p><button class="btn" onclick="location.reload()">Обновить</button></div>';document.getElementById('sidebar').classList.remove('open')}});
+  var menu=document.getElementById('menubtn'),back=document.getElementById('backdrop');if(menu)menu.onclick=function(){document.getElementById('sidebar').classList.add('open');back.classList.add('show')};if(back)back.onclick=function(){document.getElementById('sidebar').classList.remove('open');back.classList.remove('show')};
+ },1800);
+})();
 </script><script src="/static/flowbuilder.js?v=1"></script></body></html>
