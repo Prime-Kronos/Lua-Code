@@ -523,9 +523,15 @@ def persist_user(user):
         c.execute(text("INSERT INTO user_settings(telegram_id) VALUES(:id) ON CONFLICT DO NOTHING"),{"id":user["id"]})
 
 @app.get("/api/app/settings")
-def get_settings(request:Request):
+async def get_settings(request:Request):
     user=require_user(request); persist_user(user)
     if not engine: raise HTTPException(503,detail="Database is not configured")
+    with engine.begin() as c: required=c.execute(text("SELECT channel FROM required_subscriptions WHERE enabled=TRUE ORDER BY channel")).scalars().all()
+    for channel in required:
+        member=await tg("getChatMember",{"chat_id":channel,"user_id":user["id"]})
+        if not member.get("ok"):raise HTTPException(503,detail="Subscription check failed for "+channel+". Bot needs access to the channel.")
+        status=member.get("result",{}).get("status")
+        if status not in ("creator","administrator","member") and not member.get("result",{}).get("is_member",False):raise HTTPException(403,detail="Subscribe to required channel: "+channel+", then reopen the Mini App.")
     with engine.begin() as c:
         row=c.execute(text("SELECT * FROM user_settings WHERE telegram_id=:id"),{"id":user["id"]}).mappings().first()
         connections=c.execute(text("SELECT COUNT(*) FROM business_connections WHERE telegram_id=:id AND is_enabled=TRUE"),{"id":user["id"]}).scalar()
