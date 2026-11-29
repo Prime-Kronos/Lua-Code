@@ -157,7 +157,12 @@ async def add_rule_api(request:Request):
 @app.put("/api/app/rules/{rid}")
 async def edit_rule_api(rid:int,request:Request):
     u=require_user(request);d=await request.json();allowed={"title","trigger_text","response_text","match_mode","enabled","priority"};v={k:d[k] for k in allowed if k in d}
-    if "priority" in v:\n        try:v["priority"]=max(0,min(100,int(v["priority"])))\n        except Exception:raise HTTPException(400,"Priority must be 0-100")\n    if not v:return {"ok":True}
+    if "priority" in v:
+        try:
+            v["priority"] = max(0, min(100, int(v["priority"])))
+        except Exception:
+            raise HTTPException(400, "Priority must be 0-100")
+    if not v:return {"ok":True}
     v.update({"id":rid,"uid":u["id"]});sets=", ".join(k+"=:"+k for k in v if k not in ("id","uid"))
     with engine.begin() as db:
         z=db.execute(text("UPDATE automation_rules SET "+sets+",updated_at=NOW() WHERE id=:id AND telegram_id=:uid"),v)
