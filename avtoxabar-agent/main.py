@@ -326,7 +326,7 @@ async def broadcast_api(request:Request):
     delay=max(1,min(delay,15))
     confirm=d.get("confirm") is True
     with engine.begin() as db:
-        subs=db.execute(text("SELECT chat_id FROM broadcast_optins WHERE telegram_id=:u ORDER BY created_at ASC"),{"u":u["id"]}).scalars().all()
+        subs=db.execute(text("SELECT chat_id FROM broadcast_optins WHERE telegram_id=:u ORDER BY opted_in_at ASC"),{"u":u["id"]}).scalars().all()
         connection=db.execute(text("SELECT connection_id FROM business_connections WHERE telegram_id=:u AND is_enabled=TRUE ORDER BY connected_at DESC LIMIT 1"),{"u":u["id"]}).scalar()
     if not confirm:return {"preview":True,"opted_in":len(subs),"messages":messages,"delay_seconds":delay}
     if not connection:raise HTTPException(409,"Connect Telegram Business first")
