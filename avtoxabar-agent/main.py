@@ -66,6 +66,13 @@ def init_db():
           title TEXT NOT NULL DEFAULT '', trigger_text TEXT NOT NULL, response_text TEXT NOT NULL,
           match_mode TEXT NOT NULL DEFAULT 'contains', enabled BOOLEAN NOT NULL DEFAULT TRUE,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS automation_flows(
+          id BIGSERIAL PRIMARY KEY, telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+          name TEXT NOT NULL DEFAULT 'Automation', trigger_type TEXT NOT NULL DEFAULT 'keyword',
+          trigger_text TEXT NOT NULL, match_mode TEXT NOT NULL DEFAULT 'contains',
+          nodes JSONB NOT NULL DEFAULT '[]'::jsonb, priority INTEGER NOT NULL DEFAULT 0,
+          enabled BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
         c.execute(text("CREATE INDEX IF NOT EXISTS automation_rules_owner_kind ON automation_rules(telegram_id,kind)"))
         c.execute(text("ALTER TABLE automation_rules ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0"))
         c.execute(text("""CREATE TABLE IF NOT EXISTS business_customers(
@@ -162,6 +169,69 @@ def remove_rule_api(rid:int,request:Request):
     with engine.begin() as db:
         z=db.execute(text("DELETE FROM automation_rules WHERE id=:id AND telegram_id=:uid"),{"id":rid,"uid":u["id"]})
         if z.rowcount<1:raise HTTPException(404,"Rule not found")
+    return {"ok":True}
+
+@app.get("/api/app/flows")
+def list_flows_api(request:Request):
+    u=require_user(request);persist_user(u)
+    with engine.begin() as db:
+        rows=db.execute(text("SELECT id,name,trigger_type,trigger_text,match_mode,nodes,priority,enabled,created_at,updated_at FROM automation_flows WHERE telegram_id=:u ORDER BY priority DESC,id DESC"),{"u":u["id"]}).mappings().all()
+    return {"flows":[dict(x) for x in rows]}
+
+def validate_flow_payload(d):
+    name=(d.get("name") or "Automation").strip()[:80]
+    trigger_type=d.get("trigger_type","keyword")
+    trigger=(d.get("trigger_text") or "").strip()
+    mode=d.get("match_mode","contains")
+    priority=max(0,min(100,int(d.get("priority",0))))
+    nodes=d.get("nodes")
+    if trigger_type not in {"keyword","command"}:raise HTTPException(400,"Invalid trigger type")
+    if not trigger or len(trigger)>300:raise HTTPException(400,"Trigger required (max 300)")
+    if trigger_type=="command" and not re.fullmatch(r"/[a-zA-Z0-9_]{2,32}",trigger):raise HTTPException(400,"Command format should be /delivery")
+    if mode not in {"contains","exact"}:raise HTTPException(400,"Invalid match mode")
+    if not isinstance(nodes,list) or not nodes or len(nodes)>20:raise HTTPException(400,"Add 1-20 action nodes")
+    clean=[]
+    for n in nodes:
+        typ=n.get("type")
+        if typ=="reply":
+            t=(n.get("text") or "").strip()
+            if not t or len(t)>4000:raise HTTPException(400,"Reply node text required (max 4000)")
+            clean.append({"type":"reply","text":t})
+        elif typ=="condition":
+            needle=(n.get("contains") or "").strip()
+            yes=(n.get("yes_reply") or "").strip();no=(n.get("no_reply") or "").strip()
+            if not needle or len(needle)>200 or not yes or len(yes)>4000 or len(no)>4000:raise HTTPException(400,"Condition requires phrase and YES reply; optional NO reply")
+            clean.append({"type":"condition","contains":needle,"yes_reply":yes,"no_reply":no})
+        else:raise HTTPException(400,"Unsupported node type")
+    return {"name":name,"trigger_type":trigger_type,"trigger_text":trigger,"match_mode":mode,"priority":priority,"nodes":clean}
+
+@app.post("/api/app/flows")
+async def create_flow_api(request:Request):
+    u=require_user(request);d=validate_flow_payload(await request.json())
+    with engine.begin() as db:
+        count=db.execute(text("SELECT COUNT(*) FROM automation_flows WHERE telegram_id=:u"),{"u":u["id"]}).scalar()
+        if count>=20:raise HTTPException(403,"Flow limit reached (20)")
+        rid=db.execute(text("""INSERT INTO automation_flows(telegram_id,name,trigger_type,trigger_text,match_mode,nodes,priority)
+          VALUES(:u,:n,:tt,:tr,:m,CAST(:nodes AS JSONB),:p) RETURNING id"""),
+          {"u":u["id"],"n":d["name"],"tt":d["trigger_type"],"tr":d["trigger_text"],"m":d["match_mode"],"nodes":json.dumps(d["nodes"]),"p":d["priority"]}).scalar()
+    return {"ok":True,"id":rid}
+
+@app.put("/api/app/flows/{fid}")
+async def update_flow_api(fid:int,request:Request):
+    u=require_user(request);d=validate_flow_payload(await request.json())
+    with engine.begin() as db:
+        z=db.execute(text("""UPDATE automation_flows SET name=:n,trigger_type=:tt,trigger_text=:tr,match_mode=:m,
+          nodes=CAST(:nodes AS JSONB),priority=:p,updated_at=NOW() WHERE id=:id AND telegram_id=:u"""),
+          {"n":d["name"],"tt":d["trigger_type"],"tr":d["trigger_text"],"m":d["match_mode"],"nodes":json.dumps(d["nodes"]),"p":d["priority"],"id":fid,"u":u["id"]})
+        if z.rowcount<1:raise HTTPException(404,"Flow not found")
+    return {"ok":True}
+
+@app.delete("/api/app/flows/{fid}")
+def delete_flow_api(fid:int,request:Request):
+    u=require_user(request)
+    with engine.begin() as db:
+        z=db.execute(text("DELETE FROM automation_flows WHERE id=:id AND telegram_id=:u"),{"id":fid,"u":u["id"]})
+        if z.rowcount<1:raise HTTPException(404,"Flow not found")
     return {"ok":True}
 
 @app.post("/api/app/test")
@@ -417,6 +487,30 @@ async def handle_business_message(msg):
             if ":" in line:
                 key,answer=line.split(":",1)
                 if key.strip() and key.strip().lower() in textnorm and answer.strip():reply=answer.strip()[:4000];matched_kind="faq";break
+    # Flow Builder automations run after classic rules and legacy FAQ; higher priority wins.
+    if not reply:
+        with engine.begin() as db:
+            flows=db.execute(text("SELECT id,name,trigger_type,trigger_text,match_mode,nodes,priority FROM automation_flows WHERE telegram_id=:u AND enabled=TRUE ORDER BY priority DESC,id ASC"),{"u":conn["telegram_id"]}).mappings().all()
+        for flow in flows:
+            ft=normalize_trigger(flow["trigger_text"])
+            if flow["trigger_type"]=="command":
+                im=re.match(r"^(/[^\\s@]+)(?:@[A-Za-z0-9_]+)?(?:\\s|$)",textnorm)
+                hit=bool(im and im.group(1)==ft)
+            else:
+                hit=(textnorm==ft) if flow["match_mode"]=="exact" else (ft in textnorm)
+            if not hit:continue
+            flow_reply=None
+            for node in flow["nodes"]:
+                if node["type"]=="reply":
+                    flow_reply=node["text"]
+                elif node["type"]=="condition":
+                    branch=node["yes_reply"] if normalize_trigger(node["contains"]) in textnorm else node.get("no_reply","")
+                    if branch:flow_reply=branch
+            if flow_reply:
+                reply=flow_reply;matched_kind="flow"
+                with engine.begin() as db:
+                    db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'flow_matched',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"flow_id":flow["id"],"flow_name":flow["name"]})})
+            break
     if not reply:
         with engine.begin() as db:
             db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'unmatched_message',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"chat_id":chat_id,"preview":body[:120]})})
