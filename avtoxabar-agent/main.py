@@ -57,6 +57,9 @@ def init_db():
           connection_id TEXT NOT NULL, chat_id BIGINT NOT NULL,
           sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           PRIMARY KEY(connection_id,chat_id))"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS business_auto_reply_limits(
+          connection_id TEXT NOT NULL, chat_id BIGINT NOT NULL, reply_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(connection_id,chat_id))"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS away_reply_log(
           connection_id TEXT NOT NULL, chat_id BIGINT NOT NULL, reply_date DATE NOT NULL,
           sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(connection_id,chat_id,reply_date))"""))
@@ -734,8 +737,13 @@ async def handle_business_message(msg):
         with engine.begin() as db:db.execute(text("DELETE FROM broadcast_optins WHERE telegram_id=:owner AND chat_id=:chat"),{"owner":conn["telegram_id"],"chat":chat_id})
         await tg("sendMessage",{"chat_id":chat_id,"business_connection_id":bc_id,"text":"Вы отписались от рассылок."})
         return
-    if not settings or not settings["auto_reply_enabled"]:
-        log.info("Auto-reply disabled or settings missing for owner=%s",conn["telegram_id"]);return
+    if not settings:
+        log.info("Settings missing for owner=%s",conn["telegram_id"]);return
+    auto_enabled=bool(settings["auto_reply_enabled"])
+    if not auto_enabled and not settings["welcome_enabled"]:
+        log.info("Auto-reply and welcome disabled for owner=%s",conn["telegram_id"]);return
+    if not auto_enabled:
+        rules=[]
     # Calculate schedule status, but do not let Away Reply block matching commands/keywords.
     within_hours=True
     if settings.get("business_hours_enabled"):
@@ -800,6 +808,14 @@ async def handle_business_message(msg):
                 with engine.begin() as db:
                     db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'flow_matched',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"flow_id":flow["id"],"flow_name":flow["name"],"steps":len(flow_replies)})})
                 for flow_message in flow_replies:
+                    with engine.begin() as db:
+                        count=db.execute(text("""INSERT INTO business_auto_reply_limits(connection_id,chat_id,reply_count)
+                          VALUES(:cid,:chat,1) ON CONFLICT(connection_id,chat_id) DO UPDATE SET
+                          reply_count=business_auto_reply_limits.reply_count+1,updated_at=NOW()
+                          WHERE business_auto_reply_limits.reply_count<3 RETURNING reply_count"""),
+                          {"cid":bc_id,"chat":chat_id}).scalar()
+                    if count is None:
+                        log.info("Auto-reply limit reached (3) connection=%s chat=%s",bc_id,chat_id);break
                     sent=await tg("sendMessage",{"chat_id":chat_id,"business_connection_id":bc_id,"text":flow_message})
                     if sent.get("ok"): 
                         with engine.begin() as db:db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'auto_reply_sent',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"matched_rule":"flow","flow_id":flow["id"]})})
@@ -832,6 +848,14 @@ async def handle_business_message(msg):
             first=db.execute(text("INSERT INTO auto_reply_greetings(connection_id,chat_id) VALUES(:cid,:chat) ON CONFLICT DO NOTHING RETURNING chat_id"),{"cid":bc_id,"chat":msg.get("chat",{}).get("id")}).scalar()
         if first:reply=settings["greeting_text"] or "Спасибо за сообщение! Мы скоро ответим."
     if reply:
+        with engine.begin() as db:
+            count=db.execute(text("""INSERT INTO business_auto_reply_limits(connection_id,chat_id,reply_count)
+              VALUES(:cid,:chat,1) ON CONFLICT(connection_id,chat_id) DO UPDATE SET
+              reply_count=business_auto_reply_limits.reply_count+1,updated_at=NOW()
+              WHERE business_auto_reply_limits.reply_count<3 RETURNING reply_count"""),
+              {"cid":bc_id,"chat":chat_id}).scalar()
+        if count is None:
+            log.info("Auto-reply limit reached (3) connection=%s chat=%s",bc_id,chat_id);return
         log.info("Auto-reply matched kind=%s owner=%s chat=%s",matched_kind or "welcome",conn["telegram_id"],chat_id)
         result=await tg("sendMessage",{"chat_id":msg.get("chat",{}).get("id"),"business_connection_id":bc_id,"text":reply})
         if result.get("ok"):
