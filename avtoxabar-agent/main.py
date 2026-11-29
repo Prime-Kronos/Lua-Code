@@ -416,6 +416,83 @@ async def update_settings(request:Request):
         c.execute(text(f"UPDATE user_settings SET {assignments},updated_at=NOW() WHERE telegram_id=:telegram_id"),vals)
     return {"ok":True}
 
+def media_quota(p):
+    return {"FREE":3,"PRO":10,"PREMIUM":25}.get(p,3)
+
+@app.get("/api/app/media")
+def list_media(request:Request):
+    u=require_user(request);p=plan_for(u["id"]);quota=media_quota(p)
+    with engine.begin() as db:
+        rows=db.execute(text("SELECT id,kind,mime_type,file_name,file_data,created_at FROM media_assets WHERE telegram_id=:u ORDER BY id DESC"),{"u":u["id"]}).mappings().all()
+        pending=db.execute(text("SELECT requested_at FROM pending_gif_uploads WHERE telegram_id=:u"),{"u":u["id"]}).first()
+    import base64
+    items=[]
+    for row in rows:
+        raw=bytes(row["file_data"] or b"")
+        items.append({"id":row["id"],"kind":row["kind"],"mime_type":row["mime_type"],"file_name":row["file_name"],"preview":"data:"+row["mime_type"]+";base64,"+base64.b64encode(raw).decode() if raw else None,"created_at":str(row["created_at"])})
+    return {"media":items,"plan":p,"quota":quota,"pending_gif":bool(pending)}
+
+@app.post("/api/app/media/photo")
+async def upload_media_photo(request:Request):
+    u=require_user(request);quota=media_quota(plan_for(u["id"]));form=await request.form();file=form.get("file")
+    if not file or not hasattr(file,"read"):raise HTTPException(400,"Select an image file")
+    mime=(getattr(file,"content_type","") or "").lower()
+    if mime not in ("image/jpeg","image/png","image/webp"):raise HTTPException(400,"Supported formats: JPG, PNG, WEBP")
+    data=await file.read(8*1024*1024+1)
+    if len(data)>8*1024*1024:raise HTTPException(413,"Image must be 8 MB or smaller")
+    if not data:raise HTTPException(400,"Empty image")
+    with engine.begin() as db:
+        count=db.execute(text("SELECT COUNT(*) FROM media_assets WHERE telegram_id=:u"),{"u":u["id"]}).scalar()
+        if count>=quota:raise HTTPException(403,"Media quota reached")
+        aid=db.execute(text("INSERT INTO media_assets(telegram_id,kind,mime_type,file_name,file_data) VALUES(:u,'photo',:m,:n,:d) RETURNING id"),{"u":u["id"],"m":mime,"n":getattr(file,"filename","")[:180],"d":data}).scalar()
+    return {"ok":True,"id":aid}
+
+@app.delete("/api/app/media/{asset_id}")
+def delete_media_asset(asset_id:int,request:Request):
+    u=require_user(request)
+    with engine.begin() as db:
+        z=db.execute(text("DELETE FROM media_assets WHERE id=:id AND telegram_id=:u"),{"id":asset_id,"u":u["id"]})
+        if z.rowcount<1:raise HTTPException(404,"Media item not found")
+    return {"ok":True}
+
+@app.post("/api/app/media/gif-request")
+async def request_gif_upload(request:Request):
+    u=require_user(request);quota=media_quota(plan_for(u["id"]))
+    with engine.begin() as db:
+        count=db.execute(text("SELECT COUNT(*) FROM media_assets WHERE telegram_id=:u"),{"u":u["id"]}).scalar()
+        if count>=quota:raise HTTPException(403,"Media quota reached")
+        db.execute(text("INSERT INTO pending_gif_uploads(telegram_id,requested_at) VALUES(:u,NOW()) ON CONFLICT(telegram_id) DO UPDATE SET requested_at=NOW()"),{"u":u["id"]})
+    return {"ok":True,"bot_url":"https://t.me/"+BOT_USERNAME+"?start=uploadgif"}
+
+async def save_user_gif(msg,user_id):
+    anim=msg.get("animation") or msg.get("document")
+    if not anim:return False
+    if msg.get("document") and anim.get("mime_type") not in ("image/gif","video/mp4"):return False
+    fid=anim.get("file_id");p=plan_for(user_id);quota=media_quota(p)
+    with engine.begin() as db:
+        pending=db.execute(text("SELECT requested_at FROM pending_gif_uploads WHERE telegram_id=:u"),{"u":user_id}).first()
+        count=db.execute(text("SELECT COUNT(*) FROM media_assets WHERE telegram_id=:u"),{"u":user_id}).scalar()
+    if not pending:return False
+    if count>=quota:
+        await tg("sendMessage",{"chat_id":user_id,"text":"Медиатека достигла лимита тарифа ("+str(quota)+"). Удалите файл или обновите тариф."})
+        with engine.begin() as db:db.execute(text("DELETE FROM pending_gif_uploads WHERE telegram_id=:u"),{"u":user_id})
+        return True
+    try:
+        meta=await tg("getFile",{"file_id":fid})
+        if not meta.get("ok"):return False
+        fp=meta["result"].get("file_path","")
+        async with httpx.AsyncClient(timeout=30) as client:
+            res=await client.get("https://api.telegram.org/file/bot"+BOT_TOKEN+"/"+fp);res.raise_for_status();raw=res.content
+        if len(raw)>8*1024*1024:
+            await tg("sendMessage",{"chat_id":user_id,"text":"GIF слишком большой (лимит 8 MB). Отправьте другой."});return True
+        with engine.begin() as db:
+            db.execute(text("INSERT INTO media_assets(telegram_id,kind,mime_type,file_name,file_data,file_id) VALUES(:u,'gif','image/gif',:n,:d,:fid)"),{"u":user_id,"n":msg.get("document",{}).get("file_name","GIF from Telegram"),"d":raw,"fid":fid})
+            db.execute(text("DELETE FROM pending_gif_uploads WHERE telegram_id=:u"),{"u":user_id})
+        await tg("sendMessage",{"chat_id":user_id,"text":"GIF сохранён в медиатеке. Вернитесь в Mini App."});return True
+    except Exception:
+        log.exception("GIF upload failed")
+        await tg("sendMessage",{"chat_id":user_id,"text":"Не удалось сохранить GIF. Отправьте его ещё раз."});return True
+
 async def start_user(chat_id,user):
     persist_user(user)
     name=user.get("first_name") or "друг"
