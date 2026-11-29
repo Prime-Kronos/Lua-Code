@@ -122,7 +122,8 @@ def init_db():
         # Safe additive migrations for existing installs.
         for sql in [
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS greeting_text TEXT NOT NULL DEFAULT 'Здравствуйте! Спасибо за сообщение. Мы скоро ответим.'",
-          "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS welcome_sequence JSONB NOT NULL DEFAULT '[]'::jsonb",\n          "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS welcome_sequence_name TEXT NOT NULL DEFAULT 'Моя последовательность'",
+          "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS welcome_sequence JSONB NOT NULL DEFAULT '[]'::jsonb",
+          "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS welcome_sequence_name TEXT NOT NULL DEFAULT 'Моя последовательность'",
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS away_text TEXT NOT NULL DEFAULT 'Спасибо за сообщение! Сейчас мы не на связи. Ответим в рабочее время.'",
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS knowledge_text TEXT NOT NULL DEFAULT ''",
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS business_name TEXT NOT NULL DEFAULT ''",
