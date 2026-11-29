@@ -408,7 +408,7 @@ async def admin_grant(request:Request):
     with engine.begin() as db:
         uid=find_admin_user(db,d.get("user"))
         db.execute(text("INSERT INTO admin_grants(telegram_id,plan_key,expires_at,granted_by) VALUES(:u,:p,:e,:b) ON CONFLICT(telegram_id) DO UPDATE SET plan_key=:p,expires_at=:e,granted_by=:b,updated_at=NOW()"),{"u":uid,"p":plan,"e":expires,"b":u["id"]})
-        db.execute(text("UPDATE user_settings SET plan_key=:p WHERE telegram_id=:u"),{"p":plan,"u":uid})
+        # Admin grant is time-bound; do not overwrite the user's underlying subscription plan.
     return {"ok":True,"telegram_id":uid,"plan":plan,"expires_at":expires.isoformat() if expires else "infinity"}
 @app.post("/api/admin/ban")
 async def admin_ban(request:Request):
