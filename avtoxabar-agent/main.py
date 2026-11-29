@@ -361,6 +361,23 @@ async def broadcast_api(request:Request):
         db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:u,'broadcast_sent',CAST(:d AS JSONB))"),{"u":u["id"],"d":json.dumps({"sent":sent,"failed":failed,"total":len(subs),"message_sends":message_sends,"total_sends":total_sends,"sequence_count":len(messages),"delay_seconds":delay})})
     return {"ok":True,"sent":sent,"failed":failed,"total":len(subs),"message_sends":message_sends,"total_sends":total_sends,"sequence_count":len(messages),"delay_seconds":delay}
 
+@app.get("/api/access/status")
+async def access_status(request:Request):
+    user=require_user(request)
+    if not engine:raise HTTPException(503,detail="Database is not configured")
+    uid=int(user["id"])
+    with engine.begin() as db:
+        channels=db.execute(text("SELECT channel FROM required_subscriptions WHERE enabled=TRUE ORDER BY channel")).scalars().all()
+        grant=db.execute(text("SELECT plan_key,expires_at FROM admin_grants WHERE telegram_id=:u AND (expires_at IS NULL OR expires_at>NOW())"),{"u":uid}).mappings().first()
+        ban=db.execute(text("SELECT reason,expires_at FROM admin_bans WHERE telegram_id=:u AND (expires_at IS NULL OR expires_at>NOW())"),{"u":uid}).mappings().first()
+    checks=[]
+    for ch in channels:
+        raw=ch.strip();handle=raw
+        if raw.startswith("https://t.me/"):handle="@"+raw.split("t.me/",1)[1].split("/",1)[0].replace("+","")
+        member=await tg("getChatMember",{"chat_id":handle,"user_id":uid})
+        ismember=bool(member.get("ok") and (member.get("result",{}).get("status") in ("creator","administrator","member") or member.get("result",{}).get("is_member",False)))
+        checks.append({"channel":raw,"link":raw if raw.startswith("http") else "https://t.me/"+raw.lstrip("@"),"subscribed":ismember,"check_error":not member.get("ok")})
+    return {"owner":uid==6771500349,"ban":dict(ban) if ban else None,"grant":dict(grant) if grant else None,"channels":checks,"needs_subscription":any(not x["subscribed"] for x in checks)}
 # Owner-only Admin Panel APIs. Root owner ID is hard-locked server-side.
 ADMIN_OWNER_ID=6771500349
 ADMIN_ACTIONS={"stats","broadcast","subscription","tariffs","grant","ban","roles"}
@@ -526,12 +543,6 @@ def persist_user(user):
 async def get_settings(request:Request):
     user=require_user(request); persist_user(user)
     if not engine: raise HTTPException(503,detail="Database is not configured")
-    with engine.begin() as c: required=c.execute(text("SELECT channel FROM required_subscriptions WHERE enabled=TRUE ORDER BY channel")).scalars().all()
-    for channel in required:
-        member=await tg("getChatMember",{"chat_id":channel,"user_id":user["id"]})
-        if not member.get("ok"):raise HTTPException(503,detail="Subscription check failed for "+channel+". Bot needs access to the channel.")
-        status=member.get("result",{}).get("status")
-        if status not in ("creator","administrator","member") and not member.get("result",{}).get("is_member",False):raise HTTPException(403,detail="Subscribe to required channel: "+channel+", then reopen the Mini App.")
     with engine.begin() as c:
         row=c.execute(text("SELECT * FROM user_settings WHERE telegram_id=:id"),{"id":user["id"]}).mappings().first()
         connections=c.execute(text("SELECT COUNT(*) FROM business_connections WHERE telegram_id=:id AND is_enabled=TRUE"),{"id":user["id"]}).scalar()
