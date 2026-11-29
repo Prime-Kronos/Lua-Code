@@ -39,7 +39,7 @@ def init_db():
           auto_reply_enabled BOOLEAN NOT NULL DEFAULT FALSE, welcome_enabled BOOLEAN NOT NULL DEFAULT TRUE,
           business_hours_enabled BOOLEAN NOT NULL DEFAULT FALSE, reply_language TEXT NOT NULL DEFAULT 'auto',
           greeting_text TEXT NOT NULL DEFAULT 'Здравствуйте! Спасибо за сообщение. Мы скоро ответим.',
-          welcome_sequence JSONB NOT NULL DEFAULT '[]'::jsonb,
+          welcome_sequence JSONB NOT NULL DEFAULT '[]'::jsonb,\n          welcome_sequence_name TEXT NOT NULL DEFAULT 'Моя последовательность',
           away_text TEXT NOT NULL DEFAULT 'Спасибо за сообщение! Сейчас мы не на связи. Ответим в рабочее время.',
                     knowledge_text TEXT NOT NULL DEFAULT '', business_name TEXT NOT NULL DEFAULT '',
           work_days TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7', work_start TEXT NOT NULL DEFAULT '09:00', work_end TEXT NOT NULL DEFAULT '18:00', timezone TEXT NOT NULL DEFAULT 'Asia/Tashkent',
@@ -121,7 +121,7 @@ def init_db():
         # Safe additive migrations for existing installs.
         for sql in [
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS greeting_text TEXT NOT NULL DEFAULT 'Здравствуйте! Спасибо за сообщение. Мы скоро ответим.'",
-          "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS welcome_sequence JSONB NOT NULL DEFAULT '[]'::jsonb",
+          "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS welcome_sequence JSONB NOT NULL DEFAULT '[]'::jsonb",\n          "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS welcome_sequence_name TEXT NOT NULL DEFAULT 'Моя последовательность'",
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS away_text TEXT NOT NULL DEFAULT 'Спасибо за сообщение! Сейчас мы не на связи. Ответим в рабочее время.'",
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS knowledge_text TEXT NOT NULL DEFAULT ''",
           "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS business_name TEXT NOT NULL DEFAULT ''",
@@ -563,7 +563,7 @@ async def update_settings(request:Request):
     user=require_user(request); persist_user(user)
     if not engine: raise HTTPException(503,detail="Database is not configured")
     data=await request.json()
-    allowed={"auto_reply_enabled","welcome_enabled","business_hours_enabled","reply_language","greeting_text","welcome_sequence","away_text","knowledge_text","business_name","work_days","work_start","work_end","timezone"}
+    allowed={"auto_reply_enabled","welcome_enabled","business_hours_enabled","reply_language","greeting_text","welcome_sequence","welcome_sequence_name","away_text","knowledge_text","business_name","work_days","work_start","work_end","timezone"}
     vals={k:data[k] for k in allowed if k in data}
     if "reply_language" in vals and vals["reply_language"] not in {"auto","ru","uz","en"}: raise HTTPException(400,"Invalid language")
     if "work_days" in vals:
@@ -575,6 +575,8 @@ async def update_settings(request:Request):
     for key in ("work_start","work_end"):
         if key in vals and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",str(vals[key])): raise HTTPException(400,"Invalid time format")
     if "timezone" in vals and vals["timezone"] not in {"Asia/Tashkent","Europe/Moscow","UTC"}: raise HTTPException(400,"Unsupported timezone")
+    if "welcome_sequence_name" in vals:
+        vals["welcome_sequence_name"]=str(vals["welcome_sequence_name"])[:100]
     if "welcome_sequence" in vals:
         seq=vals["welcome_sequence"]
         if not isinstance(seq,list) or len(seq)>5: raise HTTPException(400,"Welcome sequence must contain 1-5 steps")
