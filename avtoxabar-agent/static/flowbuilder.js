@@ -72,11 +72,7 @@ function render(){
  document.querySelectorAll('[data-fb-toggle]').forEach(b=>b.onclick=async()=>{let f=flows.find(x=>String(x.id)===b.dataset.fbToggle);try{await apiCall('/api/app/flows/'+f.id,{method:'PUT',body:JSON.stringify({...f,enabled:!f.enabled})});await load();render()}catch(e){notify(e.message)}});
  document.querySelectorAll('[data-fb-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить flow?'))return;try{await apiCall('/api/app/flows/'+b.dataset.fbDelete,{method:'DELETE'});await load();render();notify('Flow удалён')}catch(e){notify(e.message)}});
 }
-document.getElementById('fbnew').onclick=()=>openEditor();document.getElementById('fbaddreply').onclick=()=>addNode({type:'reply',text:''});document.getElementById('fbaddcondition').onclick=()=>addNode({type:'condition',contains:'',yes_reply:'',no_reply:''});document.getElementById('fbcancel').onclick=closeEditor;document.getElementById('fbcancel2').onclick=closeEditor;document.getElementById('fbsave').onclick=save;document.getElementById('fbtest').onclick=test;
-document.querySelectorAll('[data-fb-edit]').forEach(b=>b.onclick=()=>openEditor(flows.find(x=>String(x.id)===b.dataset.fbEdit)));
-document.querySelectorAll('[data-fb-toggle]').forEach(b=>b.onclick=async()=>{let f=flows.find(x=>String(x.id)===b.dataset.fbToggle);try{await apiCall('/api/app/flows/'+f.id,{method:'PUT',body:JSON.stringify({...f,enabled:!f.enabled})});await load();render()}catch(e){notify(e.message)}});
-document.querySelectorAll('[data-fb-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить flow?'))return;try{await apiCall('/api/app/flows/'+b.dataset.fbDelete,{method:'DELETE'});await load();render();notify('Flow удалён')}catch(e){notify(e.message)}});
-}
+
 function closeEditor(){editing=null;document.getElementById('fbeditor').classList.remove('open')}
 function openEditor(f){editing=f||null;let ed=document.getElementById('fbeditor');ed.classList.add('open');document.getElementById('fbedit-title').textContent=f?'Edit flow':'Create flow';document.getElementById('fbname').value=f?.name||'';document.getElementById('fbtype').value=f?.trigger_type||'keyword';document.getElementById('fbtrigger').value=f?.trigger_text||'';document.getElementById('fbmode').value=f?.match_mode||'contains';document.getElementById('fbpriority').value=f?.priority??50;document.getElementById('fbnodes').innerHTML='';(f?.nodes||[{type:'reply',text:''}]).forEach(addNode);document.getElementById('fbtestresult').innerHTML='';ed.scrollIntoView({behavior:'smooth',block:'start'})}
 }
