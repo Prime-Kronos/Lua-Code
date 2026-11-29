@@ -532,7 +532,9 @@ def get_settings(request:Request):
     plan=plan_for(user["id"]);limits=PLANS[plan]
     with engine.begin() as c:
         stats=c.execute(text("SELECT COUNT(*) FILTER(WHERE event_type='incoming_business_message') incoming, COUNT(*) FILTER(WHERE event_type='auto_reply_sent') replied FROM message_events WHERE telegram_id=:id"),{"id":user["id"]}).mappings().first()
-    return {"user":{"id":user["id"],"first_name":user.get("first_name","")},"settings":dict(row) if row else {},"business_connections":connections or 0,"plan":plan,"limits":limits,"rules":get_rules(user["id"]),"stats":dict(stats) if stats else {"incoming":0,"replied":0}}
+    with engine.begin() as c:
+        tariffs=c.execute(text("SELECT plan_key,price_uzs,discount_percent FROM tariff_overrides ORDER BY plan_key")).mappings().all()
+    return {"user":{"id":user["id"],"first_name":user.get("first_name","")},"settings":dict(row) if row else {},"business_connections":connections or 0,"plan":plan,"limits":limits,"rules":get_rules(user["id"]),"stats":dict(stats) if stats else {"incoming":0,"replied":0},"tariffs":[dict(x) for x in tariffs]}
 
 @app.post("/api/app/settings")
 async def update_settings(request:Request):
