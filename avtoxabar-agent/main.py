@@ -849,7 +849,7 @@ async def webhook(request:Request):
             persist_user(u)
             with engine.begin() as c:
                 c.execute(text("""INSERT INTO business_connections(connection_id,telegram_id,is_enabled)
-                VALUES(:cid,:uid,:enabled) ON CONFLICT(connection_id) DO UPDATE SET is_enabled=EXCLUDED.is_enabled"""),
+                VALUES(:cid,:uid,:enabled) ON CONFLICT(connection_id) DO UPDATE SET telegram_id=EXCLUDED.telegram_id,is_enabled=EXCLUDED.is_enabled,connected_at=NOW()"""),
                 {"cid":bc.get("id"),"uid":u.get("id"),"enabled":bc.get("is_enabled",False)})
         msg=update.get("message")
         if msg:
