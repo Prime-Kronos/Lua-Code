@@ -684,8 +684,29 @@ async def handle_business_message(msg):
     log.info("Business message received: connection=%s chat=%s sender=%s text_len=%s",bc_id,msg.get("chat",{}).get("id"),sender.get("id"),len(body))
     with engine.begin() as db:
         conn=db.execute(text("SELECT telegram_id,is_enabled FROM business_connections WHERE connection_id=:cid"),{"cid":bc_id}).mappings().first()
-        if not conn or not conn["is_enabled"]:
-            log.warning("Business message ignored: connection missing/disabled (%s)",bc_id);return
+    # Recover owner mapping if the Business Connection update was missed during webhook
+    # setup/redeployment. Telegram can resolve the connection id directly.
+    if not conn:
+        try:
+            recovered=await tg("getBusinessConnection",{"business_connection_id":bc_id})
+            bc_data=(recovered.get("result") or {}) if recovered.get("ok") else {}
+            owner=bc_data.get("user") or {}
+            if owner.get("id"):
+                persist_user(owner)
+                with engine.begin() as db:
+                    db.execute(text("""INSERT INTO business_connections(connection_id,telegram_id,is_enabled)
+                      VALUES(:cid,:uid,:enabled) ON CONFLICT(connection_id) DO UPDATE SET
+                      telegram_id=EXCLUDED.telegram_id,is_enabled=EXCLUDED.is_enabled"""),
+                      {"cid":bc_id,"uid":owner["id"],"enabled":bc_data.get("is_enabled",False)})
+                    conn=db.execute(text("SELECT telegram_id,is_enabled FROM business_connections WHERE connection_id=:cid"),{"cid":bc_id}).mappings().first()
+                log.warning("Recovered missing Business Connection mapping for owner=%s",owner.get("id"))
+            else:
+                log.warning("Business connection recovery failed: %s",recovered.get("description","no owner in response"))
+        except Exception:
+            log.exception("Business connection recovery API call failed")
+    if not conn or not conn["is_enabled"]:
+        log.warning("Business message ignored: connection missing/disabled (%s)",bc_id);return
+    with engine.begin() as db:
         if sender.get("id")==conn["telegram_id"]:
             log.info("Business message ignored: owner sent message (%s)",bc_id);return
         mid=msg.get("message_id")
