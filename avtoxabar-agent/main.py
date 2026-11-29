@@ -839,7 +839,8 @@ async def webhook(request:Request):
             elif txt.startswith("/settings") and chat_id:
                 await tg("sendMessage",{"chat_id":chat_id,"text":"Открой панель управления через /start."})
         if update.get("business_message"): await handle_business_message(update["business_message"])
-    except Exception: log.exception("Webhook processing failed; returning 500 so Telegram can retry")
+    except Exception:
+        log.exception("Webhook processing failed; returning 500 so Telegram can retry")
         raise HTTPException(status_code=500,detail="Webhook processing failed")
     return {"ok":True}
 
