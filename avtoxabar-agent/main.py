@@ -627,6 +627,8 @@ async def upload_media_photo(request:Request):
     data=await file.read(8*1024*1024+1)
     if len(data)>8*1024*1024:raise HTTPException(413,"Image must be 8 MB or smaller")
     if not data:raise HTTPException(400,"Empty image")
+    signatures={"image/jpeg":data.startswith(b"\\xff\\xd8\\xff"),"image/png":data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),"image/webp":len(data)>=12 and data[:4]==b"RIFF" and data[8:12]==b"WEBP"}
+    if not signatures.get(mime,False):raise HTTPException(400,"File content does not match image type")
     with engine.begin() as db:
         count=db.execute(text("SELECT COUNT(*) FROM media_assets WHERE telegram_id=:u"),{"u":u["id"]}).scalar()
         if count>=quota:raise HTTPException(403,"Media quota reached")
@@ -672,7 +674,7 @@ async def save_user_gif(msg,user_id):
         if len(raw)>8*1024*1024:
             await tg("sendMessage",{"chat_id":user_id,"text":"GIF слишком большой (лимит 8 MB). Отправьте другой."});return True
         with engine.begin() as db:
-            db.execute(text("INSERT INTO media_assets(telegram_id,kind,mime_type,file_name,file_data,file_id) VALUES(:u,'gif','image/gif',:n,:d,:fid)"),{"u":user_id,"n":msg.get("document",{}).get("file_name","GIF from Telegram"),"d":raw,"fid":fid})
+            db.execute(text("INSERT INTO media_assets(telegram_id,kind,mime_type,file_name,file_data,file_id) VALUES(:u,'gif',:m,:n,:d,:fid)"),{"u":user_id,"m":anim.get("mime_type") or ("video/mp4" if msg.get("animation") else "image/gif"),"n":msg.get("document",{}).get("file_name") or anim.get("file_name") or "GIF from Telegram","d":raw,"fid":fid})
             db.execute(text("DELETE FROM pending_gif_uploads WHERE telegram_id=:u"),{"u":user_id})
         await tg("sendMessage",{"chat_id":user_id,"text":"GIF сохранён в медиатеке. Вернитесь в Mini App."});return True
     except Exception:
