@@ -627,7 +627,7 @@ async def upload_media_photo(request:Request):
     data=await file.read(8*1024*1024+1)
     if len(data)>8*1024*1024:raise HTTPException(413,"Image must be 8 MB or smaller")
     if not data:raise HTTPException(400,"Empty image")
-    signatures={"image/jpeg":data.startswith(b"\\xff\\xd8\\xff"),"image/png":data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),"image/webp":len(data)>=12 and data[:4]==b"RIFF" and data[8:12]==b"WEBP"}
+    signatures={"image/jpeg":data.startswith(b"\xff\xd8\xff"),"image/png":data.startswith(b"\x89PNG\r\n\x1a\n"),"image/webp":len(data)>=12 and data[:4]==b"RIFF" and data[8:12]==b"WEBP"}
     if not signatures.get(mime,False):raise HTTPException(400,"File content does not match image type")
     with engine.begin() as db:
         count=db.execute(text("SELECT COUNT(*) FROM media_assets WHERE telegram_id=:u"),{"u":u["id"]}).scalar()
