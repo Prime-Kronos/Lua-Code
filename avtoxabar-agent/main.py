@@ -499,17 +499,22 @@ async def handle_business_message(msg):
             else:
                 hit=(textnorm==ft) if flow["match_mode"]=="exact" else (ft in textnorm)
             if not hit:continue
-            flow_reply=None
+            flow_replies=[]
             for node in flow["nodes"]:
                 if node["type"]=="reply":
-                    flow_reply=node["text"]
+                    if node["text"].strip():flow_replies.append(node["text"])
                 elif node["type"]=="condition":
                     branch=node["yes_reply"] if normalize_trigger(node["contains"]) in textnorm else node.get("no_reply","")
-                    if branch:flow_reply=branch
-            if flow_reply:
-                reply=flow_reply;matched_kind="flow"
+                    if branch and branch.strip():flow_replies.append(branch)
+            if flow_replies:
                 with engine.begin() as db:
-                    db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'flow_matched',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"flow_id":flow["id"],"flow_name":flow["name"]})})
+                    db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'flow_matched',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"flow_id":flow["id"],"flow_name":flow["name"],"steps":len(flow_replies)})})
+                for flow_message in flow_replies:
+                    sent=await tg("sendMessage",{"chat_id":chat_id,"business_connection_id":bc_id,"text":flow_message})
+                    if sent.get("ok"): 
+                        with engine.begin() as db:db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'auto_reply_sent',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"matched_rule":"flow","flow_id":flow["id"]})})
+                    else:log.warning("Flow reply failed: %s",sent.get("description"))
+                return
             break
     if not reply:
         with engine.begin() as db:
