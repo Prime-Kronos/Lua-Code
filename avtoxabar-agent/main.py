@@ -73,6 +73,13 @@ def init_db():
           nodes JSONB NOT NULL DEFAULT '[]'::jsonb, priority INTEGER NOT NULL DEFAULT 0,
           enabled BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS media_assets(
+          id BIGSERIAL PRIMARY KEY,telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+          kind TEXT NOT NULL CHECK(kind IN ('photo','gif')),mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+          file_name TEXT NOT NULL DEFAULT '',file_data BYTEA,file_id TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS pending_gif_uploads(
+          telegram_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+          requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
         c.execute(text("CREATE INDEX IF NOT EXISTS automation_rules_owner_kind ON automation_rules(telegram_id,kind)"))
         c.execute(text("ALTER TABLE automation_rules ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0"))
         c.execute(text("""CREATE TABLE IF NOT EXISTS business_customers(
