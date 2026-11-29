@@ -494,7 +494,7 @@ async def handle_business_message(msg):
         for flow in flows:
             ft=normalize_trigger(flow["trigger_text"])
             if flow["trigger_type"]=="command":
-                im=re.match(r"^(/[^\\s@]+)(?:@[A-Za-z0-9_]+)?(?:\\s|$)",textnorm)
+                im=re.match(r"^(/[^\s@]+)(?:@[A-Za-z0-9_]+)?(?:\s|$)",textnorm)
                 hit=bool(im and im.group(1)==ft)
             else:
                 hit=(textnorm==ft) if flow["match_mode"]=="exact" else (ft in textnorm)
