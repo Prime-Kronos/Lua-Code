@@ -597,7 +597,7 @@ async def update_settings(request:Request):
         if k in vals and len(str(vals[k]))>5000: raise HTTPException(400,f"{k} too long")
     if not vals: return {"ok":True}
     vals["telegram_id"]=user["id"]
-    assignments=", ".join(f"{k}=:{k}" for k in vals if k!="telegram_id")
+    assignments=", ".join((f"{k}=CAST(:{k} AS JSONB)" if k=="welcome_sequence" else f"{k}=:{k}") for k in vals if k!="telegram_id")
     with engine.begin() as c:
         c.execute(text(f"UPDATE user_settings SET {assignments},updated_at=NOW() WHERE telegram_id=:telegram_id"),vals)
     return {"ok":True}
@@ -785,6 +785,31 @@ async def handle_business_message(msg):
         log.info("Auto-reply and welcome disabled for owner=%s",conn["telegram_id"]);return
     if not auto_enabled:
         rules=[]
+    # Welcome sequence always takes precedence on a customer's first message.
+    if settings["welcome_enabled"]:
+        with engine.begin() as db:
+            first_welcome=db.execute(text("INSERT INTO auto_reply_greetings(connection_id,chat_id) VALUES(:cid,:chat) ON CONFLICT DO NOTHING RETURNING chat_id"),{"cid":bc_id,"chat":chat_id}).scalar()
+        if first_welcome:
+            seq=settings.get("welcome_sequence") or []
+            if isinstance(seq,str):
+                try: seq=json.loads(seq)
+                except Exception: seq=[]
+            steps=seq if isinstance(seq,list) and seq else [{"type":"text","text":settings["greeting_text"] or "Спасибо за сообщение! Мы скоро ответим."}]
+            import asyncio
+            for n,step in enumerate(steps[:3]):
+                if n: await asyncio.sleep(1.2)
+                with engine.begin() as db:
+                    count=db.execute(text("""INSERT INTO business_auto_reply_limits(connection_id,chat_id,reply_count)
+                      VALUES(:cid,:chat,1) ON CONFLICT(connection_id,chat_id) DO UPDATE SET
+                      reply_count=business_auto_reply_limits.reply_count+1,updated_at=NOW()
+                      WHERE business_auto_reply_limits.reply_count<3 RETURNING reply_count"""),{"cid":bc_id,"chat":chat_id}).scalar()
+                if count is None: break
+                result=await send_welcome_sequence_step(chat_id,bc_id,conn["telegram_id"],step)
+                if not result.get("ok"): log.warning("Welcome sequence step failed: %s",result.get("description"))
+                else:
+                    with engine.begin() as db:
+                        db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'auto_reply_sent',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"matched_rule":"welcome_sequence","step":n+1})})
+            return
     # Calculate schedule status, but do not let Away Reply block matching commands/keywords.
     within_hours=True
     if settings.get("business_hours_enabled"):
@@ -883,32 +908,6 @@ async def handle_business_message(msg):
                 if result.get("ok"):
                     with engine.begin() as db: db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'auto_reply_sent',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"away":True})})
         return
-    # First contact: send the configured welcome sequence in order, once per chat.
-    if not reply and settings["welcome_enabled"]:
-        with engine.begin() as db:
-            first=db.execute(text("INSERT INTO auto_reply_greetings(connection_id,chat_id) VALUES(:cid,:chat) ON CONFLICT DO NOTHING RETURNING chat_id"),{"cid":bc_id,"chat":chat_id}).scalar()
-        if first:
-            seq=settings.get("welcome_sequence") or []
-            if isinstance(seq,str):
-                try:seq=json.loads(seq)
-                except Exception:seq=[]
-            steps=seq if isinstance(seq,list) and seq else [{"type":"text","text":settings["greeting_text"] or "Спасибо за сообщение! Мы скоро ответим."}]
-            import asyncio
-            for n,step in enumerate(steps[:3]):
-                if n: await asyncio.sleep(1.2)
-                with engine.begin() as db:
-                    count=db.execute(text("""INSERT INTO business_auto_reply_limits(connection_id,chat_id,reply_count)
-                      VALUES(:cid,:chat,1) ON CONFLICT(connection_id,chat_id) DO UPDATE SET
-                      reply_count=business_auto_reply_limits.reply_count+1,updated_at=NOW()
-                      WHERE business_auto_reply_limits.reply_count<3 RETURNING reply_count"""),{"cid":bc_id,"chat":chat_id}).scalar()
-                if count is None: break
-                result=await send_welcome_sequence_step(chat_id,bc_id,conn["telegram_id"],step)
-                if not result.get("ok"):
-                    log.warning("Welcome sequence step failed: %s",result.get("description"))
-                    continue
-                with engine.begin() as db:
-                    db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'auto_reply_sent',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"matched_rule":"welcome_sequence","step":n+1})})
-            return
     if reply:
         with engine.begin() as db:
             count=db.execute(text("""INSERT INTO business_auto_reply_limits(connection_id,chat_id,reply_count)
