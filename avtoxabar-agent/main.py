@@ -125,6 +125,12 @@ async def startup():
         except Exception: log.exception("Webhook setup failed")
 
 PLANS={"FREE":{"command":2,"keyword":10,"scenario":1},"PRO":{"command":5,"keyword":50,"scenario":5},"PREMIUM":{"command":10,"keyword":100,"scenario":20}}
+def require_flow_access(uid):
+    p=plan_for(uid)
+    if p not in ("PRO","PREMIUM"):
+        raise HTTPException(403,"Flow Builder is available on PRO and PREMIUM plans.")
+    return p
+
 def get_rules(uid):
     if not engine:return []
     with engine.begin() as db:
@@ -178,7 +184,7 @@ def remove_rule_api(rid:int,request:Request):
 
 @app.get("/api/app/flows")
 def list_flows_api(request:Request):
-    u=require_user(request);persist_user(u)
+    u=require_user(request);persist_user(u);require_flow_access(u["id"])
     with engine.begin() as db:
         rows=db.execute(text("SELECT id,name,trigger_type,trigger_text,match_mode,nodes,priority,enabled,created_at,updated_at FROM automation_flows WHERE telegram_id=:u ORDER BY priority DESC,id DESC"),{"u":u["id"]}).mappings().all()
     return {"flows":[dict(x) for x in rows]}
@@ -212,7 +218,7 @@ def validate_flow_payload(d):
 
 @app.post("/api/app/flows")
 async def create_flow_api(request:Request):
-    u=require_user(request);d=validate_flow_payload(await request.json())
+    u=require_user(request);require_flow_access(u["id"]);d=validate_flow_payload(await request.json())
     with engine.begin() as db:
         count=db.execute(text("SELECT COUNT(*) FROM automation_flows WHERE telegram_id=:u"),{"u":u["id"]}).scalar()
         if count>=20:raise HTTPException(403,"Flow limit reached (20)")
@@ -223,7 +229,7 @@ async def create_flow_api(request:Request):
 
 @app.put("/api/app/flows/{fid}")
 async def update_flow_api(fid:int,request:Request):
-    u=require_user(request);d=validate_flow_payload(await request.json())
+    u=require_user(request);require_flow_access(u["id"]);d=validate_flow_payload(await request.json())
     with engine.begin() as db:
         z=db.execute(text("""UPDATE automation_flows SET name=:n,trigger_type=:tt,trigger_text=:tr,match_mode=:m,
           nodes=CAST(:nodes AS JSONB),priority=:p,updated_at=NOW() WHERE id=:id AND telegram_id=:u"""),
@@ -233,7 +239,7 @@ async def update_flow_api(fid:int,request:Request):
 
 @app.delete("/api/app/flows/{fid}")
 def delete_flow_api(fid:int,request:Request):
-    u=require_user(request)
+    u=require_user(request);require_flow_access(u["id"])
     with engine.begin() as db:
         z=db.execute(text("DELETE FROM automation_flows WHERE id=:id AND telegram_id=:u"),{"id":fid,"u":u["id"]})
         if z.rowcount<1:raise HTTPException(404,"Flow not found")
