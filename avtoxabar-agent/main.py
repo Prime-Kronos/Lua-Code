@@ -97,6 +97,18 @@ def init_db():
           PRIMARY KEY(telegram_id,chat_id))"""))
 
 
+        c.execute(text("""CREATE TABLE IF NOT EXISTS admin_bans(
+          telegram_id BIGINT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', expires_at TIMESTAMPTZ, banned_by BIGINT, created_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS admin_grants(
+          telegram_id BIGINT PRIMARY KEY, plan_key TEXT NOT NULL DEFAULT 'FREE', expires_at TIMESTAMPTZ, granted_by BIGINT, updated_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS admin_roles(
+          telegram_id BIGINT PRIMARY KEY, role TEXT NOT NULL, permissions JSONB NOT NULL DEFAULT '{}'::jsonb, expires_at TIMESTAMPTZ, granted_by BIGINT, created_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS admin_settings(
+          key TEXT PRIMARY KEY, value JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS required_subscriptions(
+          channel TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS tariff_overrides(
+          plan_key TEXT PRIMARY KEY, price_uzs BIGINT, discount_percent INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW())"""))
         # Upgrade old dedupe schema to chat-scoped keys without losing rows.
         c.execute(text("ALTER TABLE processed_business_messages ADD COLUMN IF NOT EXISTS chat_id BIGINT NOT NULL DEFAULT 0"))
         c.execute(text("ALTER TABLE processed_business_messages DROP CONSTRAINT IF EXISTS processed_business_messages_pkey"))
@@ -346,6 +358,114 @@ async def broadcast_api(request:Request):
     with engine.begin() as db:
         db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:u,'broadcast_sent',CAST(:d AS JSONB))"),{"u":u["id"],"d":json.dumps({"sent":sent,"failed":failed,"total":len(subs),"message_sends":message_sends,"total_sends":total_sends,"sequence_count":len(messages),"delay_seconds":delay})})
     return {"ok":True,"sent":sent,"failed":failed,"total":len(subs),"message_sends":message_sends,"total_sends":total_sends,"sequence_count":len(messages),"delay_seconds":delay}
+
+# Owner-only Admin Panel APIs. Root owner ID is hard-locked server-side.
+ADMIN_OWNER_ID=6771500349
+ADMIN_ACTIONS={"stats","broadcast","subscription","tariffs","grant","ban","roles"}
+def admin_context(user, action=None):
+    uid=int(user.get("id") or 0)
+    if uid==ADMIN_OWNER_ID:return {"role":"owner","permissions":{a:True for a in ADMIN_ACTIONS}}
+    with engine.begin() as db:
+        row=db.execute(text("SELECT role,permissions,expires_at FROM admin_roles WHERE telegram_id=:u"),{"u":uid}).mappings().first()
+    if not row or (row["expires_at"] and row["expires_at"]<=datetime.now(timezone.utc)):raise HTTPException(403,"Admin access denied")
+    perms=dict(row["permissions"] or {})
+    if action and not perms.get(action,False):raise HTTPException(403,"Permission denied")
+    return {"role":row["role"],"permissions":perms}
+def parse_duration_admin(value):
+    v=str(value or "infinity").strip().lower()
+    if v in ("infinity","inf","бесконечно","бессрочно"):return None
+    m=re.fullmatch(r"(\d+)(s|m|h|d)",v)
+    if not m or int(m.group(1))<1:raise HTTPException(400,"Duration examples: 24s, 30m, 1h, 7d, infinity")
+    n=int(m.group(1));unit=m.group(2)
+    return datetime.now(timezone.utc)+timedelta(seconds=n*(1 if unit=="s" else 60 if unit=="m" else 3600 if unit=="h" else 86400))
+def find_admin_user(db, value):
+    q=str(value or "").strip().lstrip("@")
+    if q.isdigit():return int(q)
+    row=db.execute(text("SELECT telegram_id FROM users WHERE lower(username)=lower(:u)"),{"u":q}).first()
+    if not row:raise HTTPException(404,"User not found. User must have opened the bot at least once.")
+    return int(row[0])
+@app.get("/api/admin")
+def admin_panel_data(request:Request):
+    u=require_user(request);admin_context(u)
+    with engine.begin() as db:
+        total=db.execute(text("SELECT COUNT(*) FROM users")).scalar() or 0
+        active=db.execute(text("SELECT COUNT(*) FROM users WHERE updated_at>=NOW()-INTERVAL '7 days'")).scalar() or 0
+        counts=db.execute(text("SELECT event_type,COUNT(*) n FROM message_events GROUP BY event_type ORDER BY n DESC")).mappings().all()
+        users=db.execute(text("SELECT telegram_id,username,first_name,created_at FROM users ORDER BY created_at DESC LIMIT 30")).mappings().all()
+        bans=db.execute(text("SELECT b.telegram_id,u.username,b.reason,b.expires_at FROM admin_bans b LEFT JOIN users u USING(telegram_id) WHERE b.expires_at IS NULL OR b.expires_at>NOW() ORDER BY b.created_at DESC LIMIT 30")).mappings().all()
+        roles=db.execute(text("SELECT r.telegram_id,u.username,r.role,r.permissions,r.expires_at FROM admin_roles r LEFT JOIN users u USING(telegram_id) ORDER BY r.created_at DESC")).mappings().all()
+        subs=db.execute(text("SELECT channel,enabled FROM required_subscriptions ORDER BY channel")).mappings().all()
+        grants=db.execute(text("SELECT g.telegram_id,u.username,g.plan_key,g.expires_at FROM admin_grants g LEFT JOIN users u USING(telegram_id) ORDER BY g.updated_at DESC LIMIT 50")).mappings().all()
+        tariffs=db.execute(text("SELECT plan_key,price_uzs,discount_percent FROM tariff_overrides ORDER BY plan_key")).mappings().all()
+    return {"stats":{"users":total,"active_7d":active,"events":counts},"users":[dict(x) for x in users],"bans":[dict(x) for x in bans],"roles":[dict(x) for x in roles],"subscriptions":[dict(x) for x in subs],"grants":[dict(x) for x in grants],"tariffs":[dict(x) for x in tariffs],"permissions":sorted(ADMIN_ACTIONS)}
+@app.post("/api/admin/grant")
+async def admin_grant(request:Request):
+    u=require_user(request);admin_context(u,"grant");d=await request.json();plan=str(d.get("plan","PRO")).upper()
+    if plan not in ("FREE","PRO","PREMIUM"):raise HTTPException(400,"Invalid plan")
+    expires=parse_duration_admin(d.get("duration","30d"))
+    with engine.begin() as db:
+        uid=find_admin_user(db,d.get("user"))
+        db.execute(text("INSERT INTO admin_grants(telegram_id,plan_key,expires_at,granted_by) VALUES(:u,:p,:e,:b) ON CONFLICT(telegram_id) DO UPDATE SET plan_key=:p,expires_at=:e,granted_by=:b,updated_at=NOW()"),{"u":uid,"p":plan,"e":expires,"b":u["id"]})
+        db.execute(text("UPDATE user_settings SET plan_key=:p WHERE telegram_id=:u"),{"p":plan,"u":uid})
+    return {"ok":True,"telegram_id":uid,"plan":plan,"expires_at":expires.isoformat() if expires else "infinity"}
+@app.post("/api/admin/ban")
+async def admin_ban(request:Request):
+    u=require_user(request);admin_context(u,"ban");d=await request.json();expires=parse_duration_admin(d.get("duration","infinity"));reason=str(d.get("reason",""))[:1000]
+    with engine.begin() as db:
+        uid=find_admin_user(db,d.get("user"))
+        if uid==ADMIN_OWNER_ID:raise HTTPException(400,"Owner cannot be banned")
+        db.execute(text("INSERT INTO admin_bans(telegram_id,reason,expires_at,banned_by) VALUES(:u,:r,:e,:b) ON CONFLICT(telegram_id) DO UPDATE SET reason=:r,expires_at=:e,banned_by=:b,created_at=NOW()"),{"u":uid,"r":reason,"e":expires,"b":u["id"]})
+    return {"ok":True,"telegram_id":uid}
+@app.post("/api/admin/unban")
+async def admin_unban(request:Request):
+    u=require_user(request);admin_context(u,"ban");d=await request.json()
+    with engine.begin() as db:
+        uid=find_admin_user(db,d.get("user"));db.execute(text("DELETE FROM admin_bans WHERE telegram_id=:u"),{"u":uid})
+    return {"ok":True}
+@app.post("/api/admin/role")
+async def admin_role(request:Request):
+    u=require_user(request);admin_context(u,"roles");d=await request.json();role=str(d.get("role","moderator")).lower()
+    if role not in ("moderator","admin"):raise HTTPException(400,"Role must be moderator or admin")
+    expires=parse_duration_admin(d.get("duration","infinity"));perms={k:bool(v) for k,v in (d.get("permissions") or {}).items() if k in ADMIN_ACTIONS}
+    with engine.begin() as db:
+        uid=find_admin_user(db,d.get("user"))
+        if uid==ADMIN_OWNER_ID:raise HTTPException(400,"Cannot assign role to owner")
+        db.execute(text("INSERT INTO admin_roles(telegram_id,role,permissions,expires_at,granted_by) VALUES(:u,:r,CAST(:p AS JSONB),:e,:b) ON CONFLICT(telegram_id) DO UPDATE SET role=:r,permissions=CAST(:p AS JSONB),expires_at=:e,granted_by=:b"),{"u":uid,"r":role,"p":json.dumps(perms),"e":expires,"b":u["id"]})
+    return {"ok":True,"telegram_id":uid}
+@app.post("/api/admin/role/remove")
+async def admin_role_remove(request:Request):
+    u=require_user(request);admin_context(u,"roles");d=await request.json()
+    with engine.begin() as db:
+        uid=find_admin_user(db,d.get("user"));db.execute(text("DELETE FROM admin_roles WHERE telegram_id=:u"),{"u":uid})
+    return {"ok":True}
+@app.post("/api/admin/subscription")
+async def admin_required_subscription(request:Request):
+    u=require_user(request);admin_context(u,"subscription");d=await request.json();channel=str(d.get("channel","")).strip()
+    if not channel:raise HTTPException(400,"Enter channel username or invite URL")
+    with engine.begin() as db:
+        if d.get("remove"):db.execute(text("DELETE FROM required_subscriptions WHERE channel=:c"),{"c":channel})
+        else:db.execute(text("INSERT INTO required_subscriptions(channel,enabled) VALUES(:c,TRUE) ON CONFLICT(channel) DO UPDATE SET enabled=TRUE"),{"c":channel})
+    return {"ok":True}
+@app.post("/api/admin/tariff")
+async def admin_tariff(request:Request):
+    u=require_user(request);admin_context(u,"tariffs");d=await request.json();p=str(d.get("plan","")).upper()
+    if p not in ("FREE","PRO","PREMIUM"):raise HTTPException(400,"Invalid tariff")
+    price=int(d.get("price",0));discount=int(d.get("discount",0))
+    if price<0 or not 0<=discount<=100:raise HTTPException(400,"Invalid price/discount")
+    with engine.begin() as db:db.execute(text("INSERT INTO tariff_overrides(plan_key,price_uzs,discount_percent) VALUES(:p,:v,:d) ON CONFLICT(plan_key) DO UPDATE SET price_uzs=:v,discount_percent=:d,updated_at=NOW()"),{"p":p,"v":price,"d":discount})
+    return {"ok":True}
+@app.post("/api/admin/broadcast")
+async def admin_broadcast(request:Request):
+    u=require_user(request);admin_context(u,"broadcast");d=await request.json();msg=str(d.get("message","")).strip()
+    if not msg or len(msg)>4000:raise HTTPException(400,"Message required (max 4000 characters)")
+    if not d.get("confirm"):return {"preview":True,"users":len((engine and [] ) or []),"message":msg}
+    with engine.begin() as db:uids=db.execute(text("SELECT telegram_id FROM users ORDER BY created_at")).scalars().all()
+    sent=failed=0
+    for uid in uids:
+        r=await tg("sendMessage",{"chat_id":uid,"text":msg})
+        if r.get("ok"):sent+=1
+        else:failed+=1
+    return {"ok":True,"sent":sent,"failed":failed,"total":len(uids)}
 @app.get("/health")
 def health(): return {"ok":True,"service":"avtoxabar-agent","bot_configured":bool(BOT_TOKEN),"database_configured":bool(engine)}
 @app.get("/api/config")
