@@ -312,22 +312,40 @@ def analytics_api(request:Request):
     return {"period_days":30,"counts":dict(counts),"popular": [dict(x) for x in popular]}
 @app.post("/api/app/broadcast")
 async def broadcast_api(request:Request):
-    u=require_user(request);d=await request.json();message=(d.get("message") or "").strip()
-    if not message or len(message)>3500:raise HTTPException(400,"Message required (max 3500 characters)")
+    u=require_user(request);d=await request.json()
+    messages=d.get("messages")
+    if not isinstance(messages,list):
+        legacy=(d.get("message") or "").strip()
+        messages=[legacy] if legacy else []
+    messages=[str(x).strip() for x in messages if str(x).strip()]
+    if not messages:raise HTTPException(400,"Enter at least one message")
+    if len(messages)>5:raise HTTPException(400,"Maximum 5 messages per sequence")
+    if any(len(m)>3500 for m in messages):raise HTTPException(400,"Each message must be 3500 characters or less")
+    try:delay=int(d.get("delay_seconds",3))
+    except Exception:delay=3
+    delay=max(1,min(delay,15))
     confirm=d.get("confirm") is True
     with engine.begin() as db:
-        subs=db.execute(text("SELECT chat_id FROM broadcast_optins WHERE telegram_id=:u"),{"u":u["id"]}).scalars().all()
+        subs=db.execute(text("SELECT chat_id FROM broadcast_optins WHERE telegram_id=:u ORDER BY created_at ASC"),{"u":u["id"]}).scalars().all()
         connection=db.execute(text("SELECT connection_id FROM business_connections WHERE telegram_id=:u AND is_enabled=TRUE ORDER BY connected_at DESC LIMIT 1"),{"u":u["id"]}).scalar()
-    if not confirm:return {"preview":True,"opted_in":len(subs),"message":message}
+    if not confirm:return {"preview":True,"opted_in":len(subs),"messages":messages,"delay_seconds":delay}
     if not connection:raise HTTPException(409,"Connect Telegram Business first")
     if len(subs)>500:raise HTTPException(403,"Batch limit 500; contact support for compliant delivery")
-    sent=0;failed=0
+    import asyncio
+    sent=0;failed=0;message_sends=0;total_sends=len(subs)*len(messages)
     for chat in subs:
-        res=await tg("sendMessage",{"chat_id":chat,"business_connection_id":connection,"text":message})
-        if res.get("ok"):sent+=1
-        else:failed+=1
-    with engine.begin() as db:db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:u,'broadcast_sent',CAST(:d AS JSONB))"),{"u":u["id"],"d":json.dumps({"sent":sent,"failed":failed,"total":len(subs)})})
-    return {"ok":True,"sent":sent,"failed":failed,"total":len(subs)}
+        recipient_ok=True
+        for i,message in enumerate(messages):
+            if i>0:await asyncio.sleep(delay)
+            res=await tg("sendMessage",{"chat_id":chat,"business_connection_id":connection,"text":message})
+            if res.get("ok"):
+                message_sends+=1
+            else:
+                recipient_ok=False;failed+=1
+        if recipient_ok:sent+=1
+    with engine.begin() as db:
+        db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:u,'broadcast_sent',CAST(:d AS JSONB))"),{"u":u["id"],"d":json.dumps({"sent":sent,"failed":failed,"total":len(subs),"message_sends":message_sends,"total_sends":total_sends,"sequence_count":len(messages),"delay_seconds":delay})})
+    return {"ok":True,"sent":sent,"failed":failed,"total":len(subs),"message_sends":message_sends,"total_sends":total_sends,"sequence_count":len(messages),"delay_seconds":delay}
 @app.get("/health")
 def health(): return {"ok":True,"service":"avtoxabar-agent","bot_configured":bool(BOT_TOKEN),"database_configured":bool(engine)}
 @app.get("/api/config")
