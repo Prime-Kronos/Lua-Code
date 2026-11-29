@@ -681,9 +681,13 @@ def normalize_trigger(value):
 async def handle_business_message(msg):
     bc_id=msg.get("business_connection_id");sender=msg.get("from",{});body=(msg.get("text") or msg.get("caption") or "").strip()
     if not bc_id or not body or sender.get("is_bot") or not engine:return
+    log.info("Business message received: connection=%s chat=%s sender=%s text_len=%s",bc_id,msg.get("chat",{}).get("id"),sender.get("id"),len(body))
     with engine.begin() as db:
         conn=db.execute(text("SELECT telegram_id,is_enabled FROM business_connections WHERE connection_id=:cid"),{"cid":bc_id}).mappings().first()
-        if not conn or not conn["is_enabled"] or sender.get("id")==conn["telegram_id"]:return
+        if not conn or not conn["is_enabled"]:
+            log.warning("Business message ignored: connection missing/disabled (%s)",bc_id);return
+        if sender.get("id")==conn["telegram_id"]:
+            log.info("Business message ignored: owner sent message (%s)",bc_id);return
         mid=msg.get("message_id")
         if mid is not None:
             added=db.execute(text("INSERT INTO processed_business_messages(connection_id,chat_id,message_id) VALUES(:cid,:chat,:mid) ON CONFLICT DO NOTHING RETURNING message_id"),{"cid":bc_id,"chat":msg.get("chat",{}).get("id"),"mid":mid}).scalar()
@@ -709,7 +713,8 @@ async def handle_business_message(msg):
         with engine.begin() as db:db.execute(text("DELETE FROM broadcast_optins WHERE telegram_id=:owner AND chat_id=:chat"),{"owner":conn["telegram_id"],"chat":chat_id})
         await tg("sendMessage",{"chat_id":chat_id,"business_connection_id":bc_id,"text":"Вы отписались от рассылок."})
         return
-    if not settings or not settings["auto_reply_enabled"]:return
+    if not settings or not settings["auto_reply_enabled"]:
+        log.info("Auto-reply disabled or settings missing for owner=%s",conn["telegram_id"]);return
     # Calculate schedule status, but do not let Away Reply block matching commands/keywords.
     within_hours=True
     if settings.get("business_hours_enabled"):
@@ -806,10 +811,11 @@ async def handle_business_message(msg):
             first=db.execute(text("INSERT INTO auto_reply_greetings(connection_id,chat_id) VALUES(:cid,:chat) ON CONFLICT DO NOTHING RETURNING chat_id"),{"cid":bc_id,"chat":msg.get("chat",{}).get("id")}).scalar()
         if first:reply=settings["greeting_text"] or "Спасибо за сообщение! Мы скоро ответим."
     if reply:
+        log.info("Auto-reply matched kind=%s owner=%s chat=%s",matched_kind or "welcome",conn["telegram_id"],chat_id)
         result=await tg("sendMessage",{"chat_id":msg.get("chat",{}).get("id"),"business_connection_id":bc_id,"text":reply})
         if result.get("ok"):
             with engine.begin() as db:db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'auto_reply_sent',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"matched_rule":matched_kind or "welcome"})})
-        else:log.warning("Business reply send failed: %s",result.get("description"))
+        else:log.error("Business reply send failed owner=%s chat=%s: %s",conn["telegram_id"],chat_id,result.get("description"))
 @app.post("/telegram/webhook")
 async def webhook(request:Request):
     if WEBHOOK_SECRET:
@@ -818,6 +824,7 @@ async def webhook(request:Request):
     try:
         if update.get("business_connection") and engine:
             bc=update["business_connection"]; u=bc.get("user") or {}
+            log.info("Business connection update: owner=%s enabled=%s",u.get("id"),bc.get("is_enabled"))
             persist_user(u)
             with engine.begin() as c:
                 c.execute(text("""INSERT INTO business_connections(connection_id,telegram_id,is_enabled)
@@ -832,7 +839,8 @@ async def webhook(request:Request):
             elif txt.startswith("/settings") and chat_id:
                 await tg("sendMessage",{"chat_id":chat_id,"text":"Открой панель управления через /start."})
         if update.get("business_message"): await handle_business_message(update["business_message"])
-    except Exception: log.exception("Webhook processing error")
+    except Exception: log.exception("Webhook processing failed; returning 500 so Telegram can retry")
+        raise HTTPException(status_code=500,detail="Webhook processing failed")
     return {"ok":True}
 
 @app.get("/api/demo/settings")
