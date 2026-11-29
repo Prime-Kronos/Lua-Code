@@ -588,8 +588,10 @@ async def handle_business_message(msg):
                 if key.strip() and key.strip().lower() in textnorm and answer.strip():reply=answer.strip()[:4000];matched_kind="faq";break
     # Flow Builder automations run after classic rules and legacy FAQ; higher priority wins.
     if not reply:
-        with engine.begin() as db:
-            flows=db.execute(text("SELECT id,name,trigger_type,trigger_text,match_mode,nodes,priority FROM automation_flows WHERE telegram_id=:u AND enabled=TRUE ORDER BY priority DESC,id ASC"),{"u":conn["telegram_id"]}).mappings().all()
+        flows=[]
+        if plan_for(conn["telegram_id"]) in ("PRO","PREMIUM"):
+            with engine.begin() as db:
+                flows=db.execute(text("SELECT id,name,trigger_type,trigger_text,match_mode,nodes,priority FROM automation_flows WHERE telegram_id=:u AND enabled=TRUE ORDER BY priority DESC,id ASC"),{"u":conn["telegram_id"]}).mappings().all()
         for flow in flows:
             ft=normalize_trigger(flow["trigger_text"])
             if flow["trigger_type"]=="command":
