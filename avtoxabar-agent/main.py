@@ -493,8 +493,12 @@ async def save_user_gif(msg,user_id):
         log.exception("GIF upload failed")
         await tg("sendMessage",{"chat_id":user_id,"text":"Не удалось сохранить GIF. Отправьте его ещё раз."});return True
 
-async def start_user(chat_id,user):
+async def start_user(chat_id,user,start_param=""):
     persist_user(user)
+    if start_param=="uploadgif":
+        with engine.begin() as db:db.execute(text("INSERT INTO pending_gif_uploads(telegram_id,requested_at) VALUES(:u,NOW()) ON CONFLICT(telegram_id) DO UPDATE SET requested_at=NOW()"),{"u":user["id"]})
+        await tg("sendMessage",{"chat_id":chat_id,"text":"Отправьте GIF-анимацию сюда одним сообщением. Она сохранится в медиатеке Mini App. Размер до 8 MB."})
+        return
     name=user.get("first_name") or "друг"
     keyboard={"inline_keyboard":[[{"text":"🌐 Открыть AvtoXabar","web_app":{"url":PUBLIC_URL+"/app?v=20261126-2"}}]]} if PUBLIC_URL else None
     message=f"Привет, {name}! 👋\n\nAvtoXabar Agent помогает настроить ответы для Telegram Business. Открой мини-приложение и настрой автоответы, приветствие, расписание и базу знаний.\n\nПодключи Business через настройки Telegram, затем включи автоответы."
@@ -657,7 +661,8 @@ async def webhook(request:Request):
         msg=update.get("message")
         if msg:
             chat_id=msg.get("chat",{}).get("id"); user=msg.get("from",{}); txt=(msg.get("text") or "").strip()
-            if txt.startswith("/start") and chat_id: await start_user(chat_id,user)
+            if txt.startswith("/start") and chat_id: await start_user(chat_id,user,txt.split(maxsplit=1)[1] if len(txt.split())>1 else "")
+            elif chat_id and (msg.get("animation") or msg.get("document")): await save_user_gif(msg,user.get("id"))
             elif txt.startswith("/help") and chat_id: await tg("sendMessage",{"chat_id":chat_id,"text":"Команды:\n/start — открыть Mini App\n/help — помощь\n\nНастройки автоответов находятся в мини-приложении."})
             elif txt.startswith("/settings") and chat_id:
                 await tg("sendMessage",{"chat_id":chat_id,"text":"Открой панель управления через /start."})
