@@ -242,7 +242,7 @@ def validate_flow_payload(d):
             if not needle or len(needle)>200 or not yes or len(yes)>4000 or len(no)>4000:raise HTTPException(400,"Condition requires phrase and YES reply; optional NO reply")
             clean.append({"type":"condition","contains":needle,"yes_reply":yes,"no_reply":no})
         else:raise HTTPException(400,"Unsupported node type")
-    return {"name":name,"trigger_type":trigger_type,"trigger_text":trigger,"match_mode":mode,"priority":priority,"nodes":clean}
+    return {"name":name,"trigger_type":trigger_type,"trigger_text":trigger,"match_mode":mode,"priority":priority,"nodes":clean,"enabled":bool(d.get("enabled",True))}
 
 @app.post("/api/app/flows")
 async def create_flow_api(request:Request):
@@ -250,9 +250,9 @@ async def create_flow_api(request:Request):
     with engine.begin() as db:
         count=db.execute(text("SELECT COUNT(*) FROM automation_flows WHERE telegram_id=:u"),{"u":u["id"]}).scalar()
         if count>=20:raise HTTPException(403,"Flow limit reached (20)")
-        rid=db.execute(text("""INSERT INTO automation_flows(telegram_id,name,trigger_type,trigger_text,match_mode,nodes,priority)
-          VALUES(:u,:n,:tt,:tr,:m,CAST(:nodes AS JSONB),:p) RETURNING id"""),
-          {"u":u["id"],"n":d["name"],"tt":d["trigger_type"],"tr":d["trigger_text"],"m":d["match_mode"],"nodes":json.dumps(d["nodes"]),"p":d["priority"]}).scalar()
+        rid=db.execute(text("""INSERT INTO automation_flows(telegram_id,name,trigger_type,trigger_text,match_mode,nodes,priority,enabled)
+          VALUES(:u,:n,:tt,:tr,:m,CAST(:nodes AS JSONB),:p,:enabled) RETURNING id"""),
+          {"u":u["id"],"n":d["name"],"tt":d["trigger_type"],"tr":d["trigger_text"],"m":d["match_mode"],"nodes":json.dumps(d["nodes"]),"p":d["priority"],"enabled":d["enabled"]}).scalar()
     return {"ok":True,"id":rid}
 
 @app.put("/api/app/flows/{fid}")
@@ -260,8 +260,8 @@ async def update_flow_api(fid:int,request:Request):
     u=require_user(request);require_flow_access(u["id"]);d=validate_flow_payload(await request.json())
     with engine.begin() as db:
         z=db.execute(text("""UPDATE automation_flows SET name=:n,trigger_type=:tt,trigger_text=:tr,match_mode=:m,
-          nodes=CAST(:nodes AS JSONB),priority=:p,updated_at=NOW() WHERE id=:id AND telegram_id=:u"""),
-          {"n":d["name"],"tt":d["trigger_type"],"tr":d["trigger_text"],"m":d["match_mode"],"nodes":json.dumps(d["nodes"]),"p":d["priority"],"id":fid,"u":u["id"]})
+          nodes=CAST(:nodes AS JSONB),priority=:p,enabled=:enabled,updated_at=NOW() WHERE id=:id AND telegram_id=:u"""),
+          {"n":d["name"],"tt":d["trigger_type"],"tr":d["trigger_text"],"m":d["match_mode"],"nodes":json.dumps(d["nodes"]),"p":d["priority"],"enabled":d["enabled"],"id":fid,"u":u["id"]})
         if z.rowcount<1:raise HTTPException(404,"Flow not found")
     return {"ok":True}
 
