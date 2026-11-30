@@ -114,6 +114,18 @@ def init_db():
           channel TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT NOW())"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS tariff_overrides(
           plan_key TEXT PRIMARY KEY, price_uzs BIGINT, discount_percent INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS admin_feature_flags(
+          key TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT TRUE, description TEXT NOT NULL DEFAULT '', updated_by BIGINT, updated_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS admin_audit_logs(
+          id BIGSERIAL PRIMARY KEY, actor_id BIGINT, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', details JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS support_tickets(
+          id BIGSERIAL PRIMARY KEY, telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', priority TEXT NOT NULL DEFAULT 'normal', created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS admin_announcements(
+          id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, message TEXT NOT NULL, audience TEXT NOT NULL DEFAULT 'all', status TEXT NOT NULL DEFAULT 'draft', created_by BIGINT, created_at TIMESTAMPTZ DEFAULT NOW())"""))
+        c.execute(text("""INSERT INTO admin_feature_flags(key,enabled,description) VALUES
+          ('auto_replies',TRUE,'Автоответы'),('sequences',TRUE,'Последовательности'),('flow_builder',TRUE,'Flow Builder'),('media_library',TRUE,'Медиатека'),('broadcasts',TRUE,'Рассылки'),('faq',TRUE,'FAQ / база знаний')
+          ON CONFLICT(key) DO NOTHING"""))
+
         # Upgrade old dedupe schema to chat-scoped keys without losing rows.
         c.execute(text("ALTER TABLE processed_business_messages ADD COLUMN IF NOT EXISTS chat_id BIGINT NOT NULL DEFAULT 0"))
         c.execute(text("ALTER TABLE processed_business_messages DROP CONSTRAINT IF EXISTS processed_business_messages_pkey"))
@@ -492,6 +504,60 @@ async def admin_broadcast(request:Request):
         if r.get("ok"):sent+=1
         else:failed+=1
     return {"ok":True,"sent":sent,"failed":failed,"total":len(uids)}
+@app.get("/api/admin/system")
+def admin_system(request:Request):
+    u=require_user(request);admin_context(u,"stats")
+    started=datetime.now(timezone.utc)
+    with engine.begin() as db:
+        db.execute(text("SELECT 1"))
+        db_ok=True
+        counts=db.execute(text("SELECT event_type,COUNT(*) n FROM message_events WHERE created_at>=NOW()-INTERVAL '24 hours' GROUP BY event_type ORDER BY n DESC")).mappings().all()
+        recent=db.execute(text("SELECT id,telegram_id,event_type,details,created_at FROM message_events ORDER BY created_at DESC LIMIT 60")).mappings().all()
+        flags=db.execute(text("SELECT key,enabled,description,updated_at FROM admin_feature_flags ORDER BY key")).mappings().all()
+        tickets=db.execute(text("SELECT id,telegram_id,subject,status,priority,created_at FROM support_tickets ORDER BY created_at DESC LIMIT 40")).mappings().all()
+        audit=db.execute(text("SELECT id,actor_id,action,target,details,created_at FROM admin_audit_logs ORDER BY created_at DESC LIMIT 40")).mappings().all()
+        bans=db.execute(text("SELECT telegram_id,reason,expires_at,created_at FROM admin_bans ORDER BY created_at DESC LIMIT 30")).mappings().all()
+    return {"ok":True,"database":db_ok,"api":True,"bot_configured":bool(BOT_TOKEN),"events_24h":[dict(x) for x in counts],"events":[dict(x) for x in recent],"flags":[dict(x) for x in flags],"tickets":[dict(x) for x in tickets],"audit":[dict(x) for x in audit],"security_bans":[dict(x) for x in bans]}
+@app.post("/api/admin/feature")
+async def admin_feature(request:Request):
+    u=require_user(request);admin_context(u,"stats");d=await request.json()
+    key=str(d.get("key","")).strip()[:64];enabled=bool(d.get("enabled"))
+    if not key:raise HTTPException(400,"Feature key required")
+    with engine.begin() as db:
+        z=db.execute(text("UPDATE admin_feature_flags SET enabled=:e,updated_by=:u,updated_at=NOW() WHERE key=:k"),{"e":enabled,"u":u["id"],"k":key})
+        if z.rowcount<1:raise HTTPException(404,"Feature flag not found")
+        db.execute(text("INSERT INTO admin_audit_logs(actor_id,action,target,details) VALUES(:a,'feature_toggle',:t,CAST(:d AS JSONB))"),{"a":u["id"],"t":key,"d":json.dumps({"enabled":enabled})})
+    return {"ok":True,"key":key,"enabled":enabled}
+@app.get("/api/admin/users/search")
+def admin_user_search(request:Request,q:str=""):
+    u=require_user(request);admin_context(u,"stats");q=q.strip()[:100]
+    if not q:return {"users":[]}
+    with engine.begin() as db:
+        rows=db.execute(text("""SELECT u.telegram_id,u.username,u.first_name,u.created_at,u.updated_at,
+          (SELECT plan_key FROM admin_grants g WHERE g.telegram_id=u.telegram_id AND (g.expires_at IS NULL OR g.expires_at>NOW())) grant_plan,
+          (SELECT expires_at FROM admin_grants g WHERE g.telegram_id=u.telegram_id) grant_expiry,
+          EXISTS(SELECT 1 FROM admin_bans b WHERE b.telegram_id=u.telegram_id AND (b.expires_at IS NULL OR b.expires_at>NOW())) banned
+          FROM users u WHERE CAST(u.telegram_id AS TEXT) LIKE :q OR lower(COALESCE(u.username,'')) LIKE :q OR lower(COALESCE(u.first_name,'')) LIKE :q ORDER BY u.created_at DESC LIMIT 50"""),{"q":"%"+q.lower()+"%"}).mappings().all()
+    return {"users":[dict(x) for x in rows]}
+@app.post("/api/admin/tickets")
+async def admin_ticket_update(request:Request):
+    u=require_user(request);admin_context(u,"stats");d=await request.json();tid=int(d.get("id",0));status=str(d.get("status","open")).lower()
+    if status not in {"open","in_progress","resolved"}:raise HTTPException(400,"Invalid ticket status")
+    with engine.begin() as db:
+        z=db.execute(text("UPDATE support_tickets SET status=:s,updated_at=NOW() WHERE id=:i"),{"s":status,"i":tid})
+        if z.rowcount<1:raise HTTPException(404,"Ticket not found")
+        db.execute(text("INSERT INTO admin_audit_logs(actor_id,action,target,details) VALUES(:a,'ticket_status',:t,CAST(:d AS JSONB))"),{"a":u["id"],"t":str(tid),"d":json.dumps({"status":status})})
+    return {"ok":True}
+@app.post("/api/admin/announcement")
+async def admin_announcement(request:Request):
+    u=require_user(request);admin_context(u,"broadcast");d=await request.json()
+    title=str(d.get("title","")).strip()[:120];message=str(d.get("message","")).strip()[:4000];audience=str(d.get("audience","all"))
+    if not title or not message:raise HTTPException(400,"Title and message required")
+    if audience not in {"all","free","pro","premium"}:raise HTTPException(400,"Invalid audience")
+    with engine.begin() as db:
+        rid=db.execute(text("INSERT INTO admin_announcements(title,message,audience,status,created_by) VALUES(:t,:m,:a,'draft',:u) RETURNING id"),{"t":title,"m":message,"a":audience,"u":u["id"]}).scalar()
+        db.execute(text("INSERT INTO admin_audit_logs(actor_id,action,target,details) VALUES(:a,'announcement_draft',:t,CAST(:d AS JSONB))"),{"a":u["id"],"t":str(rid),"d":json.dumps({"audience":audience})})
+    return {"ok":True,"id":rid,"status":"draft"}
 @app.get("/health")
 def health(): return {"ok":True,"service":"avtoxabar-agent","bot_configured":bool(BOT_TOKEN),"database_configured":bool(engine)}
 @app.get("/api/config")
