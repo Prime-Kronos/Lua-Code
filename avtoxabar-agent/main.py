@@ -1086,7 +1086,7 @@ async def handle_business_message(msg):
                 return
             break
 
-    if not reply and plan_for(conn["telegram_id"]) in ("PRO","PREMIUM") and bool(settings.get("ai_enabled")) and os.getenv("GROQ_API_KEY","").strip():
+    if not reply and plan_for(conn["telegram_id"]) in ("PRO","PREMIUM") and bool(settings.get("ai_enabled")) and bool(ai_user_key(conn["telegram_id"])):
         used,_pending=ai_usage(conn["telegram_id"])
         if used<30:
             try:
