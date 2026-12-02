@@ -39,19 +39,17 @@ body.light{background:#f7f8fa!important}
 .ai-brand-icon{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#eef2ff,#e0e7ff);border:1px solid #c7d2fe;display:grid;place-items:center;color:#4f46e5;box-shadow:0 5px 14px #4f46e51a}.ai-brand-icon svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.ai-key-field{position:relative;display:flex;align-items:center}.ai-key-field input{padding-right:48px!important;font-family:ui-monospace,monospace}.ai-eye{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:34px;height:32px;border:0;border-radius:8px;background:#f3f4f6;color:#64748b;display:grid;place-items:center}.ai-eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#nav button[data-page="ai"] .nav-icon{background:#eef2ff!important;color:#4f46e5!important;border-color:#c7d2fe!important}#nav button[data-page="ai"].active .nav-icon{background:#e0e7ff!important;color:#4338ca!important}
 </style>
 <style id="avtoxabar-newyear-2027">
-/* New Year 2027 — decorative layer only */
-#ax-newyear-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;opacity:.78}
-#ax-newyear-garland{position:fixed;z-index:5;top:0;left:244px;right:0;height:25px;pointer-events:none;overflow:hidden}
-#ax-newyear-garland:before{content:"";position:absolute;left:-2%;right:-2%;top:-19px;height:35px;border-bottom:2px solid #23865b;border-radius:0 0 50% 50%;filter:drop-shadow(0 2px 2px #14532d22)}
-.ax-light{position:absolute;top:9px;width:7px;height:10px;border-radius:50% 50% 45% 45%;background:var(--bulb);box-shadow:0 0 7px var(--bulb),0 0 13px color-mix(in srgb,var(--bulb) 65%,transparent);animation:axTwinkle 1.8s ease-in-out infinite alternate;transform:rotate(8deg)}
-.ax-light:before{content:"";position:absolute;width:3px;height:3px;background:#64748b;top:-3px;left:2px;border-radius:2px}
-.ax-light:nth-child(3n){animation-delay:.45s}.ax-light:nth-child(4n){animation-delay:.9s}
-@keyframes axTwinkle{from{opacity:.55;filter:brightness(.85);transform:scale(.86)}to{opacity:1;filter:brightness(1.3);transform:scale(1.12)}}
-#ax-newyear-badge{position:fixed;z-index:4;right:17px;bottom:16px;pointer-events:none;border:1px solid #dbe8dc;background:#ffffffdf;color:#17633f;border-radius:999px;padding:7px 11px;font:800 10px Inter,system-ui,sans-serif;letter-spacing:.06em;box-shadow:0 5px 18px #14532d12;backdrop-filter:blur(8px)}
-#ax-newyear-badge span{display:inline-block;margin-right:5px;animation:axBadgeWiggle 3s ease-in-out infinite}
-@keyframes axBadgeWiggle{0%,85%,100%{transform:rotate(0)}90%{transform:rotate(-13deg)}95%{transform:rotate(13deg)}}
-@media(max-width:650px){#ax-newyear-garland{left:0;height:21px}#ax-newyear-badge{right:10px;bottom:10px;font-size:9px;padding:6px 9px}}
-@media(prefers-reduced-motion:reduce){#ax-newyear-snow{display:none}.ax-light,#ax-newyear-badge span{animation:none!important}}
+/* Lightweight New Year decoration */
+#ax-newyear-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;contain:strict}
+#ax-newyear-garland{position:fixed;z-index:5;top:0;left:0;width:100%;height:58px;pointer-events:none;overflow:hidden}
+#ax-newyear-garland svg{display:block;width:100%;height:100%;overflow:visible}
+.ax-garland-wire{fill:none;stroke:#254b36;stroke-width:2.2;stroke-linecap:round;filter:drop-shadow(0 1px 1px #0003)}
+.ax-bulb-socket{fill:#31533d;stroke:#203c2b;stroke-width:.6}
+.ax-bulb{stroke:#fff8;stroke-width:.55;transform-box:fill-box;transform-origin:center;animation:axBulbGlow 2.8s ease-in-out infinite alternate}
+.ax-bulb:nth-of-type(3n){animation-delay:.65s}.ax-bulb:nth-of-type(4n){animation-delay:1.25s}
+@keyframes axBulbGlow{0%,100%{opacity:.78;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
+@media(max-width:650px){#ax-newyear-garland{height:43px}#ax-newyear-garland svg{height:43px}}
+@media(prefers-reduced-motion:reduce){#ax-newyear-snow{display:none}.ax-bulb{animation:none!important}}
 </style></head><body><div id="pixel-loader" aria-label="Loading AvtoXabar Agent"><div class="loader-panel"><div class="loader-welcome"><div class="loader-orbit"><span>✦</span></div><div class="loader-banner-tag">AVTOXABAR AGENT</div><h1>WELCOME</h1><p>BUSINESS AUTOMATION</p><div class="loader-decor"><i></i><i></i><i></i></div></div><div class="loader-lower"><div class="loader-caption">Preparing your workspace</div><div class="loader-track"><span id="loader-progress"></span></div><div class="loader-status"><span id="loader-percent">0%</span><span>LOADING</span></div><div class="loader-dots"><i></i><i></i><i></i></div></div></div></div><script>(function(){var el=document.getElementById('pixel-loader'),bar=document.getElementById('loader-progress'),pct=document.getElementById('loader-percent');if(!el)return;var p=0,done=false;var t=setInterval(function(){p=Math.min(92,p+2);if(bar)bar.style.width=p+'%';if(pct)pct.textContent=p+'%';},100);function hide(){if(done)return;done=true;clearInterval(t);if(bar)bar.style.width='100%';if(pct)pct.textContent='100%';setTimeout(function(){el.classList.add('hide');setTimeout(function(){el.remove()},650)},250)}window.addEventListener('load',hide,{once:true});setTimeout(hide,6500)})();</script><aside id="sidebar"><div class="brand"><div class="logo"><svg viewBox="0 0 64 64" aria-label="AvtoXabar blue flame logo" role="img" style="width:100%;height:100%;display:block"><path fill="#3157df" d="M45 4c3 13-3 20-12 29-9 9-17 17-15 25 1 3 4 5 8 6-11-4-17-13-13-25 4-11 15-17 21-27 3-4 5-8 5-8z"/><path fill="#4268ee" d="M40 25c-1 9-7 14-12 21-5 6-6 12 1 18-3-9 5-14 11-21 6-8 6-15 0-22z"/><path fill="#2448ce" d="M48 24c1 10-3 16-9 24-4 5-7 10-5 16 6-5 14-11 17-20 3-8 0-15-3-20z"/><path fill="#365be2" d="M31 6l3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/></svg></div><div><b>AVTOXABAR AGENT</b><small>BUSINESS AUTOMATION</small></div></div><div class="navlabel">WORKSPACE</div><nav class="nav" id="nav"><button class="active" data-page="overview"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3 10.4 12 3l9 7.4-1.7 2.1L18 11.2V20h-5v-5h-2v5H6v-8.8l-1.3 1.3z"/></svg></span>Обзор</button><button data-page="commands"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8.3 6 2.5 12l5.8 6 1.8-1.8L6.2 12l3.9-4.2zm7.4 0-1.8 1.8 3.9 4.2-3.9 4.2 1.8 1.8 5.8-6zM13.7 3 9.2 21h2.7L16.4 3z"/></svg></span>Команды</button><button data-page="keywords"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M10.5 3a7.5 7.5 0 1 0 4.8 13.3l4.4 4.4 1.8-1.8-4.4-4.4A7.5 7.5 0 0 0 10.5 3zm0 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/></svg></span>Ключевые слова</button><button data-page="scenarios"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2 22 12 12 22 2 12z"/><circle cx="12" cy="12" r="2.2" fill="white"/></svg></span>Flow Builder</button><button data-page="sequences"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M5 12h14M5 20h14"/><circle cx="8" cy="4" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="20" r="2"/></svg></span>Последовательности</button><button data-page="media"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span>Медиатека</button><button data-page="faq"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2.5 5h9v2h-9zm0 4h9v2h-9zm0 4h6v2h-6z"/></svg></span>FAQ / база знаний</button><button data-page="tester"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M5 3.5v17l15-8.5z"/></svg></span>Тестер триггеров</button><button data-page="logs"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4 3h16v18H4z"/><path fill="white" d="M7 7h10v1.8H7zm0 4h10v1.8H7zm0 4h6v1.8H7z"/></svg></span>Журнал и аналитика</button><button data-page="clients"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><g><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6"/></g></svg></span>CRM клиентов</button><button data-page="ai"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 14.3 9.7 21.5 12l-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3L12 2.5Z"/><path d="m18.5 2 .7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3Z"/></svg></span>AvtoXabar AI <span style="margin-left:auto;font-size:10px;color:#9ab4ff">PRO</span></button><button data-page="broadcast"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 3 22 12 2 21l3.4-7.2L14 12 5.4 10.2z"/></svg></span>Рассылки</button><div class="navlabel">ACCOUNT</div><button data-page="admin" id="adminnav" style="display:none"><span class="nav-icon">🛡</span>Админ панель</button><button data-page="subscription"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><g><path d="M12 2 15 9l7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></g></svg></span>Подписка</button><button data-page="guide"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5A3 3 0 0 1 7 2h13v18H7a3 3 0 0 1-3-3z"/><path d="M7 2v18M10 7h7M10 11h7M10 15h5"/></svg></span>Как использовать</button><button data-page="settings"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><g><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 2l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-2-.3 1.7 1.7 0 0 0-1 1.6v.2h-2.6v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-2 .3l-.1.1-1.8-1.8.1-.1a1.7 1.7 0 0 0 .3-2 1.7 1.7 0 0 0-1.6-1H6v-2.6h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-2l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 2 .3 1.7 1.7 0 0 0 1-1.6V5h2.6v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 2-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 2 1.7 1.7 0 0 0 1.6 1H21v2.6h-.2a1.7 1.7 0 0 0-1.6 1Z"/></g></svg></span>Настройки</button></nav><div class="sidebarbottom"><b id="sideplan">FREE PLAN</b><p>Ваш конструктор Business-автоматизации.</p><button class="btn alt" data-goto="subscription">Тариф и лимиты →</button><button class="btn alt" id="guidebtn" style="margin-top:8px;width:100%">Инструкция</button><button class="btn" id="probtn" style="margin-top:8px;width:100%">Получить PRO</button></div></aside><div id="backdrop"></div><main class="main"><div class="top"><button class="menu" id="menubtn">☰</button><div class="crumb">AVTOXABAR / <span id="crumb">OVERVIEW</span></div><button class="btn alt" id="themebtn" title="Тема">☼</button><select id="uilang" aria-label="Interface language" style="margin-left:auto;background:#111a27;color:#dce9ff;border:1px solid var(--line);border-radius:10px;padding:7px;font-size:11px"><option value="ru">RU</option><option value="uz">UZ</option><option value="uzc">UZC</option><option value="en">EN</option></select><div class="profile"><div class="avatar" id="avatar"><svg viewBox="0 0 64 64" aria-label="AvtoXabar blue flame logo" role="img" style="width:100%;height:100%;display:block"><path fill="#3157df" d="M45 4c3 13-3 20-12 29-9 9-17 17-15 25 1 3 4 5 8 6-11-4-17-13-13-25 4-11 15-17 21-27 3-4 5-8 5-8z"/><path fill="#4268ee" d="M40 25c-1 9-7 14-12 21-5 6-6 12 1 18-3-9 5-14 11-21 6-8 6-15 0-22z"/><path fill="#2448ce" d="M48 24c1 10-3 16-9 24-4 5-7 10-5 16 6-5 14-11 17-20 3-8 0-15-3-20z"/><path fill="#365be2" d="M31 6l3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/></svg></div><span id="name">Business workspace</span></div></div><div class="head"><h1 id="heading">Панель управления</h1><p id="desc">Всё управление автоматизацией Telegram Business — в одном месте.</p></div><div id="offline" class="card" style="display:none;color:#ffb7c1">Откройте Mini App через @AvtoXabarApp_bot для авторизации.</div><div id="content" class="content"></div></main><div class="toast" id="toast"></div><div id="langscreen" class="language-screen" style="display:none"><div class="card language-box"><h2>AvtoXabar Agent</h2><p>Выберите язык интерфейса</p><div class="langchoices"><button data-lang="ru">🇷🇺 Русский</button><button data-lang="uz">🇺🇿 O‘zbek (lotin)</button><button data-lang="uzc">🇺🇿 Ўзбек (кирилл)</button><button data-lang="en">🇬🇧 English</button></div></div></div>
 <script>
 
@@ -237,13 +235,63 @@ $('#guidebtn').onclick=()=>alert('1. Включите автоответы.\\n2.
 <script id="avtoxabar-newyear-2027">
 (function(){
  if(window.__axNewYear2027)return;window.__axNewYear2027=true;
- const canvas=document.createElement('canvas');canvas.id='ax-newyear-snow';document.body.appendChild(canvas);
- const ctx=canvas.getContext('2d');let w=0,h=0,flakes=[],raf=0;
  const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- function resize(){const d=Math.min(window.devicePixelRatio||1,1.6);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);const count=Math.min(95,Math.max(28,Math.round(w*h/14500)));flakes=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,r:1+Math.random()*2.5,v:.45+Math.random()*1.15,dr:(Math.random()-.5)*.55,a:.28+Math.random()*.55,phase:Math.random()*6.28}));}
- function draw(){ctx.clearRect(0,0,w,h);for(const p of flakes){p.phase+=.012;p.x+=p.dr+Math.sin(p.phase)*.22;p.y+=p.v;if(p.y>h+5){p.y=-5;p.x=Math.random()*w}if(p.x>w+5)p.x=-5;if(p.x<-5)p.x=w+5;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba(184,211,242,'+p.a+')';ctx.fill()}raf=requestAnimationFrame(draw)}
- if(!reduced){resize();draw();window.addEventListener('resize',resize,{passive:true});document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf)}else if(!reduced)draw()})}
- const garland=document.createElement('div');garland.id='ax-newyear-garland';const colors=['#ef4444','#f59e0b','#22c55e','#3b82f6','#e879f9'];for(let i=0;i<34;i++){const bulb=document.createElement('i');bulb.className='ax-light';bulb.style.left=(2+i*2.9)+'%';bulb.style.setProperty('--bulb',colors[i%colors.length]);bulb.style.animationDelay=(i%7)*.17+'s';garland.appendChild(bulb)}document.body.appendChild(garland);
- const badge=document.createElement('div');badge.id='ax-newyear-badge';badge.innerHTML='<span>✦</span> NEW YEAR 2027';document.body.appendChild(badge);
+ const mobile=matchMedia('(max-width: 650px)').matches;
+ const canvas=document.createElement('canvas');canvas.id='ax-newyear-snow';document.body.appendChild(canvas);
+ const ctx=canvas.getContext('2d',{alpha:true});let w=0,h=0,flakes=[],raf=0,last=0,paused=false;
+ const maxFps=mobile?24:30,frameStep=1000/maxFps;
+ function resize(){
+   w=innerWidth;h=innerHeight;
+   const dpr=Math.min(window.devicePixelRatio||1,mobile?1:1.25);
+   canvas.width=Math.max(1,Math.floor(w*dpr));canvas.height=Math.max(1,Math.floor(h*dpr));
+   ctx.setTransform(dpr,0,0,dpr,0,0);
+   const count=mobile?30:58;
+   flakes=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,size:mobile?2.8+Math.random()*2.1:3+Math.random()*2.8,speed:.42+Math.random()*.72,drift:(Math.random()-.5)*.34,phase:Math.random()*6.28,alpha:.48+Math.random()*.42,rot:Math.random()*6.28,spin:(Math.random()-.5)*.003}));
+ }
+ function snowflake(p){
+   ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));ctx.rotate(p.rot);
+   ctx.globalAlpha=p.alpha;ctx.strokeStyle='#f5fbff';ctx.lineWidth=.9;ctx.lineCap='round';
+   ctx.beginPath();
+   for(let arm=0;arm<6;arm++){
+     const ang=arm*Math.PI/3,cs=Math.cos(ang),sn=Math.sin(ang),len=p.size;
+     ctx.moveTo(0,0);ctx.lineTo(cs*len,sn*len);
+     for(const k of [-1,1]){
+       const bx=cs*len*.62,by=sn*len*.62,ba=ang+k*.78;
+       ctx.moveTo(bx,by);ctx.lineTo(bx+Math.cos(ba)*len*.34,by+Math.sin(ba)*len*.34);
+     }
+   }
+   ctx.stroke();
+   ctx.beginPath();ctx.arc(0,0,.65,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
+   ctx.restore();
+ }
+ function draw(ts){
+   if(paused||document.hidden)return;
+   raf=requestAnimationFrame(draw);
+   if(ts-last<frameStep)return;
+   last=ts;ctx.clearRect(0,0,w,h);
+   for(const p of flakes){
+     p.phase+=.012;p.x+=p.drift+Math.sin(p.phase)*.17;p.y+=p.speed;p.rot+=p.spin;
+     if(p.y>h+8){p.y=-8;p.x=Math.random()*w}
+     if(p.x>w+8)p.x=-8;if(p.x<-8)p.x=w+8;
+     snowflake(p);
+   }
+ }
+ function start(){if(reduced||paused||document.hidden)return;cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}
+ function stop(){cancelAnimationFrame(raf);raf=0}
+ resize();if(!reduced)start();
+ let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{resize();start()},180)},{passive:true});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else start()});
+ const ns='http://www.w3.org/2000/svg';
+ const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 1200 58');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
+ const wire=document.createElementNS(ns,'path');wire.setAttribute('class','ax-garland-wire');wire.setAttribute('d','M-10 5 C170 50 300 50 470 23 S800 3 970 27 S1120 44 1210 8');svg.appendChild(wire);
+ const colors=['#ff4d4d','#ffd166','#4ade80','#60a5fa','#f0abfc','#fff1a8'];
+ for(let i=0;i<27;i++){
+   const x=12+i*45.2, y=5+22*(.5+.5*Math.sin((x/1200)*Math.PI*2.1));
+   const stem=document.createElementNS(ns,'path');stem.setAttribute('d','M'+x+' '+(y+1)+' v5');stem.setAttribute('stroke','#355641');stem.setAttribute('stroke-width','1.8');svg.appendChild(stem);
+   const socket=document.createElementNS(ns,'rect');socket.setAttribute('class','ax-bulb-socket');socket.setAttribute('x',x-3.2);socket.setAttribute('y',y+5);socket.setAttribute('width','6.4');socket.setAttribute('height','4.5');socket.setAttribute('rx','1.2');svg.appendChild(socket);
+   const bulb=document.createElementNS(ns,'ellipse');bulb.setAttribute('class','ax-bulb');bulb.setAttribute('cx',x);bulb.setAttribute('cy',y+13);bulb.setAttribute('rx','4.2');bulb.setAttribute('ry','6.1');bulb.setAttribute('fill',colors[i%colors.length]);bulb.style.animationDelay=(i%8)*.19+'s';svg.appendChild(bulb);
+   const shine=document.createElementNS(ns,'ellipse');shine.setAttribute('cx',x-1.2);shine.setAttribute('cy',y+10.5);shine.setAttribute('rx','1');shine.setAttribute('ry','2');shine.setAttribute('fill','#fff');shine.setAttribute('opacity','.72');svg.appendChild(shine);
+ }
+ const garland=document.createElement('div');garland.id='ax-newyear-garland';garland.appendChild(svg);document.body.appendChild(garland);
 })();
 </script></body></html>
