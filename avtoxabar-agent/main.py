@@ -45,6 +45,14 @@ def init_db():
                     knowledge_text TEXT NOT NULL DEFAULT '', business_name TEXT NOT NULL DEFAULT '',
           work_days TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7', work_start TEXT NOT NULL DEFAULT '09:00', work_end TEXT NOT NULL DEFAULT '18:00', timezone TEXT NOT NULL DEFAULT 'Asia/Tashkent',
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+        c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_enabled BOOLEAN NOT NULL DEFAULT FALSE"""))
+        c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_mode TEXT NOT NULL DEFAULT 'approve'"""))
+        c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_mood TEXT NOT NULL DEFAULT 'friendly'"""))
+        c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_style TEXT NOT NULL DEFAULT 'balanced'"""))
+        c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_instructions TEXT NOT NULL DEFAULT ''"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS ai_usage_monthly(telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,month_key TEXT NOT NULL,used INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(telegram_id,month_key))"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS ai_reply_drafts(id BIGSERIAL PRIMARY KEY,telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,connection_id TEXT NOT NULL,chat_id BIGINT NOT NULL,customer_text TEXT NOT NULL,reply_text TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),reviewed_at TIMESTAMPTZ)"""))
+        c.execute(text("""CREATE INDEX IF NOT EXISTS ai_reply_drafts_owner_status ON ai_reply_drafts(telegram_id,status,created_at DESC)"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS business_connections(
           connection_id TEXT PRIMARY KEY, telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
           is_enabled BOOLEAN NOT NULL DEFAULT FALSE, connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
@@ -649,9 +657,15 @@ async def update_settings(request:Request):
     user=require_user(request); persist_user(user)
     if not engine: raise HTTPException(503,detail="Database is not configured")
     data=await request.json()
-    allowed={"auto_reply_enabled","welcome_enabled","business_hours_enabled","reply_language","greeting_text","welcome_sequence","welcome_sequence_name","away_text","knowledge_text","business_name","work_days","work_start","work_end","timezone"}
+    allowed={"auto_reply_enabled","welcome_enabled","business_hours_enabled","reply_language","greeting_text","welcome_sequence","welcome_sequence_name","away_text","knowledge_text","business_name","work_days","work_start","work_end","timezone","ai_enabled","ai_mode","ai_mood","ai_style","ai_instructions"}
     vals={k:data[k] for k in allowed if k in data}
     if "reply_language" in vals and vals["reply_language"] not in {"auto","ru","uz","en"}: raise HTTPException(400,"Invalid language")
+    if any(k in vals for k in ("ai_enabled","ai_mode","ai_mood","ai_style","ai_instructions")) and plan_for(user["id"]) not in ("PRO","PREMIUM"): raise HTTPException(403,"AvtoXabar AI доступен только на PRO и PREMIUM.")
+    if "ai_mode" in vals and vals["ai_mode"] not in {"approve","auto"}: raise HTTPException(400,"Invalid AI mode")
+    if "ai_mood" in vals and vals["ai_mood"] not in {"friendly","business","neutral","energetic"}: raise HTTPException(400,"Invalid AI mood")
+    if "ai_style" in vals and vals["ai_style"] not in {"short","balanced","detailed"}: raise HTTPException(400,"Invalid AI style")
+    if "ai_instructions" in vals and len(str(vals["ai_instructions"]))>2000: raise HTTPException(400,"AI instructions too long")
+
     if "work_days" in vals:
         try:
             days={int(x) for x in str(vals["work_days"]).split(",") if x}
@@ -689,6 +703,68 @@ async def update_settings(request:Request):
     with engine.begin() as c:
         c.execute(text(f"UPDATE user_settings SET {assignments},updated_at=NOW() WHERE telegram_id=:telegram_id"),vals)
     return {"ok":True}
+
+
+AI_MODEL=os.getenv("GROQ_MODEL","llama-3.3-70b-versatile").strip()
+def ai_month_key(): return datetime.now(timezone.utc).strftime("%Y-%m")
+def ai_usage(uid):
+    with engine.begin() as db:
+        used=db.execute(text("SELECT used FROM ai_usage_monthly WHERE telegram_id=:u AND month_key=:m"),{"u":uid,"m":ai_month_key()}).scalar() or 0
+        pending=db.execute(text("SELECT COUNT(*) FROM ai_reply_drafts WHERE telegram_id=:u AND status='pending'"),{"u":uid}).scalar() or 0
+    return int(used),int(pending)
+async def groq_completion(messages):
+    key=os.getenv("GROQ_API_KEY","").strip()
+    if not key: raise HTTPException(503,"GROQ_API_KEY is not configured in Render Environment.")
+    try:
+        async with httpx.AsyncClient(timeout=35) as client:
+            resp=await client.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":"Bearer "+key},json={"model":AI_MODEL,"messages":messages,"temperature":0.65,"max_tokens":450})
+        if resp.status_code>=400:
+            try: detail=(resp.json().get("error") or {}).get("message") or "Groq API error "+str(resp.status_code)
+            except Exception: detail="Groq API error "+str(resp.status_code)
+            raise HTTPException(502,str(detail)[:300])
+        answer=((resp.json().get("choices") or [{}])[0].get("message") or {}).get("content","").strip()
+        if not answer: raise HTTPException(502,"AI returned an empty response.")
+        return answer[:3500]
+    except httpx.TimeoutException: raise HTTPException(504,"Groq API timeout.")
+    except HTTPException: raise
+    except Exception: log.exception("Groq request failed"); raise HTTPException(502,"Could not reach Groq API.")
+def ai_system_prompt(settings):
+    moods={"friendly":"Дружелюбный, вежливый и естественный тон.","business":"Деловой, профессиональный и конкретный тон.","neutral":"Спокойный, нейтральный и уважительный тон.","energetic":"Энергичный, позитивный, но без навязчивости."}
+    styles={"short":"Отвечай кратко, 1-3 предложения.","balanced":"Давай сбалансированные ответы с полезными деталями.","detailed":"Отвечай подробно, но по существу."}
+    return ("Ты — помощник компании в Telegram Business. Отвечай на языке клиента. Не выдумывай цены, наличие, сроки, адреса или условия. Если данных не хватает, скажи, что уточнишь у сотрудника. Не обещай действий, которые не можешь выполнить. "
+      +moods.get(settings.get("ai_mood"),moods["friendly"])+" "+styles.get(settings.get("ai_style"),styles["balanced"])
+      +"\nБизнес: "+str(settings.get("business_name") or "не указан")[:120]+"\nБаза знаний:\n"+str(settings.get("knowledge_text") or "")[:2500]
+      +"\nИнструкции владельца:\n"+str(settings.get("ai_instructions") or "")[:2000])
+@app.get("/api/app/ai")
+def ai_status_api(request:Request):
+    u=require_user(request);persist_user(u);p=plan_for(u["id"])
+    if p not in ("PRO","PREMIUM"): return {"available":False,"plan":p,"limit":30,"used":0,"pending":0,"api_configured":bool(os.getenv("GROQ_API_KEY","").strip())}
+    used,pending=ai_usage(u["id"])
+    with engine.begin() as db: row=db.execute(text("SELECT ai_enabled,ai_mode,ai_mood,ai_style,ai_instructions FROM user_settings WHERE telegram_id=:u"),{"u":u["id"]}).mappings().first()
+    return {"available":True,"plan":p,"limit":30,"used":used,"pending":pending,"api_configured":bool(os.getenv("GROQ_API_KEY","").strip()),"model":AI_MODEL,"settings":dict(row or {})}
+@app.post("/api/app/ai/test")
+async def ai_test_api(request:Request):
+    u=require_user(request)
+    if plan_for(u["id"]) not in ("PRO","PREMIUM"): raise HTTPException(403,"AvtoXabar AI доступен только на PRO и PREMIUM.")
+    answer=await groq_completion([{"role":"system","content":"Ответь коротко по-русски: AvtoXabar AI подключён и готов к работе."},{"role":"user","content":"Проведи тест подключения."}])
+    return {"ok":True,"model":AI_MODEL,"answer":answer}
+@app.get("/api/app/ai/drafts")
+def ai_drafts_api(request:Request):
+    u=require_user(request)
+    if plan_for(u["id"]) not in ("PRO","PREMIUM"): raise HTTPException(403,"AvtoXabar AI доступен только на PRO и PREMIUM.")
+    with engine.begin() as db: rows=db.execute(text("SELECT id,chat_id,customer_text,reply_text,created_at FROM ai_reply_drafts WHERE telegram_id=:u AND status='pending' ORDER BY created_at DESC LIMIT 30"),{"u":u["id"]}).mappings().all()
+    return {"drafts":[dict(x) for x in rows]}
+@app.post("/api/app/ai/drafts/{draft_id}/review")
+async def ai_review_draft_api(draft_id:int,request:Request):
+    u=require_user(request);d=await request.json();action=d.get("action")
+    if action not in {"approve","reject"}: raise HTTPException(400,"Invalid review action")
+    with engine.begin() as db: row=db.execute(text("SELECT * FROM ai_reply_drafts WHERE id=:id AND telegram_id=:u AND status='pending' FOR UPDATE"),{"id":draft_id,"u":u["id"]}).mappings().first()
+    if not row: raise HTTPException(404,"Draft not found or already reviewed")
+    if action=="approve":
+        result=await tg("sendMessage",{"chat_id":row["chat_id"],"business_connection_id":row["connection_id"],"text":row["reply_text"]})
+        if not result.get("ok"): raise HTTPException(502,"Telegram send failed: "+str(result.get("description","unknown"))[:180])
+    with engine.begin() as db: db.execute(text("UPDATE ai_reply_drafts SET status=:s,reviewed_at=NOW() WHERE id=:id AND telegram_id=:u AND status='pending'"),{"s":"sent" if action=="approve" else "rejected","id":draft_id,"u":u["id"]})
+    return {"ok":True,"status":"sent" if action=="approve" else "rejected"}
 
 def media_quota(p):
     return {"FREE":3,"PRO":10,"PREMIUM":25}.get(p,3)
@@ -978,6 +1054,27 @@ async def handle_business_message(msg):
                     else:log.warning("Flow reply failed: %s",sent.get("description"))
                 return
             break
+
+    if not reply and plan_for(conn["telegram_id"]) in ("PRO","PREMIUM") and bool(settings.get("ai_enabled")) and os.getenv("GROQ_API_KEY","").strip():
+        used,_pending=ai_usage(conn["telegram_id"])
+        if used<30:
+            try:
+                answer=await groq_completion([{"role":"system","content":ai_system_prompt(settings)},{"role":"user","content":body[:3500]}])
+                with engine.begin() as db:
+                    db.execute(text("""INSERT INTO ai_usage_monthly(telegram_id,month_key,used) VALUES(:u,:m,1)
+                      ON CONFLICT(telegram_id,month_key) DO UPDATE SET used=ai_usage_monthly.used+1 WHERE ai_usage_monthly.used<30"""),{"u":conn["telegram_id"],"m":ai_month_key()})
+                    current=db.execute(text("SELECT used FROM ai_usage_monthly WHERE telegram_id=:u AND month_key=:m"),{"u":conn["telegram_id"],"m":ai_month_key()}).scalar() or 0
+                if current<=30:
+                    if settings.get("ai_mode")=="auto":
+                        reply=answer;matched_kind="ai"
+                    else:
+                        with engine.begin() as db:
+                            db.execute(text("INSERT INTO ai_reply_drafts(telegram_id,connection_id,chat_id,customer_text,reply_text) VALUES(:u,:c,:chat,:q,:a)"),{"u":conn["telegram_id"],"c":bc_id,"chat":chat_id,"q":body[:3500],"a":answer})
+                        await tg("sendMessage",{"chat_id":conn["telegram_id"],"text":"🤖 AvtoXabar AI подготовил ответ. Проверьте его в Mini App: "+(PUBLIC_URL+"/app" if PUBLIC_URL else "/app")})
+                        return
+            except Exception:
+                log.exception("AvtoXabar AI failed for owner=%s",conn["telegram_id"])
+
     if not reply:
         with engine.begin() as db:
             db.execute(text("INSERT INTO message_events(telegram_id,event_type,details) VALUES(:uid,'unmatched_message',CAST(:details AS JSONB))"),{"uid":conn["telegram_id"],"details":json.dumps({"chat_id":chat_id,"preview":body[:120]})})
