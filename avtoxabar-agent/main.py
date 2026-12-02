@@ -8,6 +8,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 import httpx
+from cryptography.fernet import Fernet, InvalidToken
+import base64
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # prevent Telegram API URLs (and token) from appearing in logs
@@ -50,6 +52,7 @@ def init_db():
         c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_mood TEXT NOT NULL DEFAULT 'friendly'"""))
         c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_style TEXT NOT NULL DEFAULT 'balanced'"""))
         c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_instructions TEXT NOT NULL DEFAULT ''"""))
+        c.execute(text("""ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS ai_api_key_enc TEXT NOT NULL DEFAULT ''"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS ai_usage_monthly(telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,month_key TEXT NOT NULL,used INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(telegram_id,month_key))"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS ai_reply_drafts(id BIGSERIAL PRIMARY KEY,telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,connection_id TEXT NOT NULL,chat_id BIGINT NOT NULL,customer_text TEXT NOT NULL,reply_text TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),reviewed_at TIMESTAMPTZ)"""))
         c.execute(text("""CREATE INDEX IF NOT EXISTS ai_reply_drafts_owner_status ON ai_reply_drafts(telegram_id,status,created_at DESC)"""))
@@ -712,9 +715,20 @@ def ai_usage(uid):
         used=db.execute(text("SELECT used FROM ai_usage_monthly WHERE telegram_id=:u AND month_key=:m"),{"u":uid,"m":ai_month_key()}).scalar() or 0
         pending=db.execute(text("SELECT COUNT(*) FROM ai_reply_drafts WHERE telegram_id=:u AND status='pending'"),{"u":uid}).scalar() or 0
     return int(used),int(pending)
-async def groq_completion(messages):
-    key=os.getenv("GROQ_API_KEY","").strip()
-    if not key: raise HTTPException(503,"GROQ_API_KEY is not configured in Render Environment.")
+def ai_fernet():
+    if not BOT_TOKEN: raise HTTPException(503,"Cloud key vault is unavailable.")
+    seed=hashlib.sha256(("avtoxabar-ai-vault-v1:"+BOT_TOKEN).encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(seed))
+def ai_user_key(uid):
+    with engine.begin() as db:
+        enc=db.execute(text("SELECT ai_api_key_enc FROM user_settings WHERE telegram_id=:u"),{"u":uid}).scalar() or ""
+    if enc:
+        try: return ai_fernet().decrypt(enc.encode()).decode()
+        except (InvalidToken,ValueError): raise HTTPException(503,"Saved API key cannot be decrypted. Please add it again.")
+    return os.getenv("GROQ_API_KEY","").strip()
+async def groq_completion(messages,uid=None):
+    key=(ai_user_key(uid) if uid is not None else os.getenv("GROQ_API_KEY","").strip())
+    if not key: raise HTTPException(503,"Добавьте API Key в настройках AvtoXabar AI.")
     try:
         async with httpx.AsyncClient(timeout=35) as client:
             resp=await client.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":"Bearer "+key},json={"model":AI_MODEL,"messages":messages,"temperature":0.65,"max_tokens":450})
@@ -738,15 +752,32 @@ def ai_system_prompt(settings):
 @app.get("/api/app/ai")
 def ai_status_api(request:Request):
     u=require_user(request);persist_user(u);p=plan_for(u["id"])
-    if p not in ("PRO","PREMIUM"): return {"available":False,"plan":p,"limit":30,"used":0,"pending":0,"api_configured":bool(os.getenv("GROQ_API_KEY","").strip())}
+    if p not in ("PRO","PREMIUM"): return {"available":False,"plan":p,"limit":30,"used":0,"pending":0,"api_configured":False}
     used,pending=ai_usage(u["id"])
     with engine.begin() as db: row=db.execute(text("SELECT ai_enabled,ai_mode,ai_mood,ai_style,ai_instructions FROM user_settings WHERE telegram_id=:u"),{"u":u["id"]}).mappings().first()
-    return {"available":True,"plan":p,"limit":30,"used":used,"pending":pending,"api_configured":bool(os.getenv("GROQ_API_KEY","").strip()),"model":AI_MODEL,"settings":dict(row or {})}
+    return {"available":True,"plan":p,"limit":30,"used":used,"pending":pending,"api_configured":bool(ai_user_key(u["id"])),"model":AI_MODEL,"settings":dict(row or {})}
+@app.post("/api/app/ai/key")
+async def save_ai_key_api(request:Request):
+    u=require_user(request)
+    if plan_for(u["id"]) not in ("PRO","PREMIUM"): raise HTTPException(403,"AvtoXabar AI доступен только на PRO и PREMIUM.")
+    data=await request.json(); key=str(data.get("api_key") or "").strip()
+    if not key or len(key)<20 or len(key)>300 or any(ch.isspace() for ch in key): raise HTTPException(400,"Проверьте API Key.")
+    encrypted=ai_fernet().encrypt(key.encode()).decode()
+    with engine.begin() as db:
+        db.execute(text("UPDATE user_settings SET ai_api_key_enc=:k,updated_at=NOW() WHERE telegram_id=:u"),{"k":encrypted,"u":u["id"]})
+    return {"ok":True,"configured":True}
+@app.delete("/api/app/ai/key")
+def delete_ai_key_api(request:Request):
+    u=require_user(request)
+    if plan_for(u["id"]) not in ("PRO","PREMIUM"): raise HTTPException(403,"AvtoXabar AI доступен только на PRO и PREMIUM.")
+    with engine.begin() as db:
+        db.execute(text("UPDATE user_settings SET ai_api_key_enc='',updated_at=NOW() WHERE telegram_id=:u"),{"u":u["id"]})
+    return {"ok":True,"configured":bool(os.getenv("GROQ_API_KEY","").strip())}
 @app.post("/api/app/ai/test")
 async def ai_test_api(request:Request):
     u=require_user(request)
     if plan_for(u["id"]) not in ("PRO","PREMIUM"): raise HTTPException(403,"AvtoXabar AI доступен только на PRO и PREMIUM.")
-    answer=await groq_completion([{"role":"system","content":"Ответь коротко по-русски: AvtoXabar AI подключён и готов к работе."},{"role":"user","content":"Проведи тест подключения."}])
+    answer=await groq_completion([{"role":"system","content":"Ответь коротко по-русски: AvtoXabar AI подключён и готов к работе."},{"role":"user","content":"Проведи тест подключения."}],u["id"])
     return {"ok":True,"model":AI_MODEL,"answer":answer}
 @app.get("/api/app/ai/drafts")
 def ai_drafts_api(request:Request):
@@ -1059,7 +1090,7 @@ async def handle_business_message(msg):
         used,_pending=ai_usage(conn["telegram_id"])
         if used<30:
             try:
-                answer=await groq_completion([{"role":"system","content":ai_system_prompt(settings)},{"role":"user","content":body[:3500]}])
+                answer=await groq_completion([{"role":"system","content":ai_system_prompt(settings)},{"role":"user","content":body[:3500]}],conn["telegram_id"])
                 with engine.begin() as db:
                     db.execute(text("""INSERT INTO ai_usage_monthly(telegram_id,month_key,used) VALUES(:u,:m,1)
                       ON CONFLICT(telegram_id,month_key) DO UPDATE SET used=ai_usage_monthly.used+1 WHERE ai_usage_monthly.used<30"""),{"u":conn["telegram_id"],"m":ai_month_key()})
