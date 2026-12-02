@@ -1,4 +1,4 @@
-import os, json, logging, hmac, hashlib, re
+import os, json, logging, hmac, hashlib, re, secrets
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl
@@ -48,6 +48,11 @@ def init_db():
         c.execute(text("""CREATE TABLE IF NOT EXISTS business_connections(
           connection_id TEXT PRIMARY KEY, telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
           is_enabled BOOLEAN NOT NULL DEFAULT FALSE, connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
+        c.execute(text("""CREATE TABLE IF NOT EXISTS user_business_setup(
+          telegram_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+          setup_key TEXT NOT NULL UNIQUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
         c.execute(text("""CREATE TABLE IF NOT EXISTS message_events(
           id BIGSERIAL PRIMARY KEY, telegram_id BIGINT, event_type TEXT NOT NULL,
           details JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""))
@@ -611,6 +616,19 @@ def persist_user(user):
           username=EXCLUDED.username,first_name=EXCLUDED.first_name,language_code=EXCLUDED.language_code,updated_at=NOW()"""),
           {"id":user["id"],"username":user.get("username"),"first_name":user.get("first_name"),"language":user.get("language_code")})
         c.execute(text("INSERT INTO user_settings(telegram_id) VALUES(:id) ON CONFLICT DO NOTHING"),{"id":user["id"]})
+
+@app.get("/api/app/business-status")
+def app_business_status(request:Request):
+    user=require_user(request);persist_user(user)
+    if not engine: raise HTTPException(503,detail="Database is not configured")
+    with engine.begin() as db:
+        row=db.execute(text("SELECT setup_key FROM user_business_setup WHERE telegram_id=:u"),{"u":user["id"]}).first()
+        if not row:
+            key=secrets.token_urlsafe(32)
+            db.execute(text("INSERT INTO user_business_setup(telegram_id,setup_key) VALUES(:u,:k) ON CONFLICT(telegram_id) DO NOTHING"),{"u":user["id"],"k":key})
+            row=db.execute(text("SELECT setup_key FROM user_business_setup WHERE telegram_id=:u"),{"u":user["id"]}).first()
+        connections=db.execute(text("SELECT COUNT(*) FROM business_connections WHERE telegram_id=:u AND is_enabled=TRUE"),{"u":user["id"]}).scalar() or 0
+    return {"connected":connections>0,"connections":int(connections),"setup_key_hint":str(row[0])[-6:],"settings_url":"tg://settings/business","bot_username":BOT_USERNAME}
 
 @app.get("/api/app/settings")
 async def get_settings(request:Request):
