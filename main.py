@@ -108,12 +108,22 @@ async def webhook(request: Request):
     if chat_id and command == "/start":
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
-            "text": "Привет! Это TrySpy Business. 🤖\\n\\nЧтобы начать работу, открой Telegram → Настройки → Telegram Business → Чат-боты, выбери TrySpy и предоставь необходимые разрешения.\\n\\nБот обрабатывает только обновления, которые Telegram передаёт после подключения и выдачи разрешений. Скрытый доступ к личным чатам не поддерживается."
+            "text": "👋 Добро пожаловать в TrySpy Business!\\n\\nТвой центр управления событиями Telegram Business. Здесь удобно просматривать журнал новых, изменённых и удалённых сообщений, полученных ботом после подключения.\\n\\nПодключи TrySpy в настройках Telegram Business, чтобы начать работу.",
+            "reply_markup": {
+                "inline_keyboard": [[
+                    {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/"}}
+                ]]
+            }
         })
     elif chat_id and command == "/help":
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
-            "text": "Для работы подключи TrySpy в Настройки → Telegram Business → Чат-боты и выдай разрешения. Команда /start показывает инструкцию."
+            "text": "ℹ️ Для начала подключи TrySpy в Настройки → Telegram Business → Чат-боты. Затем открой Mini App кнопкой ниже.",
+            "reply_markup": {
+                "inline_keyboard": [[
+                    {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/"}}
+                ]]
+            }
         })
     async with pool.acquire() as c:
         bc = u.get("business_connection")
