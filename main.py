@@ -670,7 +670,7 @@ async def events(request: Request, chat_id: int = None, limit: int = 100):
           e.text_content,e.event_payload,e.created_at FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
-            AND e.event_type IN ('new','edited','deleted')
+            AND e.event_type IN ('edited','deleted')
             AND (e.event_type='deleted' OR COALESCE(e.event_payload->>'sender_id','') <> b.owner_user_id::text)
             AND ($2::bigint IS NULL OR e.chat_id=$2)
           ORDER BY e.created_at DESC LIMIT $3""",
