@@ -1,0 +1,183 @@
+import os, json, hmac, hashlib, time
+from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
+import asyncpg, httpx
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
+RETENTION_DAYS = int(os.getenv("RETENTION_DAYS", "7"))
+SETUP_KEY = os.getenv("SETUP_KEY")
+pool = None
+app = FastAPI(title="TrySpy Business")
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+def clean_dsn(raw):
+    parts = urlsplit(raw)
+    q = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+         if k not in ("sslmode", "channel_binding")]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(q), parts.fragment))
+
+@app.on_event("startup")
+async def startup():
+    global pool
+    if not DATABASE_URL:
+        return
+    pool = await asyncpg.create_pool(clean_dsn(DATABASE_URL), ssl="require", min_size=1, max_size=5)
+    async with pool.acquire() as c:
+        await c.execute("""
+        CREATE TABLE IF NOT EXISTS business_connections(
+          connection_id TEXT PRIMARY KEY, owner_user_id BIGINT,
+          is_enabled BOOLEAN NOT NULL DEFAULT TRUE, rights JSONB,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        CREATE TABLE IF NOT EXISTS message_events(
+          id BIGSERIAL PRIMARY KEY, connection_id TEXT NOT NULL,
+          chat_id BIGINT, message_id BIGINT,
+          event_type TEXT NOT NULL CHECK(event_type IN ('new','edited','deleted')),
+          text_content TEXT, event_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        CREATE INDEX IF NOT EXISTS idx_events_created ON message_events(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_events_connection ON message_events(connection_id, created_at DESC);
+        """)
+
+@app.on_event("shutdown")
+async def shutdown():
+    if pool:
+        await pool.close()
+
+@app.get("/health")
+async def health():
+    return {"status":"ok", "database_configured":bool(DATABASE_URL),
+            "database_connected":pool is not None, "bot_configured":bool(BOT_TOKEN),
+            "webhook_configured":bool(WEBHOOK_SECRET)}
+
+@app.get("/")
+async def home():
+    return FileResponse("static/index.html")
+
+async def telegram_call(method, payload):
+    if not BOT_TOKEN:
+        raise HTTPException(503, "BOT_TOKEN is not configured")
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}", json=payload)
+        r.raise_for_status()
+        data = r.json()
+        if not data.get("ok"):
+            raise HTTPException(502, data.get("description", "Telegram API error"))
+        return data.get("result")
+
+def text_of(m):
+    return m.get("text") or m.get("caption")
+
+async def save_event(c, connection_id, message, event_type, payload=None):
+    chat = message.get("chat") or {}
+    await c.execute("""INSERT INTO message_events
+      (connection_id,chat_id,message_id,event_type,text_content,event_payload)
+      VALUES($1,$2,$3,$4,$5,$6::jsonb)""",
+      connection_id, chat.get("id"), message.get("message_id"),
+      event_type, text_of(message), json.dumps(payload or {}))
+
+@app.post("/telegram/webhook")
+async def webhook(request: Request):
+    if not pool or not WEBHOOK_SECRET:
+        raise HTTPException(503, "Database or webhook secret is not configured")
+    if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != WEBHOOK_SECRET:
+        raise HTTPException(403, "Invalid webhook secret")
+    u = await request.json()
+    async with pool.acquire() as c:
+        bc = u.get("business_connection")
+        if bc:
+            await c.execute("""INSERT INTO business_connections
+              (connection_id,owner_user_id,is_enabled,rights) VALUES($1,$2,$3,$4::jsonb)
+              ON CONFLICT(connection_id) DO UPDATE SET owner_user_id=EXCLUDED.owner_user_id,
+              is_enabled=EXCLUDED.is_enabled,rights=EXCLUDED.rights,updated_at=NOW()""",
+              bc["id"], (bc.get("user") or {}).get("id"),
+              bool(bc.get("is_enabled", True)), json.dumps(bc.get("rights") or {}))
+        for key, kind in (("business_message","new"),("edited_business_message","edited")):
+            m = u.get(key)
+            if m and m.get("business_connection_id"):
+                await save_event(c, m["business_connection_id"], m, kind)
+        d = u.get("deleted_business_messages")
+        if d:
+            for mid in d.get("message_ids", []):
+                await c.execute("""INSERT INTO message_events
+                  (connection_id,chat_id,message_id,event_type,event_payload)
+                  VALUES($1,$2,$3,'deleted',$4::jsonb)""",
+                  d["business_connection_id"], (d.get("chat") or {}).get("id"),
+                  mid, json.dumps({"source":"telegram_business_update"}))
+    return {"ok":True}
+
+def verify_init_data(raw):
+    if not BOT_TOKEN:
+        raise HTTPException(503, "BOT_TOKEN is not configured")
+    if not raw:
+        raise HTTPException(401, "Open this Mini App from Telegram")
+    data = dict(parse_qsl(raw, keep_blank_values=True))
+    received = data.pop("hash", None)
+    if not received:
+        raise HTTPException(401, "Missing Telegram signature")
+    secret = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+    check = "\n".join(f"{k}={v}" for k,v in sorted(data.items()))
+    expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, received):
+        raise HTTPException(403, "Invalid Telegram signature")
+    if time.time() - int(data.get("auth_date","0")) > 86400:
+        raise HTTPException(403, "Telegram authorization expired")
+    return json.loads(data.get("user","{}"))
+
+@app.get("/api/events")
+async def events(request: Request, limit: int = 50):
+    if not pool:
+        raise HTTPException(503, "DATABASE_URL is not configured")
+    user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    async with pool.acquire() as c:
+        rows = await c.fetch("""SELECT e.id,e.event_type,e.chat_id,e.message_id,
+          e.text_content,e.created_at FROM message_events e
+          JOIN business_connections b ON b.connection_id=e.connection_id
+          WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
+          ORDER BY e.created_at DESC LIMIT $2""", int(user["id"]), max(1,min(limit,100)))
+    return {"events":[{"id":r["id"],"type":r["event_type"],"chat_id":r["chat_id"],
+      "message_id":r["message_id"],"text":r["text_content"],
+      "created_at":r["created_at"].isoformat()} for r in rows]}
+
+@app.post("/api/delete-my-data")
+async def delete_my_data(request: Request):
+    if not pool:
+        raise HTTPException(503, "DATABASE_URL is not configured")
+    user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    async with pool.acquire() as c:
+        async with c.transaction():
+            ids = await c.fetch("SELECT connection_id FROM business_connections WHERE owner_user_id=$1", int(user["id"]))
+            for row in ids:
+                await c.execute("DELETE FROM message_events WHERE connection_id=$1", row["connection_id"])
+            await c.execute("DELETE FROM business_connections WHERE owner_user_id=$1", int(user["id"]))
+    return {"ok":True}
+
+def require_setup(request):
+    if not SETUP_KEY or request.headers.get("X-Setup-Key") != SETUP_KEY:
+        raise HTTPException(403, "Forbidden")
+
+@app.post("/internal/telegram/set-webhook")
+async def set_webhook(request: Request):
+    require_setup(request)
+    if not WEBHOOK_SECRET:
+        raise HTTPException(503, "WEBHOOK_SECRET is not configured")
+    body = await request.json()
+    url = body.get("url","")
+    if not url.startswith("https://"):
+        raise HTTPException(400, "A public HTTPS URL is required")
+    result = await telegram_call("setWebhook", {"url":url.rstrip("/")+"/telegram/webhook",
+      "secret_token":WEBHOOK_SECRET, "allowed_updates":["business_connection","business_message",
+      "edited_business_message","deleted_business_messages"]})
+    return {"ok":True,"telegram":result}
+
+@app.post("/internal/maintenance/retention")
+async def retention(request: Request):
+    require_setup(request)
+    if not pool:
+        raise HTTPException(503, "DATABASE_URL is not configured")
+    async with pool.acquire() as c:
+        result = await c.execute("DELETE FROM message_events WHERE created_at < NOW() - ($1 * INTERVAL '1 day')", RETENTION_DAYS)
+    return {"ok":True,"deleted":result}
