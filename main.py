@@ -41,6 +41,9 @@ async def startup():
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
         CREATE INDEX IF NOT EXISTS idx_events_created ON message_events(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_events_connection ON message_events(connection_id, created_at DESC);
+        CREATE TABLE IF NOT EXISTS bot_ui_state(
+          owner_user_id BIGINT PRIMARY KEY, message_id BIGINT,
+          is_connected BOOLEAN NOT NULL DEFAULT FALSE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
         """)
     global webhook_registered
     if BOT_TOKEN and WEBHOOK_SECRET:
@@ -48,7 +51,7 @@ async def startup():
             result = await telegram_call("setWebhook", {
                 "url": "https://tryspy-business.onrender.com/telegram/webhook",
                 "secret_token": WEBHOOK_SECRET,
-                "allowed_updates": ["message", "business_connection", "business_message",
+                "allowed_updates": ["message", "callback_query", "business_connection", "business_message",
                                     "edited_business_message", "deleted_business_messages"]
             })
             webhook_registered = bool(result)
@@ -145,6 +148,82 @@ async def save_event(c, connection_id, message, event_type, payload=None):
       connection_id, chat.get("id"), message.get("message_id"),
       event_type, text_of(message), json.dumps(metadata))
 
+WELCOME_TEXT = (
+    "👋 <b>Добро пожаловать в TrySpy Business</b>\n"
+    "<i>Ваш центр контроля событий Telegram Business.</i>\n\n"
+    "Подключите бота к своему Business-аккаунту, чтобы получать журнал новых, "
+    "изменённых и удалённых сообщений, которые Telegram передаёт боту.\n\n"
+    "🔐 <b>Подключение настраивается вами.</b> Вы сами выбираете, к каким чатам "
+    "предоставить доступ."
+)
+CONNECTED_TEXT = (
+    "✅ <b>Business-аккаунт успешно подключён!</b>\n\n"
+    "TrySpy активирован и готов принимать доступные события Telegram Business.\n"
+    "Теперь можете открыть панель управления и посмотреть историю."
+)
+DISCONNECTED_TEXT = (
+    "🔌 <b>Business-аккаунт отключён</b>\n\n"
+    "Связь с TrySpy завершена. Новые события больше не поступают, "
+    "а кнопка Mini App скрыта.\n\n"
+    "Если захотите продолжить — подключите Business снова."
+)
+
+def onboarding_keyboard(connected=False):
+    if connected:
+        return {"inline_keyboard":[[
+            {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/"}}
+        ],[
+            {"text":"📖 Как это работает","callback_data":"tryspy_tutorial"}
+        ]]}
+    return {"inline_keyboard":[[
+        {"text":"🔗 Подключить Business","url":"tg://settings/business"}
+    ],[
+        {"text":"📖 Туториал","callback_data":"tryspy_tutorial"}
+    ]]}
+
+async def send_status_screen(owner_id, connected):
+    if not pool or not owner_id:
+        return
+    async with pool.acquire() as c:
+        old = await c.fetchrow("SELECT message_id FROM bot_ui_state WHERE owner_user_id=$1", owner_id)
+    if old and old["message_id"]:
+        try:
+            await telegram_call("deleteMessage",{"chat_id":owner_id,"message_id":old["message_id"]})
+        except Exception:
+            pass
+    text = CONNECTED_TEXT if connected else WELCOME_TEXT
+    result = await telegram_call("sendMessage",{
+        "chat_id":owner_id,"text":text,"parse_mode":"HTML",
+        "reply_markup":onboarding_keyboard(connected),
+        "disable_web_page_preview":True
+    })
+    message_id = (result or {}).get("message_id")
+    async with pool.acquire() as c:
+        await c.execute("""INSERT INTO bot_ui_state(owner_user_id,message_id,is_connected)
+          VALUES($1,$2,$3) ON CONFLICT(owner_user_id) DO UPDATE SET
+          message_id=EXCLUDED.message_id,is_connected=EXCLUDED.is_connected,updated_at=NOW()""",
+          owner_id,message_id,connected)
+
+async def send_tutorial(chat_id):
+    text = (
+        "📖 <b>Как подключить TrySpy Business</b>\n\n"
+        "<b>1.</b> Нажмите «Подключить Business».\n"
+        "<b>2.</b> Откроются настройки Telegram Business.\n"
+        "<b>3.</b> Найдите раздел <b>«Чат-боты»</b> / «Автоматизация чатов» и выберите <b>TrySpy bot</b>.\n"
+        "<b>4.</b> Подтвердите подключение и внимательно выберите чаты и разрешения, которые хотите предоставить.\n\n"
+        "После подтверждения Telegram пришлёт событие подключения. Бот автоматически обновит сообщение и покажет кнопку Mini App.\n\n"
+        "Если отключите TrySpy в настройках Telegram, бот вернёт стартовое приветствие.\n\n"
+        "ℹ️ Названия пунктов могут немного отличаться в зависимости от версии Telegram."
+    )
+    await telegram_call("sendMessage",{
+        "chat_id":chat_id,"text":text,"parse_mode":"HTML",
+        "reply_markup":{"inline_keyboard":[[
+            {"text":"🔗 Перейти в Telegram Business","url":"tg://settings/business"}
+        ],[
+            {"text":"↩️ Вернуться к меню","callback_data":"tryspy_home"}
+        ]]}
+    })
+
 async def send_saved_media_to_owner(owner_chat_id, token):
     if not pool:
         return False
@@ -208,39 +287,36 @@ async def webhook(request: Request):
     if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != WEBHOOK_SECRET:
         raise HTTPException(403, "Invalid webhook secret")
     u = await request.json()
-    # Basic Telegram command handler so /start receives a visible reply.
+    # Bot onboarding and tutorial callbacks.
     msg = u.get("message") or {}
     chat_id = (msg.get("chat") or {}).get("id")
     command_text = (msg.get("text") or "").strip()
     command_parts = command_text.split(maxsplit=1)
     command = command_parts[0].split("@", 1)[0] if command_parts else ""
     start_arg = command_parts[1] if len(command_parts)>1 else ""
+
+    callback = u.get("callback_query") or {}
+    if callback:
+        data = callback.get("data","")
+        callback_chat_id = ((callback.get("message") or {}).get("chat") or {}).get("id")
+        await telegram_call("answerCallbackQuery",{"callback_query_id":callback.get("id")})
+        if callback_chat_id and data == "tryspy_tutorial":
+            await send_tutorial(callback_chat_id)
+        elif callback_chat_id and data == "tryspy_home":
+            async with pool.acquire() as c:
+                active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",callback_chat_id)
+            await send_status_screen(callback_chat_id,bool(active))
+
     if chat_id and command == "/start" and start_arg.startswith("media_"):
         token = start_arg[6:]
         if len(token)==32 and all(ch in "0123456789abcdef" for ch in token):
             await send_saved_media_to_owner(int(chat_id), token)
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Некорректная ссылка на вложение."})
-    elif chat_id and command == "/start":
-        await telegram_call("sendMessage", {
-            "chat_id": chat_id,
-            "text": "👋 Добро пожаловать в TrySpy Business!\\n\\nТвой центр управления событиями Telegram Business. Здесь удобно просматривать журнал новых, изменённых и удалённых сообщений, полученных ботом после подключения.\\n\\nПодключи TrySpy в настройках Telegram Business, чтобы начать работу.",
-            "reply_markup": {
-                "inline_keyboard": [[
-                    {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/"}}
-                ]]
-            }
-        })
-    elif chat_id and command == "/help":
-        await telegram_call("sendMessage", {
-            "chat_id": chat_id,
-            "text": "ℹ️ Для начала подключи TrySpy в Настройки → Telegram Business → Чат-боты. Затем открой Mini App кнопкой ниже.",
-            "reply_markup": {
-                "inline_keyboard": [[
-                    {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/"}}
-                ]]
-            }
-        })
+    elif chat_id and command in ("/start","/help"):
+        async with pool.acquire() as c:
+            active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",chat_id)
+        await send_status_screen(chat_id,bool(active))
     async with pool.acquire() as c:
         bc = u.get("business_connection")
         if bc:
@@ -250,6 +326,9 @@ async def webhook(request: Request):
               is_enabled=EXCLUDED.is_enabled,rights=EXCLUDED.rights,updated_at=NOW()""",
               bc["id"], (bc.get("user") or {}).get("id"),
               bool(bc.get("is_enabled", True)), json.dumps(bc.get("rights") or {}))
+            owner_id = (bc.get("user") or {}).get("id") or bc.get("user_chat_id")
+            if owner_id:
+                await send_status_screen(int(owner_id),bool(bc.get("is_enabled",True)))
         for key, kind in (("business_message","new"),("edited_business_message","edited")):
             m = u.get(key)
             if m and m.get("business_connection_id"):
