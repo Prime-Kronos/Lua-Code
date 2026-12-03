@@ -1,4 +1,4 @@
-import os, json, hmac, hashlib, time
+import os, json, hmac, hashlib, time, uuid
 from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
 import asyncpg, httpx
 from fastapi import FastAPI, Request, HTTPException
@@ -86,13 +86,32 @@ async def telegram_call(method, payload):
 def text_of(m):
     return m.get("text") or m.get("caption")
 
+def message_metadata(message, event_type):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    media_types = ("photo","animation","sticker","video","video_note","voice","audio","document",
+                   "location","contact","venue","poll")
+    kind = next((name for name in media_types if message.get(name) is not None), "text")
+    return {
+        "username": sender.get("username"),
+        "sender_name": " ".join(x for x in [sender.get("first_name"), sender.get("last_name")] if x),
+        "sender_id": sender.get("id"),
+        "chat_title": chat.get("title") or chat.get("first_name") or chat.get("username"),
+        "chat_username": chat.get("username"),
+        "message_kind": kind,
+        "special_key": uuid.uuid4().hex[:12].upper() if event_type == "edited" else None
+    }
+
 async def save_event(c, connection_id, message, event_type, payload=None):
     chat = message.get("chat") or {}
+    metadata = message_metadata(message, event_type)
+    if payload:
+        metadata.update(payload)
     await c.execute("""INSERT INTO message_events
       (connection_id,chat_id,message_id,event_type,text_content,event_payload)
       VALUES($1,$2,$3,$4,$5,$6::jsonb)""",
       connection_id, chat.get("id"), message.get("message_id"),
-      event_type, text_of(message), json.dumps(payload or {}))
+      event_type, text_of(message), json.dumps(metadata))
 
 @app.post("/telegram/webhook")
 async def webhook(request: Request):
@@ -140,12 +159,19 @@ async def webhook(request: Request):
                 await save_event(c, m["business_connection_id"], m, kind)
         d = u.get("deleted_business_messages")
         if d:
+            deleted_chat_id = (d.get("chat") or {}).get("id")
             for mid in d.get("message_ids", []):
+                previous = await c.fetchrow("""SELECT event_payload FROM message_events
+                  WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3
+                  ORDER BY created_at DESC LIMIT 1""",
+                  d["business_connection_id"], deleted_chat_id, mid)
+                metadata = dict(previous["event_payload"] or {}) if previous else {}
+                metadata.update({"source":"telegram_business_update",
+                                 "special_key":uuid.uuid4().hex[:12].upper()})
                 await c.execute("""INSERT INTO message_events
                   (connection_id,chat_id,message_id,event_type,event_payload)
                   VALUES($1,$2,$3,'deleted',$4::jsonb)""",
-                  d["business_connection_id"], (d.get("chat") or {}).get("id"),
-                  mid, json.dumps({"source":"telegram_business_update"}))
+                  d["business_connection_id"], deleted_chat_id, mid, json.dumps(metadata))
     return {"ok":True}
 
 def verify_init_data(raw):
@@ -166,19 +192,49 @@ def verify_init_data(raw):
         raise HTTPException(403, "Telegram authorization expired")
     return json.loads(data.get("user","{}"))
 
+@app.get("/api/chats")
+async def chats(request: Request):
+    if not pool:
+        raise HTTPException(503, "DATABASE_URL is not configured")
+    user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    async with pool.acquire() as c:
+        rows = await c.fetch("""SELECT e.chat_id,
+          COALESCE(NULLIF(e.event_payload->>'chat_title',''),
+                   NULLIF(e.event_payload->>'sender_name',''),
+                   CASE WHEN e.event_payload->>'username' IS NOT NULL
+                        THEN '@' || (e.event_payload->>'username') END,
+                   'Пользователь') AS display_name,
+          e.event_payload->>'username' AS username,
+          e.event_payload->>'sender_name' AS sender_name,
+          COUNT(*)::int AS event_count,
+          MAX(e.created_at) AS last_activity,
+          (ARRAY_AGG(e.event_type ORDER BY e.created_at DESC))[1] AS last_type
+          FROM message_events e
+          JOIN business_connections b ON b.connection_id=e.connection_id
+          WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
+          GROUP BY e.chat_id, display_name, username, sender_name
+          ORDER BY last_activity DESC LIMIT 200""", int(user["id"]))
+    return {"chats":[{"chat_id":r["chat_id"],"display_name":r["display_name"],
+      "username":r["username"],"sender_name":r["sender_name"],
+      "event_count":r["event_count"],"last_activity":r["last_activity"].isoformat(),
+      "last_type":r["last_type"]} for r in rows]}
+
 @app.get("/api/events")
-async def events(request: Request, limit: int = 50):
+async def events(request: Request, chat_id: int = None, limit: int = 100):
     if not pool:
         raise HTTPException(503, "DATABASE_URL is not configured")
     user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
     async with pool.acquire() as c:
         rows = await c.fetch("""SELECT e.id,e.event_type,e.chat_id,e.message_id,
-          e.text_content,e.created_at FROM message_events e
+          e.text_content,e.event_payload,e.created_at FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
-          ORDER BY e.created_at DESC LIMIT $2""", int(user["id"]), max(1,min(limit,100)))
+            AND ($2::bigint IS NULL OR e.chat_id=$2)
+          ORDER BY e.created_at DESC LIMIT $3""",
+          int(user["id"]), chat_id, max(1,min(limit,200)))
     return {"events":[{"id":r["id"],"type":r["event_type"],"chat_id":r["chat_id"],
       "message_id":r["message_id"],"text":r["text_content"],
+      "meta":r["event_payload"] or {},
       "created_at":r["created_at"].isoformat()} for r in rows]}
 
 @app.post("/api/delete-my-data")
