@@ -50,13 +50,13 @@ async def startup():
         CREATE TABLE IF NOT EXISTS required_channels(
           chat_id BIGINT PRIMARY KEY, username TEXT, title TEXT NOT NULL,
           invite_url TEXT, added_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        """)
         await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
           SELECT owner_user_id,NULL,NULL,NULL FROM business_connections WHERE owner_user_id IS NOT NULL
           ON CONFLICT(user_id) DO NOTHING""")
         await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
           SELECT owner_user_id,NULL,NULL,NULL FROM bot_ui_state
           ON CONFLICT(user_id) DO NOTHING""")
-        """)
     global webhook_registered
     if BOT_TOKEN and WEBHOOK_SECRET:
         try:
