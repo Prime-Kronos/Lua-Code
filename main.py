@@ -150,38 +150,44 @@ def message_metadata(message, event_type):
     return result
 
 async def save_event(c, connection_id, message, event_type, payload=None):
-    # Only log incoming plain-text messages from other chat participants.
-    # Outgoing messages written by the connected Business account are excluded.
-    body = message.get("text")
+    # Save incoming text and supported media from chats explicitly connected by the owner.
+    # Messages sent by the connected Business account itself are excluded.
+    body = message.get("text") or message.get("caption")
     sender_id = (message.get("from") or {}).get("id")
-    if not body or not sender_id:
-        return
+    if not sender_id:
+        return None
     connection = await c.fetchrow(
         "SELECT owner_user_id FROM business_connections WHERE connection_id=$1 AND is_enabled=TRUE",
         connection_id
     )
     if not connection or not connection["owner_user_id"]:
-        return
-    if int(sender_id) == int(connection["owner_user_id"]):
-        return
+        return None
+    owner_id = int(connection["owner_user_id"])
+    if int(sender_id) == owner_id:
+        return None
     chat = message.get("chat") or {}
     metadata = message_metadata(message, event_type)
     if payload:
         metadata.update(payload)
-    previous_text = None
+    if not body and metadata.get("message_kind") == "text":
+        return None
+    previous = None
     if event_type == "edited":
-        previous_text = await c.fetchval("""SELECT text_content FROM message_events
+        previous = await c.fetchrow("""SELECT text_content,event_payload FROM message_events
           WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3
-            AND event_type IN ('new','edited') AND text_content IS NOT NULL
+            AND event_type IN ('new','edited')
           ORDER BY created_at DESC,id DESC LIMIT 1""",
           connection_id, chat.get("id"), message.get("message_id"))
-        metadata["previous_text"] = previous_text
+        previous_meta = json_obj(previous["event_payload"]) if previous else {}
+        metadata["previous_text"] = previous["text_content"] if previous else None
+        metadata["previous_kind"] = previous_meta.get("message_kind")
         metadata["current_text"] = body
     await c.execute("""INSERT INTO message_events
       (connection_id,chat_id,message_id,event_type,text_content,event_payload)
       VALUES($1,$2,$3,$4,$5,$6::jsonb)""",
       connection_id, chat.get("id"), message.get("message_id"),
       event_type, body, json.dumps(metadata))
+    return owner_id
 
 WELCOME_TEXT = (
     "👋 <b>Добро пожаловать в TrySpy Business</b>\n"
@@ -345,6 +351,27 @@ async def send_tutorial(chat_id):
         ]]}
     })
 
+async def send_activity_notice(owner_id, event_type):
+    labels = {
+        "new": "📩 Кто-то отправил новое сообщение",
+        "edited": "✏️ Кто-то изменил сообщение",
+        "deleted": "🗑️ Кто-то удалил сообщение"
+    }
+    text = "🔔 <b>Новая активность в Telegram Business</b>\n\n" + labels.get(event_type, "Зафиксировано новое событие") + ".\n\nЧтобы посмотреть подробности, откройте Mini App."
+    try:
+        await telegram_call("sendMessage", {
+            "chat_id": int(owner_id),
+            "text": text,
+            "parse_mode": "HTML",
+            "reply_markup": {"inline_keyboard": [[
+                {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/"}}
+            ]]},
+            "disable_web_page_preview": True
+        })
+    except Exception as exc:
+        print("Activity notification failed:", type(exc).__name__)
+
+
 async def send_saved_media_to_owner(owner_chat_id, token):
     if not pool:
         return False
@@ -488,15 +515,22 @@ async def webhook(request: Request):
         for key, kind in (("business_message","new"),("edited_business_message","edited")):
             m = u.get(key)
             if m and m.get("business_connection_id"):
-                await save_event(c, m["business_connection_id"], m, kind)
+                owner_id = await save_event(c, m["business_connection_id"], m, kind)
+                if owner_id:
+                    await send_activity_notice(owner_id, kind)
         deleted = u.get("deleted_business_messages")
         if deleted and deleted.get("business_connection_id"):
             deleted_chat_id = (deleted.get("chat") or {}).get("id")
+            deleted_owner = await c.fetchval(
+                "SELECT owner_user_id FROM business_connections WHERE connection_id=$1 AND is_enabled=TRUE",
+                deleted["business_connection_id"]
+            )
+            saved_deletion = False
             if deleted_chat_id:
                 for deleted_id in deleted.get("message_ids", []):
                     previous = await c.fetchrow("""SELECT text_content,event_payload FROM message_events
                       WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3
-                        AND event_type IN ('new','edited') AND text_content IS NOT NULL
+                        AND event_type IN ('new','edited')
                       ORDER BY created_at DESC,id DESC LIMIT 1""",
                       deleted["business_connection_id"], deleted_chat_id, deleted_id)
                     if not previous:
@@ -510,6 +544,9 @@ async def webhook(request: Request):
                       VALUES($1,$2,$3,'deleted',$4,$5::jsonb)""",
                       deleted["business_connection_id"], deleted_chat_id, deleted_id,
                       previous["text_content"], json.dumps(metadata))
+                    saved_deletion = True
+            if saved_deletion and deleted_owner:
+                await send_activity_notice(int(deleted_owner), "deleted")
     return {"ok":True}
 
 def verify_init_data(raw):
