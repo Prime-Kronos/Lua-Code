@@ -11,6 +11,7 @@ WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
 RETENTION_DAYS = int(os.getenv("RETENTION_DAYS", "7"))
 SETUP_KEY = os.getenv("SETUP_KEY")
 pool = None
+webhook_registered = False
 app = FastAPI(title="TrySpy Business")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -41,6 +42,20 @@ async def startup():
         CREATE INDEX IF NOT EXISTS idx_events_created ON message_events(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_events_connection ON message_events(connection_id, created_at DESC);
         """)
+    global webhook_registered
+    if BOT_TOKEN and WEBHOOK_SECRET:
+        try:
+            result = await telegram_call("setWebhook", {
+                "url": "https://tryspy-business.onrender.com/telegram/webhook",
+                "secret_token": WEBHOOK_SECRET,
+                "allowed_updates": ["business_connection", "business_message",
+                                    "edited_business_message", "deleted_business_messages"]
+            })
+            webhook_registered = bool(result)
+            print("Telegram Business webhook registration:", "ok" if webhook_registered else "not confirmed")
+        except Exception as exc:
+            webhook_registered = False
+            print("Telegram webhook setup failed:", type(exc).__name__)
 
 @app.on_event("shutdown")
 async def shutdown():
@@ -51,7 +66,7 @@ async def shutdown():
 async def health():
     return {"status":"ok", "database_configured":bool(DATABASE_URL),
             "database_connected":pool is not None, "bot_configured":bool(BOT_TOKEN),
-            "webhook_configured":bool(WEBHOOK_SECRET)}
+            "webhook_configured":bool(WEBHOOK_SECRET), "webhook_registered":webhook_registered}
 
 @app.get("/")
 async def home():
