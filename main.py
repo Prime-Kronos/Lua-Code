@@ -263,6 +263,27 @@ async def is_subscribed(user_id):
             missing.append(ch)
     return len(missing) == 0, missing
 
+async def replace_status_message(chat_id, text, keyboard):
+    # Remove the previous welcome/connected/gate message before showing the new state.
+    async with pool.acquire() as c:
+        old = await c.fetchrow("SELECT message_id,is_connected FROM bot_ui_state WHERE owner_user_id=$1", int(chat_id))
+    if old and old["message_id"]:
+        try:
+            await telegram_call("deleteMessage", {"chat_id":int(chat_id),"message_id":old["message_id"]})
+        except Exception:
+            pass
+    result = await telegram_call("sendMessage", {
+        "chat_id":int(chat_id), "text":text, "parse_mode":"HTML",
+        "reply_markup":keyboard, "disable_web_page_preview":True
+    })
+    message_id = (result or {}).get("message_id")
+    async with pool.acquire() as c:
+        await c.execute("""INSERT INTO bot_ui_state(owner_user_id,message_id,is_connected)
+          VALUES($1,$2,$3) ON CONFLICT(owner_user_id) DO UPDATE SET
+          message_id=EXCLUDED.message_id,is_connected=EXCLUDED.is_connected,updated_at=NOW()""",
+          int(chat_id), message_id, bool(old and old["is_connected"]))
+    return message_id
+
 async def send_subscription_gate(chat_id):
     async with pool.acquire() as c:
         channels = await c.fetch("SELECT chat_id,username,title,invite_url FROM required_channels ORDER BY added_at")
@@ -272,9 +293,31 @@ async def send_subscription_gate(chat_id):
         if url:
             rows.append([{"text":"📢 "+(ch["title"] or "Подписаться"),"url":url}])
     rows.append([{"text":"🔄 Проверить подписку","callback_data":"tryspy_check_subscription"}])
-    await telegram_call("sendMessage", {"chat_id":chat_id,
-      "text":"🔒 <b>Для продолжения нужна обязательная подписка</b>\\n\\nПодпишитесь на указанные каналы, затем нажмите «Проверить подписку».",
-      "parse_mode":"HTML","reply_markup":{"inline_keyboard":rows}})
+    await replace_status_message(
+        chat_id,
+        "🔒 <b>Обязательная подписка</b>\\n\\nЧтобы пользоваться TrySpy Business, подпишитесь на канал ниже. После этого нажмите «Проверить подписку».",
+        {"inline_keyboard":rows}
+    )
+
+async def send_subscription_success(chat_id):
+    await replace_status_message(
+        chat_id,
+        "❤️ <b>Спасибо огромное за подписку!</b>\\n\\nТеперь тебе доступен TrySpy Business. Нажми кнопку ниже, чтобы открыть Mini App 👇",
+        {"inline_keyboard":[[
+            {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/"}}
+        ]]}
+    )
+
+async def refresh_users_subscription_gate():
+    # When the owner adds a required channel, replace previously sent Mini App menus
+    # with the subscription gate for users who have already started the bot.
+    async with pool.acquire() as c:
+        users = await c.fetch("SELECT user_id FROM bot_users ORDER BY first_seen_at")
+    for row in users:
+        try:
+            await send_subscription_gate(int(row["user_id"]))
+        except Exception as exc:
+            print("Subscription gate delivery failed:", type(exc).__name__)
 
 async def require_subscription(user_id):
     ok, missing = await is_subscribed(user_id)
@@ -387,9 +430,7 @@ async def webhook(request: Request):
         elif callback_chat_id and data == "tryspy_check_subscription":
             ok, missing = await is_subscribed(callback_chat_id)
             if ok:
-                async with pool.acquire() as c:
-                    active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",callback_chat_id)
-                await send_status_screen(callback_chat_id,bool(active))
+                await send_subscription_success(callback_chat_id)
             else:
                 await send_subscription_gate(callback_chat_id)
 
@@ -422,9 +463,12 @@ async def webhook(request: Request):
         if not ok:
             await send_subscription_gate(chat_id)
         else:
-            async with pool.acquire() as c:
-                active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",chat_id)
-            await send_status_screen(chat_id,bool(active))
+            if start_arg:
+                await send_subscription_success(chat_id)
+            else:
+                async with pool.acquire() as c:
+                    active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",chat_id)
+                await send_status_screen(chat_id,bool(active))
     async with pool.acquire() as c:
         bc = u.get("business_connection")
         if bc:
@@ -436,7 +480,11 @@ async def webhook(request: Request):
               bool(bc.get("is_enabled", True)), json.dumps(bc.get("rights") or {}))
             owner_id = (bc.get("user") or {}).get("id") or bc.get("user_chat_id")
             if owner_id:
-                await send_status_screen(int(owner_id),bool(bc.get("is_enabled",True)))
+                subscribed, _ = await is_subscribed(int(owner_id))
+                if subscribed:
+                    await send_status_screen(int(owner_id),bool(bc.get("is_enabled",True)))
+                else:
+                    await send_subscription_gate(int(owner_id))
         for key, kind in (("business_message","new"),("edited_business_message","edited")):
             m = u.get(key)
             if m and m.get("business_connection_id"):
@@ -693,6 +741,7 @@ async def admin_add_channel(request: Request):
           VALUES($1,$2,$3,$4) ON CONFLICT(chat_id) DO UPDATE SET username=EXCLUDED.username,
           title=EXCLUDED.title,invite_url=EXCLUDED.invite_url""",
           chat_id,username,chat.get("title") or chat.get("first_name") or target,invite_url)
+    await refresh_users_subscription_gate()
     return {"ok":True,"id":chat_id,"title":chat.get("title") or chat.get("first_name") or target}
 
 @app.delete("/api/admin/channels/{chat_id}")
