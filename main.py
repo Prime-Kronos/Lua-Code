@@ -97,20 +97,21 @@ def json_obj(value):
 def message_metadata(message, event_type):
     chat = message.get("chat") or {}
     sender = message.get("from") or {}
+    sender_chat = message.get("sender_chat") or {}
     media_types = ("photo","animation","sticker","video","video_note","voice","audio","document",
                    "location","contact","venue","poll")
     kind = next((name for name in media_types if message.get(name) is not None), "text")
-    sender_name = " ".join(x for x in [
-        sender.get("first_name") or chat.get("first_name"),
+    sender_name = " ".join(str(x) for x in [
+        sender.get("first_name") or chat.get("first_name") or sender_chat.get("title"),
         sender.get("last_name") or chat.get("last_name")
     ] if x).strip()
-    username = sender.get("username") or chat.get("username")
+    username = sender.get("username") or chat.get("username") or sender_chat.get("username")
     return {
         "username": username,
-        "sender_name": sender_name or chat.get("title") or ("ID " + str(chat.get("id")) if chat.get("id") else None),
-        "sender_id": sender.get("id") or chat.get("id"),
-        "chat_title": chat.get("title") or sender_name or username,
-        "chat_username": chat.get("username"),
+        "sender_name": sender_name or chat.get("title") or sender_chat.get("title"),
+        "sender_id": sender.get("id") or chat.get("id") or sender_chat.get("id"),
+        "chat_title": chat.get("title") or sender_chat.get("title") or sender_name or username,
+        "chat_username": chat.get("username") or sender_chat.get("username"),
         "message_kind": kind,
         "special_key": uuid.uuid4().hex[:12].upper() if event_type in ("edited","deleted") else None
     }
@@ -226,9 +227,18 @@ async def chats(request: Request):
           FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
           LEFT JOIN LATERAL (
-            SELECT event_payload AS meta FROM message_events x
+            SELECT x.event_payload AS meta FROM message_events x
             WHERE x.connection_id=e.connection_id AND x.chat_id=e.chat_id
-            ORDER BY x.created_at DESC LIMIT 1
+              AND (
+                NULLIF(x.event_payload->>'sender_name','') IS NOT NULL
+                OR NULLIF(x.event_payload->>'username','') IS NOT NULL
+                OR NULLIF(x.event_payload->>'chat_username','') IS NOT NULL
+                OR NULLIF(x.event_payload->>'chat_title','') IS NOT NULL
+              )
+            ORDER BY
+              CASE WHEN NULLIF(x.event_payload->>'sender_name','') IS NOT NULL THEN 0 ELSE 1 END,
+              x.created_at DESC
+            LIMIT 1
           ) latest ON TRUE
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
           GROUP BY e.connection_id,e.chat_id,latest.meta
