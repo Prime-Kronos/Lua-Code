@@ -380,16 +380,20 @@ async def webhook(request: Request):
     if chat_id and command == "/admin":
         sender = msg.get("from") or {}
         if (sender.get("username") or "").lower() == ADMIN_USERNAME:
-            await telegram_call("sendMessage", {"chat_id":chat_id,"text":"🛠 <b>TrySpy Super Admin</b>\\nПанель управления сервисом.",
+            await telegram_call("sendMessage", {"chat_id":chat_id,"text":"🛠 <b>TrySpy Super Admin</b> — панель управления сервисом.",
               "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/admin"}}]]}})
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Нет доступа."})
     elif chat_id and command == "/start" and start_arg.startswith("media_"):
-        token = start_arg[6:]
-        if len(token)==32 and all(ch in "0123456789abcdef" for ch in token):
-            await send_saved_media_to_owner(int(chat_id), token)
+        ok, missing = await is_subscribed(chat_id)
+        if not ok:
+            await send_subscription_gate(chat_id)
         else:
-            await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Некорректная ссылка на вложение."})
+            token = start_arg[6:]
+            if len(token)==32 and all(ch in "0123456789abcdef" for ch in token):
+                await send_saved_media_to_owner(int(chat_id), token)
+            else:
+                await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Некорректная ссылка на вложение."})
     elif chat_id and command in ("/start","/help"):
         ok, missing = await is_subscribed(chat_id)
         if not ok:
