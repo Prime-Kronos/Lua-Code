@@ -176,7 +176,7 @@ def onboarding_keyboard(connected=False):
             {"text":"📖 Как это работает","callback_data":"tryspy_tutorial"}
         ]]}
     return {"inline_keyboard":[[
-        {"text":"🔗 Подключить Business","url":"tg://settings/business"}
+        {"text":"🔗 Подключить Business","url":"tg://settings/edit"}
     ],[
         {"text":"📖 Туториал","callback_data":"tryspy_tutorial"}
     ]]}
@@ -208,9 +208,9 @@ async def send_tutorial(chat_id):
     text = (
         "📖 <b>Как подключить TrySpy Business</b>\n\n"
         "<b>1.</b> Нажмите «Подключить Business».\n"
-        "<b>2.</b> Откроются настройки Telegram Business.\n"
-        "<b>3.</b> Найдите раздел <b>«Чат-боты»</b> / «Автоматизация чатов» и выберите <b>TrySpy bot</b>.\n"
-        "<b>4.</b> Подтвердите подключение и внимательно выберите чаты и разрешения, которые хотите предоставить.\n\n"
+        "<b>2.</b> Откроется страница <b>«Аккаунт»</b>, как на вашем скриншоте.\n"
+        "<b>3.</b> Внизу найдите пункт <b>«Автоматизация чатов»</b> и нажмите его.\n"
+        "<b>4.</b> Выберите <b>TrySpy bot</b>, настройте доступ к чатам и подтвердите подключение.\n\n"
         "После подтверждения Telegram пришлёт событие подключения. Бот автоматически обновит сообщение и покажет кнопку Mini App.\n\n"
         "Если отключите TrySpy в настройках Telegram, бот вернёт стартовое приветствие.\n\n"
         "ℹ️ Названия пунктов могут немного отличаться в зависимости от версии Telegram."
@@ -218,7 +218,7 @@ async def send_tutorial(chat_id):
     await telegram_call("sendMessage",{
         "chat_id":chat_id,"text":text,"parse_mode":"HTML",
         "reply_markup":{"inline_keyboard":[[
-            {"text":"🔗 Перейти в Telegram Business","url":"tg://settings/business"}
+            {"text":"🔗 Перейти в Telegram Business","url":"tg://settings/edit"}
         ],[
             {"text":"↩️ Вернуться к меню","callback_data":"tryspy_home"}
         ]]}
