@@ -44,6 +44,12 @@ async def startup():
         CREATE TABLE IF NOT EXISTS bot_ui_state(
           owner_user_id BIGINT PRIMARY KEY, message_id BIGINT,
           is_connected BOOLEAN NOT NULL DEFAULT FALSE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        CREATE TABLE IF NOT EXISTS bot_users(
+          user_id BIGINT PRIMARY KEY, username TEXT, first_name TEXT, last_name TEXT,
+          first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        CREATE TABLE IF NOT EXISTS required_channels(
+          chat_id BIGINT PRIMARY KEY, username TEXT, title TEXT NOT NULL,
+          invite_url TEXT, added_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
         """)
     global webhook_registered
     if BOT_TOKEN and WEBHOOK_SECRET:
@@ -204,6 +210,49 @@ async def send_status_screen(owner_id, connected):
           message_id=EXCLUDED.message_id,is_connected=EXCLUDED.is_connected,updated_at=NOW()""",
           owner_id,message_id,connected)
 
+ADMIN_USERNAME = "elvarqceo"
+
+def verify_admin_init_data(raw):
+    user = verify_init_data(raw)
+    if (user.get("username") or "").lower() != ADMIN_USERNAME:
+        raise HTTPException(403, "Admin access only")
+    return user
+
+async def is_subscribed(user_id):
+    if not pool:
+        return False, []
+    async with pool.acquire() as c:
+        channels = await c.fetch("SELECT chat_id,username,title,invite_url FROM required_channels ORDER BY added_at")
+    missing = []
+    for ch in channels:
+        try:
+            member = await telegram_call("getChatMember", {"chat_id":ch["chat_id"],"user_id":int(user_id)})
+            status = (member or {}).get("status")
+            if status not in ("creator","administrator","member") and not (status == "restricted" and (member or {}).get("is_member")):
+                missing.append(ch)
+        except Exception:
+            missing.append(ch)
+    return len(missing) == 0, missing
+
+async def send_subscription_gate(chat_id):
+    async with pool.acquire() as c:
+        channels = await c.fetch("SELECT chat_id,username,title,invite_url FROM required_channels ORDER BY added_at")
+    rows=[]
+    for ch in channels:
+        url=ch["invite_url"] or (("https://t.me/"+ch["username"].lstrip("@")) if ch["username"] else None)
+        if url:
+            rows.append([{"text":"📢 "+(ch["title"] or "Подписаться"),"url":url}])
+    rows.append([{"text":"🔄 Проверить подписку","callback_data":"tryspy_check_subscription"}])
+    await telegram_call("sendMessage", {"chat_id":chat_id,
+      "text":"🔒 <b>Для продолжения нужна обязательная подписка</b>\\n\\nПодпишитесь на указанные каналы, затем нажмите «Проверить подписку».",
+      "parse_mode":"HTML","reply_markup":{"inline_keyboard":rows}})
+
+async def require_subscription(user_id):
+    ok, missing = await is_subscribed(user_id)
+    if not ok:
+        raise HTTPException(403, "Required channel subscription is missing")
+    return True
+
 async def send_tutorial(chat_id):
     text = (
         "📖 <b>Как подключить TrySpy Business</b>\n\n"
@@ -306,17 +355,43 @@ async def webhook(request: Request):
             async with pool.acquire() as c:
                 active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",callback_chat_id)
             await send_status_screen(callback_chat_id,bool(active))
+        elif callback_chat_id and data == "tryspy_check_subscription":
+            ok, missing = await is_subscribed(callback_chat_id)
+            if ok:
+                async with pool.acquire() as c:
+                    active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",callback_chat_id)
+                await send_status_screen(callback_chat_id,bool(active))
+            else:
+                await send_subscription_gate(callback_chat_id)
 
-    if chat_id and command == "/start" and start_arg.startswith("media_"):
+    if chat_id and msg.get("from") and (msg.get("chat") or {}).get("type") == "private":
+        sender = msg.get("from") or {}
+        async with pool.acquire() as c:
+            await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
+              VALUES($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET
+              username=EXCLUDED.username,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,last_seen_at=NOW()""",
+              int(sender.get("id")),sender.get("username"),sender.get("first_name"),sender.get("last_name"))
+    if chat_id and command == "/admin":
+        sender = msg.get("from") or {}
+        if (sender.get("username") or "").lower() == ADMIN_USERNAME:
+            await telegram_call("sendMessage", {"chat_id":chat_id,"text":"🛠 <b>TrySpy Super Admin</b>\\nПанель управления сервисом.",
+              "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/admin"}}]]}})
+        else:
+            await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Нет доступа."})
+    elif chat_id and command == "/start" and start_arg.startswith("media_"):
         token = start_arg[6:]
         if len(token)==32 and all(ch in "0123456789abcdef" for ch in token):
             await send_saved_media_to_owner(int(chat_id), token)
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Некорректная ссылка на вложение."})
     elif chat_id and command in ("/start","/help"):
-        async with pool.acquire() as c:
-            active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",chat_id)
-        await send_status_screen(chat_id,bool(active))
+        ok, missing = await is_subscribed(chat_id)
+        if not ok:
+            await send_subscription_gate(chat_id)
+        else:
+            async with pool.acquire() as c:
+                active = await c.fetchval("SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",chat_id)
+            await send_status_screen(chat_id,bool(active))
     async with pool.acquire() as c:
         bc = u.get("business_connection")
         if bc:
@@ -373,6 +448,7 @@ async def chats(request: Request):
     if not pool:
         raise HTTPException(503, "DATABASE_URL is not configured")
     user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    await require_subscription(int(user["id"]))
     async with pool.acquire() as c:
         rows = await c.fetch("""SELECT e.chat_id,
           COALESCE(NULLIF(latest.meta->>'sender_name',''),
@@ -430,6 +506,7 @@ async def avatar(user_id: int, request: Request):
     if not pool:
         raise HTTPException(503, "Database is not configured")
     owner = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    await require_subscription(int(owner["id"]))
     async with pool.acquire() as c:
         allowed = await c.fetchval("""SELECT EXISTS(
           SELECT 1 FROM message_events e JOIN business_connections b
@@ -509,6 +586,98 @@ async def delete_my_data(request: Request):
                 await c.execute("DELETE FROM message_events WHERE connection_id=$1", row["connection_id"])
             # Keep the Telegram Business connection intact; this action clears the journal only.
     return {"ok":True}
+
+@app.get("/admin")
+async def admin_page():
+    return FileResponse("static/admin.html")
+
+def admin_user(request: Request):
+    return verify_admin_init_data(request.headers.get("X-Telegram-Init-Data",""))
+
+@app.get("/api/admin/overview")
+async def admin_overview(request: Request):
+    admin_user(request)
+    async with pool.acquire() as c:
+        users=await c.fetchval("SELECT COUNT(*) FROM bot_users")
+        channels=await c.fetchval("SELECT COUNT(*) FROM required_channels")
+        connections=await c.fetchval("SELECT COUNT(*) FROM business_connections WHERE is_enabled=TRUE")
+        events=await c.fetchval("SELECT COUNT(*) FROM message_events")
+    return {"users":users,"channels":channels,"connections":connections,"events":events}
+
+@app.get("/api/admin/users")
+async def admin_users(request: Request, q: str = "", limit: int = 100):
+    admin_user(request)
+    async with pool.acquire() as c:
+        rows=await c.fetch("""SELECT u.user_id,u.username,u.first_name,u.last_name,u.first_seen_at,u.last_seen_at,
+          EXISTS(SELECT 1 FROM business_connections b WHERE b.owner_user_id=u.user_id AND b.is_enabled=TRUE) AS connected
+          FROM bot_users u WHERE ($1='' OR u.username ILIKE '%'||$1||'%' OR u.first_name ILIKE '%'||$1||'%' OR u.user_id::text=$1)
+          ORDER BY u.last_seen_at DESC LIMIT $2""",q.strip().lstrip("@"),max(1,min(limit,300)))
+    return {"users":[{"id":r["user_id"],"username":r["username"],"first_name":r["first_name"],
+      "last_name":r["last_name"],"first_seen":r["first_seen_at"].isoformat(),
+      "last_seen":r["last_seen_at"].isoformat(),"connected":r["connected"]} for r in rows]}
+
+@app.get("/api/admin/channels")
+async def admin_channels(request: Request):
+    admin_user(request)
+    async with pool.acquire() as c:
+        rows=await c.fetch("SELECT chat_id,username,title,invite_url,added_at FROM required_channels ORDER BY added_at DESC")
+    return {"channels":[{"id":r["chat_id"],"username":r["username"],"title":r["title"],
+      "invite_url":r["invite_url"],"added_at":r["added_at"].isoformat()} for r in rows]}
+
+@app.post("/api/admin/channels")
+async def admin_add_channel(request: Request):
+    admin_user(request)
+    body=await request.json()
+    target=str(body.get("target","")).strip()
+    invite_url=str(body.get("invite_url","")).strip() or None
+    if not target:
+        raise HTTPException(400,"Укажи @username или ID канала")
+    chat=await telegram_call("getChat",{"chat_id":target})
+    chat_id=int(chat["id"])
+    me=await telegram_call("getMe",{})
+    bot_member=await telegram_call("getChatMember",{"chat_id":chat_id,"user_id":me["id"]})
+    if bot_member.get("status") not in ("administrator","creator"):
+        raise HTTPException(400,"Добавь бота администратором канала, затем повтори")
+    username=chat.get("username")
+    if not username and not invite_url:
+        invite_url=await telegram_call("exportChatInviteLink",{"chat_id":chat_id})
+    async with pool.acquire() as c:
+        await c.execute("""INSERT INTO required_channels(chat_id,username,title,invite_url)
+          VALUES($1,$2,$3,$4) ON CONFLICT(chat_id) DO UPDATE SET username=EXCLUDED.username,
+          title=EXCLUDED.title,invite_url=EXCLUDED.invite_url""",
+          chat_id,username,chat.get("title") or chat.get("first_name") or target,invite_url)
+    return {"ok":True,"id":chat_id,"title":chat.get("title") or chat.get("first_name") or target}
+
+@app.delete("/api/admin/channels/{chat_id}")
+async def admin_remove_channel(chat_id: int, request: Request):
+    admin_user(request)
+    async with pool.acquire() as c:
+        await c.execute("DELETE FROM required_channels WHERE chat_id=$1",chat_id)
+    return {"ok":True}
+
+@app.post("/api/admin/broadcast")
+async def admin_broadcast(request: Request):
+    admin_user(request)
+    body=await request.json()
+    message=str(body.get("text","")).strip()
+    if not message or len(message)>4096:
+        raise HTTPException(400,"Текст рассылки должен содержать от 1 до 4096 символов")
+    async with pool.acquire() as c:
+        ids=await c.fetch("SELECT user_id FROM bot_users ORDER BY first_seen_at")
+    sent=failed=0
+    for row in ids:
+        try:
+            await telegram_call("sendMessage",{"chat_id":row["user_id"],"text":message,"disable_web_page_preview":True})
+            sent+=1
+        except Exception:
+            failed+=1
+    return {"ok":True,"sent":sent,"failed":failed,"total":len(ids)}
+
+@app.get("/api/subscription/status")
+async def subscription_status(request: Request):
+    user=verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    ok,missing=await is_subscribed(int(user["id"]))
+    return {"subscribed":ok,"missing":[{"title":x["title"],"url":x["invite_url"] or (("https://t.me/"+x["username"]) if x["username"] else None)} for x in missing]}
 
 def require_setup(request):
     if not SETUP_KEY or request.headers.get("X-Setup-Key") != SETUP_KEY:
