@@ -507,7 +507,7 @@ async def delete_my_data(request: Request):
             ids = await c.fetch("SELECT connection_id FROM business_connections WHERE owner_user_id=$1", int(user["id"]))
             for row in ids:
                 await c.execute("DELETE FROM message_events WHERE connection_id=$1", row["connection_id"])
-            await c.execute("DELETE FROM business_connections WHERE owner_user_id=$1", int(user["id"]))
+            # Keep the Telegram Business connection intact; this action clears the journal only.
     return {"ok":True}
 
 def require_setup(request):
