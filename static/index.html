@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrySpy Business</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--panel:#131b2e;--muted:#91a0b9;--line:#25324a;--blue:#6d9cff;--green:#49d7a0}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#111b32,#080d18 65%);color:#eef3ff;font:15px Inter,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:24px 16px 40px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-size:22px;font-weight:800;letter-spacing:-.7px}.brand span{color:var(--blue)}.status{font-size:12px;color:var(--green);background:#15372f;padding:7px 10px;border-radius:30px}
+h1{font-size:28px;margin:30px 0 6px;letter-spacing:-1px}.sub{color:var(--muted);margin:0 0 22px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat,.panel,.event{background:rgba(19,27,46,.92);border:1px solid var(--line);border-radius:17px}
+.stat{padding:15px}.stat b{display:block;font-size:24px}.stat small{color:var(--muted)}
+.panel{padding:17px;margin-top:14px}.panel h2{font-size:16px;margin:0 0 12px}.notice{font-size:13px;color:#bdc9dc;line-height:1.5}
+.events{display:grid;gap:9px}.event{padding:13px}.event-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.tag{font-size:11px;border-radius:20px;padding:5px 8px;background:#1e3154;color:#9fc0ff}.tag.edited{background:#3a2d18;color:#ffd28a}.tag.deleted{background:#3b202b;color:#ff9db1}
+.event p{margin:10px 0 0;overflow-wrap:anywhere;color:#d8e1f2}.meta{font-size:11px;color:var(--muted);margin-top:8px}
+button{border:0;border-radius:12px;padding:12px 15px;background:var(--blue);color:#081226;font-weight:700;cursor:pointer}
+button.secondary{background:#26344e;color:#e4ecff}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.empty{color:var(--muted);padding:18px;text-align:center;border:1px dashed var(--line);border-radius:14px}
+@media(max-width:430px){.stats{gap:7px}.stat{padding:11px}.stat b{font-size:20px}.stat small{font-size:11px}}
+</style></head><body><main>
+<div class="top"><div class="brand">TrySpy<span> Business</span></div><div class="status">● Privacy mode</div></div>
+<h1>Activity dashboard</h1><p class="sub">Журнал событий подключённого Telegram Business</p>
+<section class="stats"><div class="stat"><b id="total">—</b><small>События</small></div><div class="stat"><b id="edits">—</b><small>Изменения</small></div><div class="stat"><b id="deletes">—</b><small>Удаления</small></div></section>
+<section class="panel"><h2>Последние события</h2><div class="events" id="events"><div class="empty">Открой Mini App из Telegram, чтобы загрузить журнал.</div></div></section>
+<section class="panel"><h2>Приватность и хранение</h2><p class="notice">Журналируются только события, которые Telegram передал подключённому Business-боту. Срок хранения по умолчанию — 7 дней. Медиафайлы не скачиваются. Удаление данных доступно владельцу подключения.</p>
+<div class="actions"><button class="secondary" id="refresh">Обновить журнал</button><button id="erase">Удалить мои данные</button></div></section>
+</main><script>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const headers={'X-Telegram-Init-Data':tg?.initData||''};
+const labels={new:'Новое сообщение',edited:'Изменено',deleted:'Удалено'};
+async function load(){const box=document.getElementById('events');try{
+const r=await fetch('/api/events',{headers});if(!r.ok)throw new Error('Открой Mini App через Telegram и проверь настройки подключения.');
+const data=await r.json(),rows=data.events||[];document.getElementById('total').textContent=rows.length;
+document.getElementById('edits').textContent=rows.filter(x=>x.type==='edited').length;
+document.getElementById('deletes').textContent=rows.filter(x=>x.type==='deleted').length;box.innerHTML='';
+if(!rows.length){box.innerHTML='<div class="empty">Пока нет событий. Подключи бота к Telegram Business.</div>';return}
+for(const e of rows){const item=document.createElement('article');item.className='event';const head=document.createElement('div');head.className='event-head';
+const tag=document.createElement('span');tag.className='tag '+e.type;tag.textContent=labels[e.type]||e.type;
+const id=document.createElement('small');id.className='meta';id.textContent='ID '+e.message_id;head.append(tag,id);item.append(head);
+if(e.text){const p=document.createElement('p');p.textContent=e.text;item.append(p)}
+const meta=document.createElement('div');meta.className='meta';meta.textContent=new Date(e.created_at).toLocaleString();item.append(meta);box.append(item)}
+}catch(err){box.innerHTML='';const d=document.createElement('div');d.className='empty';d.textContent=err.message;box.append(d)}}
+document.getElementById('refresh').onclick=load;
+document.getElementById('erase').onclick=async()=>{if(!confirm('Удалить все сохранённые данные твоего подключения?'))return;
+const r=await fetch('/api/delete-my-data',{method:'POST',headers});if(r.ok){alert('Данные удалены');load()}else alert('Не удалось выполнить запрос.')};
+if(tg?.initData)load();
+</script></body></html>
