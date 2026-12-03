@@ -2,7 +2,7 @@ import os, json, hmac, hashlib, time, uuid
 from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
 import asyncpg, httpx
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -100,14 +100,19 @@ def message_metadata(message, event_type):
     media_types = ("photo","animation","sticker","video","video_note","voice","audio","document",
                    "location","contact","venue","poll")
     kind = next((name for name in media_types if message.get(name) is not None), "text")
+    sender_name = " ".join(x for x in [
+        sender.get("first_name") or chat.get("first_name"),
+        sender.get("last_name") or chat.get("last_name")
+    ] if x).strip()
+    username = sender.get("username") or chat.get("username")
     return {
-        "username": sender.get("username"),
-        "sender_name": " ".join(x for x in [sender.get("first_name"), sender.get("last_name")] if x),
-        "sender_id": sender.get("id"),
-        "chat_title": chat.get("title") or chat.get("first_name") or chat.get("username"),
+        "username": username,
+        "sender_name": sender_name or chat.get("title") or ("ID " + str(chat.get("id")) if chat.get("id") else None),
+        "sender_id": sender.get("id") or chat.get("id"),
+        "chat_title": chat.get("title") or sender_name or username,
         "chat_username": chat.get("username"),
         "message_kind": kind,
-        "special_key": uuid.uuid4().hex[:12].upper() if event_type == "edited" else None
+        "special_key": uuid.uuid4().hex[:12].upper() if event_type in ("edited","deleted") else None
     }
 
 async def save_event(c, connection_id, message, event_type, payload=None):
@@ -207,23 +212,29 @@ async def chats(request: Request):
     user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
     async with pool.acquire() as c:
         rows = await c.fetch("""SELECT e.chat_id,
-          COALESCE(NULLIF(e.event_payload->>'chat_title',''),
-                   NULLIF(e.event_payload->>'sender_name',''),
-                   CASE WHEN e.event_payload->>'username' IS NOT NULL
-                        THEN '@' || (e.event_payload->>'username') END,
-                   'Пользователь') AS display_name,
-          e.event_payload->>'username' AS username,
-          e.event_payload->>'sender_name' AS sender_name,
+          COALESCE(NULLIF(latest.meta->>'sender_name',''),
+                   NULLIF(latest.meta->>'chat_title',''),
+                   CASE WHEN COALESCE(latest.meta->>'username',latest.meta->>'chat_username') IS NOT NULL
+                        THEN '@' || COALESCE(latest.meta->>'username',latest.meta->>'chat_username') END,
+                   'Чат #' || e.chat_id::text) AS display_name,
+          COALESCE(latest.meta->>'username',latest.meta->>'chat_username') AS username,
+          latest.meta->>'sender_name' AS sender_name,
+          COALESCE(latest.meta->>'sender_id', e.chat_id::text) AS user_id,
           COUNT(*)::int AS event_count,
           MAX(e.created_at) AS last_activity,
           (ARRAY_AGG(e.event_type ORDER BY e.created_at DESC))[1] AS last_type
           FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
+          LEFT JOIN LATERAL (
+            SELECT event_payload AS meta FROM message_events x
+            WHERE x.connection_id=e.connection_id AND x.chat_id=e.chat_id
+            ORDER BY x.created_at DESC LIMIT 1
+          ) latest ON TRUE
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
-          GROUP BY e.chat_id, display_name, username, sender_name
+          GROUP BY e.connection_id,e.chat_id,latest.meta
           ORDER BY last_activity DESC LIMIT 200""", int(user["id"]))
     return {"chats":[{"chat_id":r["chat_id"],"display_name":r["display_name"],
-      "username":r["username"],"sender_name":r["sender_name"],
+      "username":r["username"],"sender_name":r["sender_name"],"user_id":r["user_id"],
       "event_count":r["event_count"],"last_activity":r["last_activity"].isoformat(),
       "last_type":r["last_type"]} for r in rows]}
 
