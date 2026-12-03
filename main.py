@@ -150,6 +150,20 @@ def message_metadata(message, event_type):
     return result
 
 async def save_event(c, connection_id, message, event_type, payload=None):
+    # Only log incoming plain-text messages from other chat participants.
+    # Outgoing messages written by the connected Business account are excluded.
+    body = message.get("text")
+    sender_id = (message.get("from") or {}).get("id")
+    if not body or not sender_id:
+        return
+    connection = await c.fetchrow(
+        "SELECT owner_user_id FROM business_connections WHERE connection_id=$1 AND is_enabled=TRUE",
+        connection_id
+    )
+    if not connection or not connection["owner_user_id"]:
+        return
+    if int(sender_id) == int(connection["owner_user_id"]):
+        return
     chat = message.get("chat") or {}
     metadata = message_metadata(message, event_type)
     if payload:
@@ -158,7 +172,7 @@ async def save_event(c, connection_id, message, event_type, payload=None):
       (connection_id,chat_id,message_id,event_type,text_content,event_payload)
       VALUES($1,$2,$3,$4,$5,$6::jsonb)""",
       connection_id, chat.get("id"), message.get("message_id"),
-      event_type, text_of(message), json.dumps(metadata))
+      event_type, body, json.dumps(metadata))
 
 WELCOME_TEXT = (
     "👋 <b>Добро пожаловать в TrySpy Business</b>\n"
@@ -418,21 +432,7 @@ async def webhook(request: Request):
             m = u.get(key)
             if m and m.get("business_connection_id"):
                 await save_event(c, m["business_connection_id"], m, kind)
-        d = u.get("deleted_business_messages")
-        if d:
-            deleted_chat_id = (d.get("chat") or {}).get("id")
-            for mid in d.get("message_ids", []):
-                previous = await c.fetchrow("""SELECT event_payload FROM message_events
-                  WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3
-                  ORDER BY created_at DESC LIMIT 1""",
-                  d["business_connection_id"], deleted_chat_id, mid)
-                metadata = json_obj(previous["event_payload"]) if previous else {}
-                metadata.update({"source":"telegram_business_update",
-                                 "special_key":uuid.uuid4().hex[:12].upper()})
-                await c.execute("""INSERT INTO message_events
-                  (connection_id,chat_id,message_id,event_type,event_payload)
-                  VALUES($1,$2,$3,'deleted',$4::jsonb)""",
-                  d["business_connection_id"], deleted_chat_id, mid, json.dumps(metadata))
+        # Deleted-message updates are intentionally not added to this text-only journal.
     return {"ok":True}
 
 def verify_init_data(raw):
@@ -556,6 +556,8 @@ async def events(request: Request, chat_id: int = None, limit: int = 100):
           e.text_content,e.event_payload,e.created_at FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
+            AND e.event_type IN ('new','edited') AND e.text_content IS NOT NULL
+            AND COALESCE(e.event_payload->>'sender_id','') <> b.owner_user_id::text
             AND ($2::bigint IS NULL OR e.chat_id=$2)
           ORDER BY e.created_at DESC LIMIT $3""",
           int(user["id"]), chat_id, max(1,min(limit,1000)))
@@ -578,6 +580,8 @@ async def changes(request: Request, limit: int = 200):
           FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
+            AND e.event_type IN ('new','edited') AND e.text_content IS NOT NULL
+            AND COALESCE(e.event_payload->>'sender_id','') <> b.owner_user_id::text
         )
         SELECT id,event_type,chat_id,message_id,text_content,event_payload,created_at,previous_text
         FROM ordered WHERE event_type='edited'
