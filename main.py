@@ -86,6 +86,14 @@ async def telegram_call(method, payload):
 def text_of(m):
     return m.get("text") or m.get("caption")
 
+def json_obj(value):
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return {}
+    return value if isinstance(value, dict) else {}
+
 def message_metadata(message, event_type):
     chat = message.get("chat") or {}
     sender = message.get("from") or {}
@@ -165,7 +173,7 @@ async def webhook(request: Request):
                   WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3
                   ORDER BY created_at DESC LIMIT 1""",
                   d["business_connection_id"], deleted_chat_id, mid)
-                metadata = dict(previous["event_payload"] or {}) if previous else {}
+                metadata = json_obj(previous["event_payload"]) if previous else {}
                 metadata.update({"source":"telegram_business_update",
                                  "special_key":uuid.uuid4().hex[:12].upper()})
                 await c.execute("""INSERT INTO message_events
@@ -234,7 +242,7 @@ async def events(request: Request, chat_id: int = None, limit: int = 100):
           int(user["id"]), chat_id, max(1,min(limit,200)))
     return {"events":[{"id":r["id"],"type":r["event_type"],"chat_id":r["chat_id"],
       "message_id":r["message_id"],"text":r["text_content"],
-      "meta":r["event_payload"] or {},
+      "meta":json_obj(r["event_payload"]),
       "created_at":r["created_at"].isoformat()} for r in rows]}
 
 @app.post("/api/delete-my-data")
