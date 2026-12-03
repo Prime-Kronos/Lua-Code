@@ -132,13 +132,13 @@ function eventCard(e){const m=e.meta||{},name=m.sender_name||m.chat_title||(m.us
 const top=document.createElement('div');top.className='event-top';const who=document.createElement('div');who.className='event-user';who.append(makeAvatar(name,m.sender_id||e.chat_id));const nm=document.createElement('span');nm.className='event-user-name';nm.textContent=name+(m.username?' · @'+m.username:'');who.append(nm);const tm=document.createElement('span');tm.className='event-time';tm.textContent=fmt(e.created_at);top.append(who,tm);card.append(top);
 const body=document.createElement('div');body.className='event-body';const kind=mediaLabels[m.message_kind]||'Сообщение';
 if(e.type==='edited'){
- const oldText=document.createElement('div');oldText.style.cssText='padding:10px 12px;border-radius:11px;background:#fff4f4;color:#9b5862;margin-bottom:8px;white-space:pre-wrap';oldText.textContent='Было: '+(m.previous_text||'Предыдущая версия не сохранена');
- const newText=document.createElement('div');newText.style.cssText='padding:10px 12px;border-radius:11px;background:#eef9f3;color:#267a59;white-space:pre-wrap';newText.textContent='Стало: '+(e.text||'Текст недоступен');
+ const oldText=document.createElement('div');oldText.style.cssText='padding:10px 12px;border-radius:11px;background:#fff4f4;color:#9b5862;margin-bottom:8px;white-space:pre-wrap';oldText.textContent='Было: '+(m.previous_text||(m.previous_kind&&m.previous_kind!=='text'?'Вложение: '+(mediaLabels[m.previous_kind]||m.previous_kind):'Предыдущая версия не сохранена'));
+ const newText=document.createElement('div');newText.style.cssText='padding:10px 12px;border-radius:11px;background:#eef9f3;color:#267a59;white-space:pre-wrap';newText.textContent='Стало: '+(e.text||(m.message_kind&&m.message_kind!=='text'?'Вложение: '+kind:'Текст недоступен'));
  body.append(oldText,newText);
 }else if(e.type==='deleted'){
  body.style.cssText='padding:11px 12px;border-radius:11px;background:#fff4f4;color:#9b5862;white-space:pre-wrap';
- body.textContent='Сообщение удалено. Было: '+(m.previous_text||e.text||'Текст до удаления не был сохранён');
-}else{body.textContent=e.text||('Тип: '+kind)}
+ body.textContent='Сообщение удалено. Было: '+(m.previous_text||e.text||(m.message_kind&&m.message_kind!=='text'?'Вложение: '+kind:'Текст до удаления не был сохранён'));
+}else{body.textContent=e.text||(m.message_kind&&m.message_kind!=='text'?'Вложение: '+kind:'Сообщение без текста')}
 card.append(body);
 if(m.media_token&&m.message_kind&&m.message_kind!=='text'){const btn=document.createElement('button');btn.className='media-open';btn.type='button';const labels={photo:'Посмотреть фото',animation:'Открыть GIF',sticker:'Посмотреть стикер',video:'Посмотреть видео',video_note:'Открыть видеосообщение',voice:'Прослушать голосовое',audio:'Открыть аудио',document:'Открыть файл',location:'Посмотреть геолокацию',contact:'Посмотреть контакт',venue:'Посмотреть место',poll:'Посмотреть опрос'};btn.innerHTML=iconMarkup(m.message_kind,'')+(labels[m.message_kind]||'Открыть вложение');btn.onclick=(ev)=>{ev.stopPropagation();const url='https://t.me/TrySpy_App?start=media_'+encodeURIComponent(m.media_token);if(tg?.openTelegramLink)tg.openTelegramLink(url);else window.open(url,'_blank')};card.append(btn)}
 const foot=document.createElement('div');foot.className='event-foot';const tag=document.createElement('span');tag.className='pill '+e.type;tag.textContent=(typeLabels[e.type]||e.type)+' · '+kind;foot.append(tag);
