@@ -238,6 +238,39 @@ async def chats(request: Request):
       "event_count":r["event_count"],"last_activity":r["last_activity"].isoformat(),
       "last_type":r["last_type"]} for r in rows]}
 
+@app.get("/api/avatar/{user_id}")
+async def avatar(user_id: int, request: Request):
+    if not pool:
+        raise HTTPException(503, "Database is not configured")
+    owner = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    async with pool.acquire() as c:
+        allowed = await c.fetchval("""SELECT EXISTS(
+          SELECT 1 FROM message_events e JOIN business_connections b
+          ON b.connection_id=e.connection_id
+          WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
+          AND (e.event_payload->>'sender_id'=$2 OR e.chat_id=$3))""",
+          int(owner["id"]), str(user_id), user_id)
+    if not allowed:
+        raise HTTPException(404, "Avatar unavailable")
+    try:
+        photos = await telegram_call("getUserProfilePhotos", {"user_id":user_id,"limit":1})
+        photo_sizes = (photos or {}).get("photos") or []
+        if not photo_sizes:
+            raise HTTPException(404, "No profile photo")
+        file_id = photo_sizes[0][-1]["file_id"]
+        file_info = await telegram_call("getFile", {"file_id":file_id})
+        file_path = file_info.get("file_path")
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.get("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + file_path)
+            response.raise_for_status()
+        media = "image/png" if file_path.lower().endswith(".png") else "image/jpeg"
+        return Response(response.content, media_type=media,
+                        headers={"Cache-Control":"private, max-age=3600"})
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(404, "Profile photo unavailable")
+
 @app.get("/api/events")
 async def events(request: Request, chat_id: int = None, limit: int = 100):
     if not pool:
