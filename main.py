@@ -470,11 +470,32 @@ async def events(request: Request, chat_id: int = None, limit: int = 100):
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
             AND ($2::bigint IS NULL OR e.chat_id=$2)
           ORDER BY e.created_at DESC LIMIT $3""",
-          int(user["id"]), chat_id, max(1,min(limit,200)))
+          int(user["id"]), chat_id, max(1,min(limit,1000)))
     return {"events":[{"id":r["id"],"type":r["event_type"],"chat_id":r["chat_id"],
       "message_id":r["message_id"],"text":r["text_content"],
       "meta":json_obj(r["event_payload"]),
       "created_at":r["created_at"].isoformat()} for r in rows]}
+
+
+@app.get("/api/changes")
+async def changes(request: Request, limit: int = 200):
+    if not pool:
+        raise HTTPException(503, "DATABASE_URL is not configured")
+    user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    async with pool.acquire() as c:
+        rows = await c.fetch("""WITH ordered AS (
+          SELECT e.id,e.event_type,e.chat_id,e.message_id,e.text_content,e.event_payload,e.created_at,
+            LAG(e.text_content) OVER (PARTITION BY e.connection_id,e.chat_id,e.message_id ORDER BY e.created_at) AS previous_text
+          FROM message_events e
+          JOIN business_connections b ON b.connection_id=e.connection_id
+          WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
+        )
+        SELECT id,event_type,chat_id,message_id,text_content,event_payload,created_at,previous_text
+        FROM ordered WHERE event_type='edited'
+        ORDER BY created_at DESC LIMIT $2""", int(user["id"]), max(1,min(limit,500)))
+    return {"changes":[{"id":r["id"],"type":r["event_type"],"chat_id":r["chat_id"],
+      "message_id":r["message_id"],"text":r["text_content"],"previous_text":r["previous_text"],
+      "meta":json_obj(r["event_payload"]),"created_at":r["created_at"].isoformat()} for r in rows]}
 
 @app.post("/api/delete-my-data")
 async def delete_my_data(request: Request):
