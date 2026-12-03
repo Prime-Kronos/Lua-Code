@@ -48,7 +48,7 @@ async def startup():
             result = await telegram_call("setWebhook", {
                 "url": "https://tryspy-business.onrender.com/telegram/webhook",
                 "secret_token": WEBHOOK_SECRET,
-                "allowed_updates": ["business_connection", "business_message",
+                "allowed_updates": ["message", "business_connection", "business_message",
                                     "edited_business_message", "deleted_business_messages"]
             })
             webhook_registered = bool(result)
@@ -101,6 +101,20 @@ async def webhook(request: Request):
     if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != WEBHOOK_SECRET:
         raise HTTPException(403, "Invalid webhook secret")
     u = await request.json()
+    # Basic Telegram command handler so /start receives a visible reply.
+    msg = u.get("message") or {}
+    chat_id = (msg.get("chat") or {}).get("id")
+    command = (msg.get("text") or "").split("@", 1)[0].strip()
+    if chat_id and command == "/start":
+        await telegram_call("sendMessage", {
+            "chat_id": chat_id,
+            "text": "Привет! Это TrySpy Business. 🤖\\n\\nЧтобы начать работу, открой Telegram → Настройки → Telegram Business → Чат-боты, выбери TrySpy и предоставь необходимые разрешения.\\n\\nБот обрабатывает только обновления, которые Telegram передаёт после подключения и выдачи разрешений. Скрытый доступ к личным чатам не поддерживается."
+        })
+    elif chat_id and command == "/help":
+        await telegram_call("sendMessage", {
+            "chat_id": chat_id,
+            "text": "Для работы подключи TrySpy в Настройки → Telegram Business → Чат-боты и выдай разрешения. Команда /start показывает инструкцию."
+        })
     async with pool.acquire() as c:
         bc = u.get("business_connection")
         if bc:
@@ -184,7 +198,7 @@ async def set_webhook(request: Request):
     if not url.startswith("https://"):
         raise HTTPException(400, "A public HTTPS URL is required")
     result = await telegram_call("setWebhook", {"url":url.rstrip("/")+"/telegram/webhook",
-      "secret_token":WEBHOOK_SECRET, "allowed_updates":["business_connection","business_message",
+      "secret_token":WEBHOOK_SECRET, "allowed_updates":["message","business_connection","business_message",
       "edited_business_message","deleted_business_messages"]})
     return {"ok":True,"telegram":result}
 
