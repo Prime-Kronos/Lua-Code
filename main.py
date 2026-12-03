@@ -516,8 +516,8 @@ async def webhook(request: Request):
             m = u.get(key)
             if m and m.get("business_connection_id"):
                 owner_id = await save_event(c, m["business_connection_id"], m, kind)
-                if owner_id:
-                    await send_activity_notice(owner_id, kind)
+                if owner_id and kind == "edited":
+                    await send_activity_notice(owner_id, "edited")
         deleted = u.get("deleted_business_messages")
         if deleted and deleted.get("business_connection_id"):
             deleted_chat_id = (deleted.get("chat") or {}).get("id")
