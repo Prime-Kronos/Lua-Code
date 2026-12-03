@@ -305,6 +305,17 @@ async def chats(request: Request):
           latest.meta->>'sender_name' AS sender_name,
           COALESCE(latest.meta->>'sender_id', e.chat_id::text) AS user_id,
           COUNT(*)::int AS event_count,
+          COUNT(*) FILTER (WHERE e.event_type='new')::int AS messages_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND COALESCE(e.event_payload->>'message_kind','text')='text')::int AS text_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND e.event_payload->>'message_kind'='photo')::int AS photo_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND e.event_payload->>'message_kind'='animation')::int AS gif_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND e.event_payload->>'message_kind'='sticker')::int AS sticker_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND e.event_payload->>'message_kind' IN ('video','video_note'))::int AS video_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND e.event_payload->>'message_kind'='voice')::int AS voice_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND e.event_payload->>'message_kind'='audio')::int AS audio_count,
+          COUNT(*) FILTER (WHERE e.event_type='new' AND e.event_payload->>'message_kind'='document')::int AS document_count,
+          COUNT(*) FILTER (WHERE e.event_type='edited')::int AS edited_count,
+          COUNT(*) FILTER (WHERE e.event_type='deleted')::int AS deleted_count,
           MAX(e.created_at) AS last_activity,
           (ARRAY_AGG(e.event_type ORDER BY e.created_at DESC))[1] AS last_type
           FROM message_events e
@@ -328,8 +339,12 @@ async def chats(request: Request):
           ORDER BY last_activity DESC LIMIT 200""", int(user["id"]))
     return {"chats":[{"chat_id":r["chat_id"],"display_name":r["display_name"],
       "username":r["username"],"sender_name":r["sender_name"],"user_id":r["user_id"],
-      "event_count":r["event_count"],"last_activity":r["last_activity"].isoformat(),
-      "last_type":r["last_type"]} for r in rows]}
+      "event_count":r["event_count"],"messages_count":r["messages_count"],
+      "text_count":r["text_count"],"photo_count":r["photo_count"],"gif_count":r["gif_count"],
+      "sticker_count":r["sticker_count"],"video_count":r["video_count"],"voice_count":r["voice_count"],
+      "audio_count":r["audio_count"],"document_count":r["document_count"],
+      "edited_count":r["edited_count"],"deleted_count":r["deleted_count"],
+      "last_activity":r["last_activity"].isoformat(),"last_type":r["last_type"]} for r in rows]}
 
 @app.get("/api/avatar/{user_id}")
 async def avatar(user_id: int, request: Request):
