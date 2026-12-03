@@ -50,6 +50,12 @@ async def startup():
         CREATE TABLE IF NOT EXISTS required_channels(
           chat_id BIGINT PRIMARY KEY, username TEXT, title TEXT NOT NULL,
           invite_url TEXT, added_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
+          SELECT owner_user_id,NULL,NULL,NULL FROM business_connections WHERE owner_user_id IS NOT NULL
+          ON CONFLICT(user_id) DO NOTHING""")
+        await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
+          SELECT owner_user_id,NULL,NULL,NULL FROM bot_ui_state
+          ON CONFLICT(user_id) DO NOTHING""")
         """)
     global webhook_registered
     if BOT_TOKEN and WEBHOOK_SECRET:
@@ -540,6 +546,7 @@ async def events(request: Request, chat_id: int = None, limit: int = 100):
     if not pool:
         raise HTTPException(503, "DATABASE_URL is not configured")
     user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    await require_subscription(int(user["id"]))
     async with pool.acquire() as c:
         rows = await c.fetch("""SELECT e.id,e.event_type,e.chat_id,e.message_id,
           e.text_content,e.event_payload,e.created_at FROM message_events e
@@ -559,6 +566,7 @@ async def changes(request: Request, limit: int = 200):
     if not pool:
         raise HTTPException(503, "DATABASE_URL is not configured")
     user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    await require_subscription(int(user["id"]))
     async with pool.acquire() as c:
         rows = await c.fetch("""WITH ordered AS (
           SELECT e.id,e.event_type,e.chat_id,e.message_id,e.text_content,e.event_payload,e.created_at,
@@ -579,6 +587,7 @@ async def delete_my_data(request: Request):
     if not pool:
         raise HTTPException(503, "DATABASE_URL is not configured")
     user = verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    await require_subscription(int(user["id"]))
     async with pool.acquire() as c:
         async with c.transaction():
             ids = await c.fetch("SELECT connection_id FROM business_connections WHERE owner_user_id=$1", int(user["id"]))
