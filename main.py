@@ -168,6 +168,15 @@ async def save_event(c, connection_id, message, event_type, payload=None):
     metadata = message_metadata(message, event_type)
     if payload:
         metadata.update(payload)
+    previous_text = None
+    if event_type == "edited":
+        previous_text = await c.fetchval("""SELECT text_content FROM message_events
+          WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3
+            AND event_type IN ('new','edited') AND text_content IS NOT NULL
+          ORDER BY created_at DESC,id DESC LIMIT 1""",
+          connection_id, chat.get("id"), message.get("message_id"))
+        metadata["previous_text"] = previous_text
+        metadata["current_text"] = body
     await c.execute("""INSERT INTO message_events
       (connection_id,chat_id,message_id,event_type,text_content,event_payload)
       VALUES($1,$2,$3,$4,$5,$6::jsonb)""",
@@ -432,7 +441,27 @@ async def webhook(request: Request):
             m = u.get(key)
             if m and m.get("business_connection_id"):
                 await save_event(c, m["business_connection_id"], m, kind)
-        # Deleted-message updates are intentionally not added to this text-only journal.
+        deleted = u.get("deleted_business_messages")
+        if deleted and deleted.get("business_connection_id"):
+            deleted_chat_id = (deleted.get("chat") or {}).get("id")
+            if deleted_chat_id:
+                for deleted_id in deleted.get("message_ids", []):
+                    previous = await c.fetchrow("""SELECT text_content,event_payload FROM message_events
+                      WHERE connection_id=$1 AND chat_id=$2 AND message_id=$3
+                        AND event_type IN ('new','edited') AND text_content IS NOT NULL
+                      ORDER BY created_at DESC,id DESC LIMIT 1""",
+                      deleted["business_connection_id"], deleted_chat_id, deleted_id)
+                    if not previous:
+                        continue
+                    metadata = json_obj(previous["event_payload"])
+                    metadata["previous_text"] = previous["text_content"]
+                    metadata["deleted"] = True
+                    metadata["special_key"] = uuid.uuid4().hex[:12].upper()
+                    await c.execute("""INSERT INTO message_events
+                      (connection_id,chat_id,message_id,event_type,text_content,event_payload)
+                      VALUES($1,$2,$3,'deleted',$4,$5::jsonb)""",
+                      deleted["business_connection_id"], deleted_chat_id, deleted_id,
+                      previous["text_content"], json.dumps(metadata))
     return {"ok":True}
 
 def verify_init_data(raw):
@@ -556,8 +585,8 @@ async def events(request: Request, chat_id: int = None, limit: int = 100):
           e.text_content,e.event_payload,e.created_at FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
-            AND e.event_type IN ('new','edited') AND e.text_content IS NOT NULL
-            AND COALESCE(e.event_payload->>'sender_id','') <> b.owner_user_id::text
+            AND e.event_type IN ('new','edited','deleted') AND e.text_content IS NOT NULL
+            AND (e.event_type='deleted' OR COALESCE(e.event_payload->>'sender_id','') <> b.owner_user_id::text)
             AND ($2::bigint IS NULL OR e.chat_id=$2)
           ORDER BY e.created_at DESC LIMIT $3""",
           int(user["id"]), chat_id, max(1,min(limit,1000)))
@@ -576,7 +605,8 @@ async def changes(request: Request, limit: int = 200):
     async with pool.acquire() as c:
         rows = await c.fetch("""WITH ordered AS (
           SELECT e.id,e.event_type,e.chat_id,e.message_id,e.text_content,e.event_payload,e.created_at,
-            LAG(e.text_content) OVER (PARTITION BY e.connection_id,e.chat_id,e.message_id ORDER BY e.created_at) AS previous_text
+            COALESCE(e.event_payload->>'previous_text',
+              LAG(e.text_content) OVER (PARTITION BY e.connection_id,e.chat_id,e.message_id ORDER BY e.created_at,e.id)) AS previous_text
           FROM message_events e
           JOIN business_connections b ON b.connection_id=e.connection_id
           WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
