@@ -101,12 +101,18 @@ def message_metadata(message, event_type):
     media_types = ("photo","animation","sticker","video","video_note","voice","audio","document",
                    "location","contact","venue","poll")
     kind = next((name for name in media_types if message.get(name) is not None), "text")
+    media = message.get(kind) if kind != "text" else None
+    file_id = None
+    if kind == "photo" and isinstance(media, list) and media:
+        file_id = media[-1].get("file_id")
+    elif isinstance(media, dict):
+        file_id = media.get("file_id")
     sender_name = " ".join(str(x) for x in [
         sender.get("first_name") or chat.get("first_name") or sender_chat.get("title"),
         sender.get("last_name") or chat.get("last_name")
     ] if x).strip()
     username = sender.get("username") or chat.get("username") or sender_chat.get("username")
-    return {
+    result = {
         "username": username,
         "sender_name": sender_name or chat.get("title") or sender_chat.get("title"),
         "sender_id": sender.get("id") or chat.get("id") or sender_chat.get("id"),
@@ -115,6 +121,18 @@ def message_metadata(message, event_type):
         "message_kind": kind,
         "special_key": uuid.uuid4().hex[:12].upper() if event_type in ("edited","deleted") else None
     }
+    if file_id:
+        result.update({"media_file_id":file_id, "media_token":uuid.uuid4().hex,
+                       "media_caption":message.get("caption")})
+    elif kind == "location" and isinstance(media, dict):
+        result.update({"media_token":uuid.uuid4().hex,"media_location":media})
+    elif kind == "contact" and isinstance(media, dict):
+        result.update({"media_token":uuid.uuid4().hex,"media_contact":media})
+    elif kind == "venue" and isinstance(media, dict):
+        result.update({"media_token":uuid.uuid4().hex,"media_venue":media})
+    elif kind == "poll" and isinstance(media, dict):
+        result.update({"media_token":uuid.uuid4().hex,"media_poll":media})
+    return result
 
 async def save_event(c, connection_id, message, event_type, payload=None):
     chat = message.get("chat") or {}
@@ -127,6 +145,62 @@ async def save_event(c, connection_id, message, event_type, payload=None):
       connection_id, chat.get("id"), message.get("message_id"),
       event_type, text_of(message), json.dumps(metadata))
 
+async def send_saved_media_to_owner(owner_chat_id, token):
+    if not pool:
+        return False
+    async with pool.acquire() as c:
+        row = await c.fetchrow("""SELECT e.event_payload
+          FROM message_events e JOIN business_connections b ON b.connection_id=e.connection_id
+          WHERE b.owner_user_id=$1 AND b.is_enabled=TRUE
+            AND e.event_payload->>'media_token'=$2
+          ORDER BY e.created_at DESC LIMIT 1""", owner_chat_id, token)
+    if not row:
+        await telegram_call("sendMessage", {"chat_id":owner_chat_id,
+            "text":"Не удалось найти это вложение. Возможно, оно уже удалено из журнала."})
+        return False
+    meta = json_obj(row["event_payload"])
+    kind = meta.get("message_kind")
+    file_id = meta.get("media_file_id")
+    methods = {"photo":"sendPhoto","animation":"sendAnimation","sticker":"sendSticker",
+               "video":"sendVideo","video_note":"sendVideoNote","voice":"sendVoice",
+               "audio":"sendAudio","document":"sendDocument"}
+    if kind in methods and file_id:
+        field = {"photo":"photo","animation":"animation","sticker":"sticker","video":"video",
+                 "video_note":"video_note","voice":"voice","audio":"audio","document":"document"}[kind]
+        payload = {"chat_id":owner_chat_id,field:file_id}
+        if kind != "sticker" and kind != "video_note" and meta.get("media_caption"):
+            payload["caption"] = meta["media_caption"][:1024]
+        await telegram_call(methods[kind], payload)
+        return True
+    if kind == "location" and meta.get("media_location"):
+        loc=meta["media_location"]
+        await telegram_call("sendLocation",{"chat_id":owner_chat_id,
+            "latitude":loc.get("latitude"),"longitude":loc.get("longitude")})
+        return True
+    if kind == "contact" and meta.get("media_contact"):
+        c=meta["media_contact"]
+        await telegram_call("sendContact",{"chat_id":owner_chat_id,
+            "phone_number":c.get("phone_number",""),"first_name":c.get("first_name","Contact"),
+            "last_name":c.get("last_name",""),"vcard":c.get("vcard")})
+        return True
+    if kind == "venue" and meta.get("media_venue"):
+        v=meta["media_venue"]
+        await telegram_call("sendVenue",{"chat_id":owner_chat_id,"latitude":v.get("location",{}).get("latitude"),
+            "longitude":v.get("location",{}).get("longitude"),"title":v.get("title","Место"),
+            "address":v.get("address","")})
+        return True
+    if kind == "poll" and meta.get("media_poll"):
+        p=meta["media_poll"]
+        opts=[{"text":o.get("text","")} for o in p.get("options",[])]
+        if p.get("question") and len(opts)>=2:
+            await telegram_call("sendPoll",{"chat_id":owner_chat_id,"question":p["question"],
+                "options":opts,"is_anonymous":p.get("is_anonymous",True)})
+            return True
+    await telegram_call("sendMessage",{"chat_id":owner_chat_id,
+        "text":"Telegram не передал боту файл этого типа. В журнале сохранена информация о вложении."})
+    return False
+
+
 @app.post("/telegram/webhook")
 async def webhook(request: Request):
     if not pool or not WEBHOOK_SECRET:
@@ -137,8 +211,17 @@ async def webhook(request: Request):
     # Basic Telegram command handler so /start receives a visible reply.
     msg = u.get("message") or {}
     chat_id = (msg.get("chat") or {}).get("id")
-    command = (msg.get("text") or "").split("@", 1)[0].strip()
-    if chat_id and command == "/start":
+    command_text = (msg.get("text") or "").strip()
+    command_parts = command_text.split(maxsplit=1)
+    command = command_parts[0].split("@", 1)[0] if command_parts else ""
+    start_arg = command_parts[1] if len(command_parts)>1 else ""
+    if chat_id and command == "/start" and start_arg.startswith("media_"):
+        token = start_arg[6:]
+        if len(token)==32 and all(ch in "0123456789abcdef" for ch in token):
+            await send_saved_media_to_owner(int(chat_id), token)
+        else:
+            await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Некорректная ссылка на вложение."})
+    elif chat_id and command == "/start":
         await telegram_call("sendMessage", {
             "chat_id": chat_id,
             "text": "👋 Добро пожаловать в TrySpy Business!\\n\\nТвой центр управления событиями Telegram Business. Здесь удобно просматривать журнал новых, изменённых и удалённых сообщений, полученных ботом после подключения.\\n\\nПодключи TrySpy в настройках Telegram Business, чтобы начать работу.",
