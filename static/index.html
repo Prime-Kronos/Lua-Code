@@ -1,46 +1,89 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TrySpy Business</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="theme-color" content="#f6f8fc"><title>TrySpy Business</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{color-scheme:dark;--panel:#131b2e;--muted:#91a0b9;--line:#25324a;--blue:#6d9cff;--green:#49d7a0}
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#111b32,#080d18 65%);color:#eef3ff;font:15px Inter,system-ui,sans-serif}
-main{max-width:760px;margin:auto;padding:24px 16px 40px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.brand{font-size:22px;font-weight:800;letter-spacing:-.7px}.brand span{color:var(--blue)}.status{font-size:12px;color:var(--green);background:#15372f;padding:7px 10px;border-radius:30px}
-h1{font-size:28px;margin:30px 0 6px;letter-spacing:-1px}.sub{color:var(--muted);margin:0 0 22px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat,.panel,.event{background:rgba(19,27,46,.92);border:1px solid var(--line);border-radius:17px}
-.stat{padding:15px}.stat b{display:block;font-size:24px}.stat small{color:var(--muted)}
-.panel{padding:17px;margin-top:14px}.panel h2{font-size:16px;margin:0 0 12px}.notice{font-size:13px;color:#bdc9dc;line-height:1.5}
-.events{display:grid;gap:9px}.event{padding:13px}.event-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
-.tag{font-size:11px;border-radius:20px;padding:5px 8px;background:#1e3154;color:#9fc0ff}.tag.edited{background:#3a2d18;color:#ffd28a}.tag.deleted{background:#3b202b;color:#ff9db1}
-.event p{margin:10px 0 0;overflow-wrap:anywhere;color:#d8e1f2}.meta{font-size:11px;color:var(--muted);margin-top:8px}
-button{border:0;border-radius:12px;padding:12px 15px;background:var(--blue);color:#081226;font-weight:700;cursor:pointer}
-button.secondary{background:#26344e;color:#e4ecff}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
-.empty{color:var(--muted);padding:18px;text-align:center;border:1px dashed var(--line);border-radius:14px}
-@media(max-width:430px){.stats{gap:7px}.stat{padding:11px}.stat b{font-size:20px}.stat small{font-size:11px}}
-</style></head><body><main>
-<div class="top"><div class="brand">TrySpy<span> Business</span></div><div class="status">● Privacy mode</div></div>
-<h1>Activity dashboard</h1><p class="sub">Журнал событий подключённого Telegram Business</p>
-<section class="stats"><div class="stat"><b id="total">—</b><small>События</small></div><div class="stat"><b id="edits">—</b><small>Изменения</small></div><div class="stat"><b id="deletes">—</b><small>Удаления</small></div></section>
-<section class="panel"><h2>Последние события</h2><div class="events" id="events"><div class="empty">Открой Mini App из Telegram, чтобы загрузить журнал.</div></div></section>
-<section class="panel"><h2>Приватность и хранение</h2><p class="notice">Журналируются только события, которые Telegram передал подключённому Business-боту. Срок хранения по умолчанию — 7 дней. Медиафайлы не скачиваются. Удаление данных доступно владельцу подключения.</p>
-<div class="actions"><button class="secondary" id="refresh">Обновить журнал</button><button id="erase">Удалить мои данные</button></div></section>
-</main><script>
+:root{--bg:#f6f8fc;--surface:#fff;--ink:#172033;--muted:#7c879b;--line:#e9edf4;--blue:#426cf5;--blue-soft:#eef2ff;--green:#159b70;--amber:#bd7a12;--red:#d34c64;--shadow:0 8px 28px rgba(31,48,83,.055)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input{font:inherit}button{cursor:pointer}.app{min-height:100vh;display:grid;grid-template-columns:248px minmax(0,1fr)}
+.sidebar{background:#fff;border-right:1px solid var(--line);padding:25px 16px;display:flex;flex-direction:column;min-height:100vh;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;padding:0 9px 30px;font-size:19px;font-weight:800;letter-spacing:-.6px}.brand-mark{width:34px;height:34px;border-radius:11px;background:#edf1ff;color:var(--blue);display:grid;place-items:center;font-size:18px}.brand span{color:var(--blue)}
+.nav-label{font-size:10px;letter-spacing:1.2px;color:#a0a9b8;font-weight:800;padding:0 12px 10px;text-transform:uppercase}
+nav{display:grid;gap:5px}.nav-btn{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:11px;background:transparent;color:#647087;text-align:left;font-weight:600}.nav-btn .ico{width:20px;text-align:center;font-size:16px}.nav-btn.active{background:var(--blue-soft);color:var(--blue)}
+.side-bottom{margin-top:auto}.privacy{background:#f7f9fd;border:1px solid var(--line);border-radius:13px;padding:13px;font-size:12px;color:var(--muted);line-height:1.55}.privacy b{display:block;color:#39445a;margin-bottom:4px}
+.main{padding:30px clamp(18px,4vw,48px);max-width:1320px;width:100%;margin:0 auto}.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:30px}.eyebrow{font-size:11px;color:var(--muted);font-weight:700;letter-spacing:1px;text-transform:uppercase}.page-title{font-size:27px;letter-spacing:-.9px;margin:5px 0 0}.live{display:flex;align-items:center;gap:7px;color:var(--green);background:#eaf8f2;border-radius:30px;padding:8px 12px;font-size:12px;font-weight:700}.dot{width:7px;height:7px;border-radius:50%;background:#21b783}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:22px}.stat,.panel,.person-card,.event{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.stat{padding:19px}.stat-top{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-weight:600}.stat-icon{width:30px;height:30px;border-radius:10px;background:#f0f3ff;color:var(--blue);display:grid;place-items:center}.stat strong{display:block;font-size:27px;letter-spacing:-.8px;margin-top:12px}.stat small{color:var(--muted)}
+.panel{padding:20px;margin-bottom:18px}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.panel h2{font-size:16px;margin:0;letter-spacing:-.2px}.muted{color:var(--muted)}.small{font-size:12px}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:11px}.person-card{padding:14px;display:flex;align-items:center;gap:12px;text-align:left;width:100%;color:inherit;transition:.15s;border-radius:14px}.person-card:hover{border-color:#cbd6ff;transform:translateY(-1px)}.avatar{width:43px;height:43px;border-radius:50%;background:#edf1ff;color:#496cf0;display:grid;place-items:center;font-weight:800;flex:none}.person-info{min-width:0;flex:1}.person-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.person-handle{font-size:12px;color:var(--muted);margin-top:4px}.person-count{font-size:11px;color:var(--blue);background:var(--blue-soft);border-radius:20px;padding:5px 8px;white-space:nowrap}
+.events{display:grid;gap:10px}.event{padding:15px;box-shadow:none}.event-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.event-user{display:flex;align-items:center;gap:9px;min-width:0}.event-user .avatar{width:32px;height:32px;font-size:11px}.event-user-name{font-weight:700;font-size:13px}.event-time{font-size:11px;color:var(--muted);white-space:nowrap}.event-body{margin:12px 0 0 41px;color:#465269;line-height:1.55;overflow-wrap:anywhere}.event-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 0 41px;flex-wrap:wrap}.pill{font-size:11px;padding:5px 9px;border-radius:20px;background:#f1f4f8;color:#637087}.pill.edited{background:#fff5e5;color:var(--amber)}.pill.deleted{background:#fff0f2;color:var(--red)}.pill.new{background:#eaf8f2;color:var(--green)}.key{font-size:10px;color:#8a95a8;font-family:ui-monospace,monospace}
+.search{width:min(100%,290px);padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:#fff;outline:none}.search:focus{border-color:#aabaff}.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.back{border:1px solid var(--line);background:#fff;color:#59657a;border-radius:10px;padding:9px 12px;font-weight:600}.empty{border:1px dashed #dfe5ef;background:#fff;border-radius:14px;padding:32px 15px;text-align:center;color:var(--muted);line-height:1.6}.empty b{display:block;color:#465269;margin-bottom:5px}
+.hidden{display:none!important}.mobile-brand{display:none}
+@media(max-width:760px){.app{display:block}.sidebar{position:sticky;z-index:5;top:0;height:auto;min-height:0;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line)}.brand{display:none}.mobile-brand{display:flex;align-items:center;gap:8px;font-weight:800;padding:0 3px 9px}.mobile-brand .brand-mark{width:28px;height:28px}.nav-label,.side-bottom{display:none}nav{display:flex;gap:5px;overflow:auto}.nav-btn{justify-content:center;width:auto;white-space:nowrap;padding:9px 11px;font-size:12px}.nav-btn .ico{width:auto}.main{padding:22px 14px}.topbar{margin-bottom:20px}.page-title{font-size:23px}.stats{gap:8px}.stat{padding:13px}.stat strong{font-size:22px}.stat-top{font-size:10px}.stat-icon{width:25px;height:25px}.stat small{font-size:10px}.panel{padding:15px}.people{grid-template-columns:1fr}}
+@media(max-width:390px){.live{font-size:0;padding:9px}.live .dot{width:8px;height:8px}.nav-btn{padding:8px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style></head><body>
+<div class="app">
+<aside class="sidebar">
+ <div class="brand"><div class="brand-mark">✦</div>TrySpy<span>Business</span></div>
+ <div class="mobile-brand"><div class="brand-mark">✦</div>TrySpy <span style="color:var(--blue)">Business</span></div>
+ <div class="nav-label">Рабочее пространство</div>
+ <nav>
+  <button class="nav-btn active" data-page="overview"><span class="ico">▦</span>Обзор</button>
+  <button class="nav-btn" data-page="history"><span class="ico">◉</span>История</button>
+  <button class="nav-btn" data-page="changes"><span class="ico">↻</span>Изменения</button>
+ </nav>
+ <div class="side-bottom"><div class="privacy"><b>🔒 Приватный журнал</b>Данные доступны владельцу подключённого Telegram Business. Хранение — 7 дней.</div></div>
+</aside>
+<main class="main">
+ <header class="topbar"><div><div class="eyebrow">Telegram Business / Workspace</div><h1 class="page-title" id="pageTitle">Обзор</h1></div><div class="live"><span class="dot"></span>Подключение активно</div></header>
+ <section id="overviewPage">
+  <div class="stats">
+   <div class="stat"><div class="stat-top">Всего событий <span class="stat-icon">▤</span></div><strong id="total">—</strong><small>За период хранения</small></div>
+   <div class="stat"><div class="stat-top">Изменения <span class="stat-icon">↻</span></div><strong id="edits">—</strong><small>Отредактированные сообщения</small></div>
+   <div class="stat"><div class="stat-top">Удаления <span class="stat-icon">⌫</span></div><strong id="deletes">—</strong><small>События удаления</small></div>
+  </div>
+  <section class="panel"><div class="panel-head"><h2>Недавняя активность</h2><button class="back" id="allHistory">Вся история →</button></div><div class="events" id="recentEvents"><div class="empty">Загружаем события…</div></div></section>
+  <section class="panel"><div class="panel-head"><h2>Недавние собеседники</h2><span class="small muted">Нажми, чтобы открыть историю</span></div><div class="people" id="recentPeople"><div class="empty">Пока нет собеседников</div></div></section>
+ </section>
+ <section id="historyPage" class="hidden">
+  <section class="panel"><div class="panel-head"><div><h2 id="historyHeading">Собеседники</h2><div class="small muted" style="margin-top:5px">Выбери пользователя, чтобы открыть его историю</div></div><input class="search" id="peopleSearch" placeholder="Поиск по username…"></div><div class="people" id="peopleList"><div class="empty">Загружаем…</div></div></section>
+  <section class="panel hidden" id="personHistory"><div class="panel-head"><div><h2 id="personTitle">История пользователя</h2><div class="small muted" id="personSub"></div></div><button class="back" id="backPeople">← Все</button></div><div class="events" id="personEvents"></div></section>
+ </section>
+ <section id="changesPage" class="hidden"><section class="panel"><div class="panel-head"><div><h2>Журнал изменений</h2><div class="small muted" style="margin-top:5px">Редактирование текста и типов сообщений</div></div></div><div class="events" id="changeEvents"><div class="empty">Загружаем…</div></div></section></section>
+</main></div>
+<script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const headers={'X-Telegram-Init-Data':tg?.initData||''};
-const labels={new:'Новое сообщение',edited:'Изменено',deleted:'Удалено'};
-async function load(){const box=document.getElementById('events');try{
-const r=await fetch('/api/events',{headers});if(!r.ok)throw new Error('Открой Mini App через Telegram и проверь настройки подключения.');
-const data=await r.json(),rows=data.events||[];document.getElementById('total').textContent=rows.length;
-document.getElementById('edits').textContent=rows.filter(x=>x.type==='edited').length;
-document.getElementById('deletes').textContent=rows.filter(x=>x.type==='deleted').length;box.innerHTML='';
-if(!rows.length){box.innerHTML='<div class="empty">Пока нет событий. Подключи бота к Telegram Business.</div>';return}
-for(const e of rows){const item=document.createElement('article');item.className='event';const head=document.createElement('div');head.className='event-head';
-const tag=document.createElement('span');tag.className='tag '+e.type;tag.textContent=labels[e.type]||e.type;
-const id=document.createElement('small');id.className='meta';id.textContent='ID '+e.message_id;head.append(tag,id);item.append(head);
-if(e.text){const p=document.createElement('p');p.textContent=e.text;item.append(p)}
-const meta=document.createElement('div');meta.className='meta';meta.textContent=new Date(e.created_at).toLocaleString();item.append(meta);box.append(item)}
-}catch(err){box.innerHTML='';const d=document.createElement('div');d.className='empty';d.textContent=err.message;box.append(d)}}
-document.getElementById('refresh').onclick=load;
-document.getElementById('erase').onclick=async()=>{if(!confirm('Удалить все сохранённые данные твоего подключения?'))return;
-const r=await fetch('/api/delete-my-data',{method:'POST',headers});if(r.ok){alert('Данные удалены');load()}else alert('Не удалось выполнить запрос.')};
-if(tg?.initData)load();
+let allEvents=[],allChats=[],activeChat=null,currentPage='overview';
+const $=id=>document.getElementById(id);
+const typeLabels={new:'Новое сообщение',edited:'Изменено',deleted:'Удалено'};
+const mediaLabels={text:'Текст',photo:'Фото',animation:'GIF / анимация',sticker:'Стикер',video:'Видео',video_note:'Видеосообщение',voice:'Голосовое',audio:'Аудио',document:'Файл',location:'Геолокация',contact:'Контакт',venue:'Место',poll:'Опрос'};
+function initials(s){return (s||'U').trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase()||'U'}
+function fmt(v){try{return new Date(v).toLocaleString('ru-RU',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}catch{return ''}}
+function displayName(c){return c.username?'@'+c.username:(c.sender_name||c.display_name||'Пользователь')}
+function makeAvatar(name){const a=document.createElement('div');a.className='avatar';a.textContent=initials(name);return a}
+function makePerson(c){const b=document.createElement('button');b.className='person-card';const name=displayName(c);b.append(makeAvatar(name));const info=document.createElement('div');info.className='person-info';const n=document.createElement('div');n.className='person-name';n.textContent=name;const h=document.createElement('div');h.className='person-handle';h.textContent=(c.sender_name&&c.username?c.sender_name+' · ':'')+fmt(c.last_activity);info.append(n,h);const count=document.createElement('span');count.className='person-count';count.textContent=(c.event_count||0)+' событий';b.append(info,count);b.onclick=()=>openChat(c);return b}
+function eventCard(e){const m=e.meta||{},name=m.username?'@'+m.username:(m.sender_name||m.chat_title||'Пользователь');const card=document.createElement('article');card.className='event';
+const top=document.createElement('div');top.className='event-top';const who=document.createElement('div');who.className='event-user';who.append(makeAvatar(name));const nm=document.createElement('span');nm.className='event-user-name';nm.textContent=name;who.append(nm);const tm=document.createElement('span');tm.className='event-time';tm.textContent=fmt(e.created_at);top.append(who,tm);card.append(top);
+const body=document.createElement('div');body.className='event-body';const kind=mediaLabels[m.message_kind]||'Сообщение';body.textContent=e.text||('Тип: '+kind);card.append(body);
+const foot=document.createElement('div');foot.className='event-foot';const tag=document.createElement('span');tag.className='pill '+e.type;tag.textContent=(typeLabels[e.type]||e.type)+' · '+kind;foot.append(tag);
+const key=document.createElement('span');key.className='key';key.textContent=m.special_key?'KEY-'+m.special_key:'MSG-'+e.message_id;foot.append(key);card.append(foot);
+if(e.chat_id){card.style.cursor='pointer';card.onclick=()=>{const c=allChats.find(x=>String(x.chat_id)===String(e.chat_id));if(c)openChat(c)}}return card}
+function renderPeople(target,rows){const box=$(target);box.innerHTML='';if(!rows.length){box.innerHTML='<div class="empty"><b>Пока нет собеседников</b>Когда поступят сообщения через подключённый Business-бот, они появятся здесь.</div>';return}rows.forEach(c=>box.append(makePerson(c)))}
+function renderEvents(target,rows,emptyText){const box=$(target);box.innerHTML='';if(!rows.length){const d=document.createElement('div');d.className='empty';d.textContent=emptyText;box.append(d);return}rows.forEach(e=>box.append(eventCard(e)))}
+function showPage(page){currentPage=page;['overview','history','changes'].forEach(p=>$(p+'Page').classList.toggle('hidden',p!==page));document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('pageTitle').textContent=({overview:'Обзор',history:'История',changes:'Изменения'})[page];}
+async function load(){if(!tg?.initData){$('recentEvents').innerHTML='<div class="empty"><b>Открой Mini App в Telegram</b>Данные доступны после проверки Telegram Web App.</div>';return}
+try{const [er,cr]=await Promise.all([fetch('/api/events?limit=200',{headers}),fetch('/api/chats',{headers})]);if(!er.ok||!cr.ok)throw new Error('Не удалось загрузить данные. Проверь подключение Telegram Business.');const ed=await er.json(),cd=await cr.json();allEvents=ed.events||[];allChats=cd.chats||[];
+$('total').textContent=allEvents.length;$('edits').textContent=allEvents.filter(x=>x.type==='edited').length;$('deletes').textContent=allEvents.filter(x=>x.type==='deleted').length;
+renderEvents('recentEvents',allEvents.slice(0,8),'Пока нет событий. Подключи бота в настройках Telegram Business.');
+renderPeople('recentPeople',allChats.slice(0,6));renderPeople('peopleList',allChats);
+renderEvents('changeEvents',allEvents.filter(x=>x.type==='edited'),'Изменений пока нет.');
+}catch(e){['recentEvents','peopleList','changeEvents'].forEach(id=>{if($(id))$(id).textContent=e.message})}}
+async function openChat(c){activeChat=c;showPage('history');$('personHistory').classList.remove('hidden');$('historyHeading').textContent='История собеседников';const name=displayName(c);$('personTitle').textContent=name;$('personSub').textContent=(c.sender_name||'')+' · '+(c.event_count||0)+' событий';$('peopleList').classList.add('hidden');$('peopleSearch').classList.add('hidden');$('historyHeading').parentElement.querySelector('.small').textContent='Личная история сообщений и изменений';
+try{const r=await fetch('/api/events?chat_id='+encodeURIComponent(c.chat_id)+'&limit=200',{headers});if(!r.ok)throw new Error();const d=await r.json();renderEvents('personEvents',d.events||[],'История этого собеседника пока пуста.')}catch{$('personEvents').textContent='Не удалось загрузить историю.'}}
+function backToPeople(){$('personHistory').classList.add('hidden');$('peopleList').classList.remove('hidden');$('peopleSearch').classList.remove('hidden');$('historyHeading').textContent='Собеседники';$('historyHeading').parentElement.querySelector('.small').textContent='Выбери пользователя, чтобы открыть его историю'}
+document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>{showPage(b.dataset.page);if(b.dataset.page==='history')backToPeople()});
+$('allHistory').onclick=()=>{showPage('history');backToPeople()};$('backPeople').onclick=backToPeople;
+$('peopleSearch').oninput=()=>{const q=$('peopleSearch').value.toLowerCase();renderPeople('peopleList',allChats.filter(c=>(c.username||'').toLowerCase().includes(q)||(c.sender_name||'').toLowerCase().includes(q)||(c.display_name||'').toLowerCase().includes(q)))};
+load();
 </script></body></html>
