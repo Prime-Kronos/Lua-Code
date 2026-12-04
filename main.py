@@ -269,7 +269,7 @@ async def is_subscribed(user_id):
             missing.append(ch)
     return len(missing) == 0, missing
 
-async def replace_status_message(chat_id, text, keyboard):
+async def replace_status_message(chat_id, text, keyboard, is_connected=None):
     # Remove the previous welcome/connected/gate message before showing the new state.
     async with pool.acquire() as c:
         old = await c.fetchrow("SELECT message_id,is_connected FROM bot_ui_state WHERE owner_user_id=$1", int(chat_id))
@@ -287,7 +287,7 @@ async def replace_status_message(chat_id, text, keyboard):
         await c.execute("""INSERT INTO bot_ui_state(owner_user_id,message_id,is_connected)
           VALUES($1,$2,$3) ON CONFLICT(owner_user_id) DO UPDATE SET
           message_id=EXCLUDED.message_id,is_connected=EXCLUDED.is_connected,updated_at=NOW()""",
-          int(chat_id), message_id, bool(old and old["is_connected"]))
+          int(chat_id), message_id, bool(old and old["is_connected"]) if is_connected is None else bool(is_connected))
     return message_id
 
 async def send_subscription_gate(chat_id):
@@ -306,13 +306,35 @@ async def send_subscription_gate(chat_id):
     )
 
 async def send_subscription_success(chat_id):
-    await replace_status_message(
-        chat_id,
-        "❤️ <b>Спасибо огромное за подписку!</b>\\n\\nТеперь тебе доступен TrySpy Business. Нажми кнопку ниже, чтобы открыть Mini App 👇",
-        {"inline_keyboard":[[
-            {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/"}}
-        ]]}
-    )
+    # Subscription is only the first onboarding step. Mini App stays locked
+    # until Telegram confirms an active Business connection.
+    async with pool.acquire() as c:
+        connected = await c.fetchval(
+            "SELECT EXISTS(SELECT 1 FROM business_connections WHERE owner_user_id=$1 AND is_enabled=TRUE)",
+            int(chat_id)
+        )
+    if connected:
+        await replace_status_message(
+            chat_id,
+            "❤️ <b>Спасибо огромное за подписку!</b>\\n\\nПодписка подтверждена, а Telegram Business уже подключён. Теперь можно открыть Mini App 👇",
+            {"inline_keyboard":[[
+                {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/"}}
+            ],[
+                {"text":"📖 Как это работает","callback_data":"tryspy_tutorial"}
+            ]]},
+            is_connected=True
+        )
+    else:
+        await replace_status_message(
+            chat_id,
+            "❤️ <b>Спасибо огромное за подписку!</b>\\n\\nОстался последний шаг — подключите TrySpy в Telegram Business через «Автоматизация чатов». После подключения здесь появится кнопка Mini App.",
+            {"inline_keyboard":[[
+                {"text":"🔗 Подключить Business","url":"tg://settings/edit"}
+            ],[
+                {"text":"📖 Туториал","callback_data":"tryspy_tutorial"}
+            ]]},
+            is_connected=False
+        )
 
 async def refresh_users_subscription_gate():
     # When the owner adds a required channel, replace previously sent Mini App menus
