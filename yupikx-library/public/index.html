@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="ru" data-theme="light">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#10111a"><meta name="description" content="Yupikx Library — your animation world.">
-  <title>Yupikx Library</title>
+  <meta name="theme-color" content="#f8faff"><meta name="description" content="Yupikx Library — ваша коллекция любимых историй и анимации.">
+  <title>Yupikx Library — библиотека историй</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
@@ -15,28 +15,28 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#"><span class="brand-mark">Y</span><span>YUPIKX<small>LIBRARY</small></span></a>
-      <div class="side-label">DISCOVER</div>
-      <button class="nav-item active" data-view="home"><span class="ico" data-icon="home"></span>Home</button>
-      <button class="nav-item" data-view="catalog"><span class="ico" data-icon="grid"></span>Catalog</button>
-      <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>My list</button>
-      <div class="side-bottom"><div class="side-label">PREFERENCES</div><button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Appearance</button><a class="channel-link" href="https://t.me/Yupikex_tg" target="_blank" rel="noreferrer"><span class="ico" data-icon="send"></span>Yupikex channel <span>↗</span></a><div class="sidebar-foot">A world of stories, curated by Yupikx.</div></div>
+      <a class="brand" href="#"><span class="brand-mark mascot"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 18 7 7l13 6a18 18 0 0 1 8 0l13-6-3 12a17 17 0 1 1-28-1Z" fill="currentColor"/><path d="M17 24h.1M31 24h.1" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M20 31q4 4 8 0" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="m22 27 2 2 2-2" fill="#ffd66b"/></svg></span><span>YUPIKX<small>LIBRARY</small></span></a>
+      <div class="side-label">БИБЛИОТЕКА</div>
+      <button class="nav-item active" data-view="home"><span class="ico" data-icon="home"></span>Главная</button>
+      <button class="nav-item" data-view="catalog"><span class="ico" data-icon="grid"></span>Каталог</button>
+      <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>Избранное</button>
+      <div class="side-bottom"><div class="side-label">ДРУГОЕ</div><button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Тема оформления</button><a class="channel-link" href="https://t.me/Yupikex_tg" target="_blank" rel="noreferrer"><span class="ico" data-icon="send"></span>Наш Telegram-канал <span>↗</span></a><div class="sidebar-foot">Yupikx Library — место, где начинаются любимые истории.</div></div>
     </aside>
     <main class="main">
-      <header class="topbar"><div class="mobile-brand"><span class="brand-mark">Y</span> YUPIKX</div><div class="breadcrumbs">LIBRARY <span>/</span> <b id="crumb">Discover</b></div><div class="top-actions"><label class="search"><span data-icon="search"></span><input id="searchInput" placeholder="Search animations..." autocomplete="off"></label><button class="icon-btn" id="themeToggleMobile" aria-label="Toggle theme"><span data-icon="sun"></span></button></div></header>
+      <header class="topbar"><div class="mobile-brand"><span class="brand-mark mascot"><svg viewBox="0 0 48 48"><path d="M10 18 7 7l13 6a18 18 0 0 1 8 0l13-6-3 12a17 17 0 1 1-28-1Z" fill="currentColor"/><path d="M17 24h.1M31 24h.1" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M20 31q4 4 8 0" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span> YUPIKX</div><div class="breadcrumbs">YUPIKX <span>/</span> <b id="crumb">Главная</b></div><div class="top-actions"><label class="search"><span data-icon="search"></span><input id="searchInput" placeholder="Найти сериал или историю..." autocomplete="off"></label><button class="icon-btn" id="themeToggleMobile" aria-label="Сменить тему"><span data-icon="sun"></span></button></div></header>
       <section id="homeView" class="view">
-        <div class="hero"><div class="hero-glow"></div><div class="hero-copy"><div class="eyebrow"><i></i> THE OFFICIAL YUPIKX COLLECTION</div><h1>Stories worth<br><em>staying for.</em></h1><p>Discover your next favourite animation. Explore series, seasons and episodes in one beautifully curated library.</p><button class="primary-btn" id="exploreBtn"><span data-icon="play"></span> Explore library</button></div><div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-monogram">Y<span>✦</span></div><div class="floating-chip chip-a">✦ Curated stories</div><div class="floating-chip chip-b">Yupikx originals</div></div><div class="hero-index">01 <span>—</span> 04</div></div>
-        <div class="section-head"><div><div class="eyebrow muted">YOUR NEXT MARATHON</div><h2>Featured <em>series</em></h2></div><button class="text-btn" data-goto="catalog">View all <span>↗</span></button></div>
-        <div class="series-grid" id="featuredGrid"><div class="empty-state">Loading the library…</div></div>
-        <div class="section-head latest-head"><div><div class="eyebrow muted">FRESH FROM THE LIBRARY</div><h2>Recently <em>added</em></h2></div></div>
+        <div class="hero"><div class="hero-glow"></div><div class="hero-copy"><div class="eyebrow"><i></i> ОФИЦИАЛЬНАЯ БИБЛИОТЕКА YUPIKX</div><h1>Твоя следующая<br><em>любимая история.</em></h1><p>Добро пожаловать в Yupikx Library! Здесь собраны увлекательные истории, мультсериалы и новые открытия. Выбирай, устраивайся поудобнее и наслаждайся просмотром.</p><button class="primary-btn" id="exploreBtn"><span data-icon="play"></span> Открыть библиотеку</button></div><div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-mascot"><svg viewBox="0 0 180 180" aria-label="Маскот Yupikx"><path d="M40 65 28 23l48 23a63 63 0 0 1 28 0l48-23-12 42a65 65 0 1 1-100 0Z" fill="url(#yupGrad)"/><defs><linearGradient id="yupGrad" x1="25" y1="20" x2="150" y2="160" gradientUnits="userSpaceOnUse"><stop stop-color="#9bc9ff"/><stop offset="1" stop-color="#9b83ee"/></linearGradient></defs><ellipse cx="67" cy="91" rx="7" ry="10" fill="#fff"/><ellipse cx="113" cy="91" rx="7" ry="10" fill="#fff"/><circle cx="69" cy="93" r="3" fill="#303b68"/><circle cx="115" cy="93" r="3" fill="#303b68"/><path d="m84 108 6 6 6-6" fill="#ffd66b"/><path d="M75 124q15 14 30 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="49" cy="112" r="8" fill="#ffb6cb" opacity=".8"/><circle cx="131" cy="112" r="8" fill="#ffb6cb" opacity=".8"/></svg></div><div class="floating-chip chip-a">✦ Истории для тебя</div><div class="floating-chip chip-b">Твоя библиотека</div></div><div class="hero-index">01 <span>—</span> 04</div></div>
+        <div class="section-head"><div><div class="eyebrow muted">ВЫБИРАЙ, ЧТО ПОСМОТРЕТЬ</div><h2>Популярные <em>истории</em></h2></div><button class="text-btn" data-goto="catalog">Весь каталог <span>↗</span></button></div>
+        <div class="series-grid" id="featuredGrid"><div class="empty-state">Загружаем библиотеку…</div></div>
+        <div class="section-head latest-head"><div><div class="eyebrow muted">САМОЕ НОВОЕ</div><h2>Недавно <em>добавлено</em></h2></div></div>
         <div class="series-grid compact-grid" id="latestGrid"></div>
       </section>
-      <section id="catalogView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">EXPLORE THE COLLECTION</div><h1>Animation <em>catalog</em></h1><p>Find the stories you love.</p></div><div class="filter-row"><span id="catalogCount">All titles</span><select id="sortSelect"><option value="featured">Featured first</option><option value="newest">Recently added</option><option value="az">A — Z</option></select></div><div class="series-grid" id="catalogGrid"></div></section>
-      <section id="favoritesView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">YOUR PERSONAL COLLECTION</div><h1>My <em>list</em></h1><p>All your saved series in one place.</p></div><div class="series-grid" id="favoritesGrid"></div></section>
-      <section id="detailView" class="view hidden"><button class="back-btn" id="backBtn">← Back to library</button><div id="detailContent"></div></section>
-      <footer class="footer"><span>YUPIKX LIBRARY</span><span>Made for animation lovers <b>✦</b></span></footer>
+      <section id="catalogView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">ВСЁ САМОЕ ИНТЕРЕСНОЕ В ОДНОМ МЕСТЕ</div><h1>Каталог <em>историй</em></h1><p>Найди то, что захочется посмотреть сегодня.</p></div><div class="filter-row"><span id="catalogCount">Все материалы</span><select id="sortSelect"><option value="featured">Сначала рекомендуемые</option><option value="newest">Сначала новые</option><option value="az">По алфавиту</option></select></div><div class="series-grid" id="catalogGrid"></div></section>
+      <section id="favoritesView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">ТВОЯ ЛИЧНАЯ ПОДБОРКА</div><h1>Моё <em>избранное</em></h1><p>Сохраняй любимые истории, чтобы быстро находить их снова.</p></div><div class="series-grid" id="favoritesGrid"></div></section>
+      <section id="detailView" class="view hidden"><button class="back-btn" id="backBtn">← Вернуться в библиотеку</button><div id="detailContent"></div></section>
+      <footer class="footer"><span>YUPIKX LIBRARY</span><span>Создано для любителей историй <b>✦</b></span></footer>
     </main>
   </div>
-  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Home</button><button data-view="catalog"><span data-icon="grid"></span>Catalog</button><button data-view="favorites"><span data-icon="heart"></span>My list</button></nav>
+  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button></nav>
   <div class="toast" id="toast"></div>
 </body></html>
