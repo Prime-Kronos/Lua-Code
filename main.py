@@ -465,7 +465,7 @@ def parse_plugin_program(source):
     if len(tree.body) != 1 or not isinstance(tree.body[0], ast.AsyncFunctionDef):
         raise ValueError("Файл должен содержать только async def run(ctx):")
     fn = tree.body[0]
-    if fn.name != "run" or fn.decorator_list or fn.args.args and [a.arg for a in fn.args.args] != ["ctx"] or fn.args.vararg or fn.args.kwarg or fn.args.kwonlyargs or fn.args.defaults:
+    if fn.name != "run" or fn.decorator_list or len(fn.args.args) != 1 or fn.args.args[0].arg != "ctx" or fn.args.posonlyargs or fn.args.vararg or fn.args.kwarg or fn.args.kwonlyargs or fn.args.defaults or fn.args.kw_defaults:
         raise ValueError("Используй точную сигнатуру async def run(ctx):")
     if not fn.body or len(fn.body) > 10:
         raise ValueError("В run(ctx) должно быть от 1 до 10 ответов ctx.reply().")
