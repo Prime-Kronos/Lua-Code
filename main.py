@@ -55,6 +55,10 @@ async def startup():
           description TEXT NOT NULL DEFAULT '', filename TEXT NOT NULL, file_data BYTEA NOT NULL,
           enabled BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        CREATE TABLE IF NOT EXISTS user_plugin_settings(
+          user_id BIGINT NOT NULL, plugin_id BIGINT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+          enabled BOOLEAN NOT NULL DEFAULT TRUE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY(user_id,plugin_id));
         """)
         await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
           SELECT owner_user_id,NULL,NULL,NULL FROM business_connections WHERE owner_user_id IS NOT NULL
@@ -489,8 +493,10 @@ def parse_plugin_program(source):
 async def execute_plugin_command(chat_id, command):
     async with pool.acquire() as c:
         row = await c.fetchrow(
-            "SELECT id,name,file_data FROM plugins WHERE trigger=$1 AND enabled=TRUE",
-            command
+            """SELECT p.id,p.name,p.file_data FROM plugins p
+               LEFT JOIN user_plugin_settings s ON s.plugin_id=p.id AND s.user_id=$2
+               WHERE p.trigger=$1 AND p.enabled=TRUE AND COALESCE(s.enabled,TRUE)=TRUE""",
+            command, int(chat_id)
         )
     if not row:
         return False
@@ -900,8 +906,25 @@ async def list_public_plugins(request: Request):
     user=verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
     await require_subscription(int(user["id"]))
     async with pool.acquire() as c:
-        rows=await c.fetch("SELECT id,name,trigger,description FROM plugins WHERE enabled=TRUE ORDER BY name")
+        rows=await c.fetch("""SELECT p.id,p.name,p.trigger,p.description,
+          COALESCE(s.enabled,TRUE) AS user_enabled FROM plugins p
+          LEFT JOIN user_plugin_settings s ON s.plugin_id=p.id AND s.user_id=$1
+          WHERE p.enabled=TRUE ORDER BY p.name""",int(user["id"]))
     return {"plugins":[dict(r) for r in rows]}
+
+@app.patch("/api/plugins/{plugin_id}")
+async def user_toggle_plugin(plugin_id:int,request:Request):
+    user=verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    await require_subscription(int(user["id"]))
+    body=await request.json(); enabled=body.get("enabled")
+    if not isinstance(enabled,bool): raise HTTPException(400,"Нужно указать enabled")
+    async with pool.acquire() as c:
+        exists=await c.fetchval("SELECT EXISTS(SELECT 1 FROM plugins WHERE id=$1 AND enabled=TRUE)",plugin_id)
+        if not exists: raise HTTPException(404,"Плагин не найден или выключен владельцем")
+        await c.execute("""INSERT INTO user_plugin_settings(user_id,plugin_id,enabled)
+          VALUES($1,$2,$3) ON CONFLICT(user_id,plugin_id) DO UPDATE SET
+          enabled=EXCLUDED.enabled,updated_at=NOW()""",int(user["id"]),plugin_id,enabled)
+    return {"ok":True,"enabled":enabled}
 
 @app.get("/api/admin/plugins")
 async def admin_plugins(request: Request):
