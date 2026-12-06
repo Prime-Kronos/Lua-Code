@@ -535,6 +535,7 @@ async def safe_download_and_send(chat_id, raw_url):
             output_template = os.path.join(folder, "%(id)s.%(ext)s")
             options = {
                 "format": "best[filesize<=45M]/best[height<=480]/worst",
+                "js_runtimes": {"node": {}},
                 "max_filesize": 45 * 1024 * 1024,
                 "outtmpl": output_template,
                 "noplaylist": True,
