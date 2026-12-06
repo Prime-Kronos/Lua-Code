@@ -1,4 +1,4 @@
-import os, json, hmac, hashlib, time, uuid, base64, re, ast
+import os, json, hmac, hashlib, time, uuid
 from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
 import asyncpg, httpx
 from fastapi import FastAPI, Request, HTTPException
@@ -50,15 +50,8 @@ async def startup():
         CREATE TABLE IF NOT EXISTS required_channels(
           chat_id BIGINT PRIMARY KEY, username TEXT, title TEXT NOT NULL,
           invite_url TEXT, added_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
-        CREATE TABLE IF NOT EXISTS plugins(
-          id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, trigger TEXT NOT NULL UNIQUE,
-          description TEXT NOT NULL DEFAULT '', filename TEXT NOT NULL, file_data BYTEA NOT NULL,
-          enabled BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
-        CREATE TABLE IF NOT EXISTS user_plugin_settings(
-          user_id BIGINT NOT NULL, plugin_id BIGINT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
-          enabled BOOLEAN NOT NULL DEFAULT TRUE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          PRIMARY KEY(user_id,plugin_id));
+        DROP TABLE IF EXISTS user_plugin_settings;
+        DROP TABLE IF EXISTS plugins;
         """)
         await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
           SELECT owner_user_id,NULL,NULL,NULL FROM business_connections WHERE owner_user_id IS NOT NULL
@@ -221,7 +214,7 @@ DISCONNECTED_TEXT = (
 def onboarding_keyboard(connected=False):
     if connected:
         return {"inline_keyboard":[[
-            {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-plugins2"}}
+            {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-core1"}}
         ],[
             {"text":"📖 Как это работает","callback_data":"tryspy_tutorial"}
         ]]}
@@ -327,7 +320,7 @@ async def send_subscription_success(chat_id):
             chat_id,
             "❤️ <b>Спасибо огромное за подписку!</b>\\n\\nПодписка подтверждена, а Telegram Business уже подключён. Теперь можно открыть Mini App 👇",
             {"inline_keyboard":[[
-                {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-plugins2"}}
+                {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-core1"}}
             ],[
                 {"text":"📖 Как это работает","callback_data":"tryspy_tutorial"}
             ]]},
@@ -395,7 +388,7 @@ async def send_activity_notice(owner_id, event_type):
             "text": text,
             "parse_mode": "HTML",
             "reply_markup": {"inline_keyboard": [[
-                {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/?v=20261206-plugins2"}}
+                {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/?v=20261206-core1"}}
             ]]},
             "disable_web_page_preview": True
         })
@@ -460,185 +453,6 @@ async def send_saved_media_to_owner(owner_chat_id, token):
 
 
 
-def parse_plugin_program(source):
-    """Parse a tiny declarative plugin DSL; uploaded Python is never executed."""
-    try:
-        tree = ast.parse(source, mode="exec")
-    except SyntaxError as exc:
-        raise ValueError(f"Синтаксическая ошибка в строке {exc.lineno or '?'}")
-    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.AsyncFunctionDef):
-        raise ValueError("Файл должен содержать только async def run(ctx):")
-    fn = tree.body[0]
-    if (fn.name != "run" or fn.decorator_list or len(fn.args.args) != 1
-        or fn.args.args[0].arg != "ctx" or fn.args.posonlyargs or fn.args.vararg
-        or fn.args.kwarg or fn.args.kwonlyargs or fn.args.defaults or fn.args.kw_defaults):
-        raise ValueError("Используй точную сигнатуру async def run(ctx):")
-    if not fn.body or len(fn.body) > 8:
-        raise ValueError("В run(ctx) должно быть от 1 до 8 действий.")
-    actions = []
-    for stmt in fn.body:
-        if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Await):
-            raise ValueError("Разрешены только await ctx.reply(...) и await ctx.download(ctx.args)")
-        call = stmt.value.value
-        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
-            raise ValueError("Некорректное действие плагина")
-        target = call.func
-        if not isinstance(target.value, ast.Name) or target.value.id != "ctx" or call.keywords:
-            raise ValueError("Разрешены только методы ctx")
-        if target.attr == "reply" and len(call.args) == 1:
-            try:
-                value = ast.literal_eval(call.args[0])
-            except Exception:
-                raise ValueError("ctx.reply принимает только текст в кавычках")
-            if not isinstance(value, str) or not value.strip() or len(value) > 4096:
-                raise ValueError("Текст ответа должен быть от 1 до 4096 символов")
-            actions.append(("reply", value))
-        elif (target.attr == "download" and len(call.args) == 1
-              and isinstance(call.args[0], ast.Attribute)
-              and isinstance(call.args[0].value, ast.Name)
-              and call.args[0].value.id == "ctx" and call.args[0].attr == "args"):
-            actions.append(("download", None))
-        else:
-            raise ValueError("Разрешены только await ctx.reply('текст') и await ctx.download(ctx.args)")
-    return actions
-
-
-async def safe_download_and_send(chat_id, raw_url):
-    """Download public videos from supported platforms, enforcing a strict 50 MB cap."""
-    import asyncio, glob, ipaddress, os, socket, tempfile
-    from urllib.parse import urlsplit
-    from yt_dlp import YoutubeDL
-    from yt_dlp.utils import DownloadError
-
-    MAX_BYTES = 50_000_000  # Telegram Bot API upload ceiling: 50 MB.
-    if not raw_url or len(raw_url) > 2048:
-        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Пришли ссылку на видео после команды /dwn."})
-        return
-    try:
-        raw_url = raw_url.strip()
-        parsed = urlsplit(raw_url)
-        if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.username or parsed.password:
-            raise ValueError("Нужна публичная ссылка на видео.")
-        host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
-        allowed_hosts = (
-            "youtube.com", "youtu.be", "youtube-nocookie.com",
-            "tiktok.com", "pin.it", "pinterest.com",
-            "instagram.com", "instagr.am"
-        )
-        if not any(host == domain or host.endswith("." + domain) for domain in allowed_hosts):
-            raise ValueError("Поддерживаются только YouTube, TikTok, Instagram и Pinterest.")
-        if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
-            raise ValueError("Этот адрес недоступен.")
-        loop = asyncio.get_running_loop()
-        infos = await loop.getaddrinfo(host, 443 if parsed.scheme == "https" else 80, type=socket.SOCK_STREAM)
-        addresses = {item[4][0] for item in infos}
-        if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
-            raise ValueError("Ссылка ведёт на недоступный или приватный адрес.")
-
-        def download_video(folder):
-            output_template = os.path.join(folder, "%(id)s.%(ext)s")
-
-            def enforce_size_limit(progress):
-                downloaded = progress.get("downloaded_bytes") or 0
-                estimated = progress.get("total_bytes") or progress.get("total_bytes_estimate") or 0
-                if downloaded > MAX_BYTES or estimated > MAX_BYTES:
-                    raise DownloadError("Файл превышает лимит 50 МБ.")
-
-            options = {
-                # Try known-size formats first. If the extractor omits size/height
-                # metadata (common on some Pinterest posts), fall back to best.
-                "format": "best[filesize<=50000000]/best[filesize_approx<=50000000]/best[height<=720]/best",
-                "js_runtimes": {"node": {}},
-                "max_filesize": MAX_BYTES,
-                "outtmpl": output_template,
-                "noplaylist": True,
-                "quiet": True,
-                "no_warnings": True,
-                "ignoreerrors": False,
-                "socket_timeout": 20,
-                "retries": 2,
-                "fragment_retries": 2,
-                "concurrent_fragment_downloads": 1,
-                "restrictfilenames": True,
-                "cachedir": False,
-                "overwrites": False,
-                "progress_hooks": [enforce_size_limit],
-            }
-            with YoutubeDL(options) as ydl:
-                info = ydl.extract_info(raw_url, download=True)
-                if not info:
-                    raise ValueError("Платформа не предоставила доступный файл.")
-                candidates = [
-                    path for path in glob.glob(os.path.join(folder, "*"))
-                    if os.path.isfile(path)
-                    and not path.endswith((".part", ".ytdl", ".json", ".jpg", ".jpeg", ".png", ".webp", ".vtt", ".srt"))
-                ]
-                if not candidates:
-                    raise ValueError("Не удалось получить видеофайл. Возможно, публикация недоступна.")
-                path = max(candidates, key=os.path.getsize)
-                size = os.path.getsize(path)
-                if size <= 0:
-                    raise ValueError("Скачанный файл пуст.")
-                if size > MAX_BYTES:
-                    raise ValueError("Файл больше лимита 50 МБ. Выбери видео меньшего размера.")
-                return path, str(info.get("title") or "Видео")[:900]
-
-        with tempfile.TemporaryDirectory(prefix="tryspy-yt-dlp-") as folder:
-            path, title = await asyncio.to_thread(download_video, folder)
-            filename = os.path.basename(path)[:120]
-            mime = "video/mp4" if path.lower().endswith(".mp4") else "application/octet-stream"
-            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=15.0), trust_env=False) as client:
-                with open(path, "rb") as video_file:
-                    response = await client.post(
-                        f"https://api.telegram.org/bot{BOT_TOKEN}/sendDocument",
-                        data={"chat_id":str(int(chat_id)), "caption":title[:1024]},
-                        files={"document":(filename, video_file, mime)}
-                    )
-                response.raise_for_status()
-                result = response.json()
-                if not result.get("ok"):
-                    description = result.get("description", "Telegram не принял видео.")
-                    if "too big" in description.lower() or "file is too large" in description.lower():
-                        raise ValueError("Telegram отклонил файл: он превышает лимит 50 МБ.")
-                    raise ValueError(description)
-    except Exception as exc:
-        message = str(exc).replace("\n", " ").strip()
-        low = message.lower()
-        if "превышает лимит" in low or "больше лимита" in low:
-            message = "Видео больше 50 МБ. Выбери видео меньшего размера."
-        elif "requested format is not available" in low:
-            message = "Не удалось подобрать формат видео. Попробуй другую публикацию или ссылку."
-        elif not message or ("yt-dlp" in low and len(message) > 250):
-            message = "Видео недоступно: платформа могла ограничить доступ, публикация может быть закрытой или требовать авторизации."
-        await telegram_call("sendMessage", {
-            "chat_id":int(chat_id),
-            "text":"Не удалось скачать видео: " + message[:350]
-        })
-
-async def execute_plugin_command(chat_id, command, args_text=""):
-    async with pool.acquire() as c:
-        row = await c.fetchrow(
-            """SELECT p.id,p.name,p.file_data FROM plugins p
-               LEFT JOIN user_plugin_settings s ON s.plugin_id=p.id AND s.user_id=$2
-               WHERE p.trigger=$1 AND p.enabled=TRUE AND COALESCE(s.enabled,TRUE)=TRUE""",
-            command, int(chat_id)
-        )
-    if not row:
-        return False
-    try:
-        source = bytes(row["file_data"]).decode("utf-8")
-        actions = parse_plugin_program(source)
-        for action, value in actions:
-            if action == "reply":
-                await telegram_call("sendMessage", {"chat_id":int(chat_id), "text":value})
-            elif action == "download":
-                await safe_download_and_send(int(chat_id), args_text)
-    except Exception as exc:
-        print("TrySpy plugin failed:", int(row["id"]), type(exc).__name__)
-        await telegram_call("sendMessage", {"chat_id":int(chat_id),
-            "text":"⚠️ Плагин временно не выполнился. Проверь его Python-файл в Admin Panel."})
-    return True
-
 @app.post("/telegram/webhook")
 async def webhook(request: Request):
     if not pool or not WEBHOOK_SECRET:
@@ -697,13 +511,9 @@ async def webhook(request: Request):
         sender = msg.get("from") or {}
         if (sender.get("username") or "").lower() == ADMIN_USERNAME:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"🛠 <b>TrySpy Super Admin</b> — панель управления сервисом.",
-              "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-plugins2admin"}}]]}})
+              "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-coreadmin1"}}]]}})
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Нет доступа."})
-    elif chat_id and (msg.get("chat") or {}).get("type") == "private" and command.startswith("/") and command not in ("/start","/help","/admin"):
-        handled = await execute_plugin_command(int(chat_id), command, start_arg)
-        if not handled:
-            await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Команда не найдена или плагин отключён."})
     elif chat_id and command == "/start" and start_arg.startswith("media_"):
         ok, missing = await is_subscribed(chat_id)
         if not ok:
@@ -1025,75 +835,6 @@ async def admin_remove_channel(chat_id: int, request: Request):
     admin_user(request)
     async with pool.acquire() as c:
         await c.execute("DELETE FROM required_channels WHERE chat_id=$1",chat_id)
-    return {"ok":True}
-
-@app.get("/api/plugins")
-async def list_public_plugins(request: Request):
-    user=verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
-    await require_subscription(int(user["id"]))
-    async with pool.acquire() as c:
-        rows=await c.fetch("""SELECT p.id,p.name,p.trigger,p.description,
-          COALESCE(s.enabled,TRUE) AS user_enabled FROM plugins p
-          LEFT JOIN user_plugin_settings s ON s.plugin_id=p.id AND s.user_id=$1
-          WHERE p.enabled=TRUE ORDER BY p.name""",int(user["id"]))
-    return {"plugins":[dict(r) for r in rows]}
-
-@app.patch("/api/plugins/{plugin_id}")
-async def user_toggle_plugin(plugin_id:int,request:Request):
-    user=verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
-    await require_subscription(int(user["id"]))
-    body=await request.json(); enabled=body.get("enabled")
-    if not isinstance(enabled,bool): raise HTTPException(400,"Нужно указать enabled")
-    async with pool.acquire() as c:
-        exists=await c.fetchval("SELECT EXISTS(SELECT 1 FROM plugins WHERE id=$1 AND enabled=TRUE)",plugin_id)
-        if not exists: raise HTTPException(404,"Плагин не найден или выключен владельцем")
-        await c.execute("""INSERT INTO user_plugin_settings(user_id,plugin_id,enabled)
-          VALUES($1,$2,$3) ON CONFLICT(user_id,plugin_id) DO UPDATE SET
-          enabled=EXCLUDED.enabled,updated_at=NOW()""",int(user["id"]),plugin_id,enabled)
-    return {"ok":True,"enabled":enabled}
-
-@app.get("/api/admin/plugins")
-async def admin_plugins(request: Request):
-    admin_user(request)
-    async with pool.acquire() as c:
-        rows=await c.fetch("SELECT id,name,trigger,description,filename,enabled,octet_length(file_data) AS file_size,created_at FROM plugins ORDER BY created_at DESC")
-    return {"plugins":[{"id":r["id"],"name":r["name"],"trigger":r["trigger"],"description":r["description"],"filename":r["filename"],"enabled":r["enabled"],"file_size":r["file_size"],"created_at":r["created_at"].isoformat()} for r in rows]}
-
-@app.post("/api/admin/plugins")
-async def admin_add_plugin(request: Request):
-    admin_user(request)
-    body=await request.json()
-    name=str(body.get("name","")).strip(); trigger=str(body.get("trigger","")).strip()
-    description=str(body.get("description","")).strip(); filename=str(body.get("filename","")).strip()
-    if not name or len(name)>60: raise HTTPException(400,"Название: от 1 до 60 символов")
-    if not re.fullmatch(r"/[A-Za-z0-9_]{2,32}",trigger): raise HTTPException(400,"Триггер должен выглядеть как /command")
-    if len(description)>500: raise HTTPException(400,"Описание не должно превышать 500 символов")
-    if not filename.lower().endswith(".py") or "/" in filename or "\\\\" in filename: raise HTTPException(400,"Разрешены только файлы .py")
-    try: data=base64.b64decode(str(body.get("file_base64","")),validate=True)
-    except Exception: raise HTTPException(400,"Некорректный файл")
-    if not data or len(data)>262144: raise HTTPException(400,"Файл должен быть размером до 256 КБ")
-    try: data.decode("utf-8")
-    except UnicodeDecodeError: raise HTTPException(400,"Python-файл должен быть в UTF-8")
-    try: parse_plugin_program(data.decode("utf-8"))
-    except ValueError as exc: raise HTTPException(400,str(exc))
-    async with pool.acquire() as c:
-        try: row=await c.fetchrow("INSERT INTO plugins(name,trigger,description,filename,file_data) VALUES($1,$2,$3,$4,$5) RETURNING id",name,trigger,description,filename,data)
-        except asyncpg.UniqueViolationError: raise HTTPException(409,"Этот триггер уже занят")
-    return {"ok":True,"id":row["id"]}
-
-@app.patch("/api/admin/plugins/{plugin_id}")
-async def admin_toggle_plugin(plugin_id:int,request:Request):
-    admin_user(request); body=await request.json(); enabled=body.get("enabled")
-    if not isinstance(enabled,bool): raise HTTPException(400,"Нужно указать enabled")
-    async with pool.acquire() as c: result=await c.execute("UPDATE plugins SET enabled=$1,updated_at=NOW() WHERE id=$2",enabled,plugin_id)
-    if result.endswith("0"): raise HTTPException(404,"Плагин не найден")
-    return {"ok":True,"enabled":enabled}
-
-@app.delete("/api/admin/plugins/{plugin_id}")
-async def admin_delete_plugin(plugin_id:int,request:Request):
-    admin_user(request)
-    async with pool.acquire() as c: result=await c.execute("DELETE FROM plugins WHERE id=$1",plugin_id)
-    if result.endswith("0"): raise HTTPException(404,"Плагин не найден")
     return {"ok":True}
 
 @app.post("/api/admin/broadcast")
