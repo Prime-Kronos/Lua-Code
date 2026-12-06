@@ -555,17 +555,27 @@ async def webhook(request: Request):
                         AND event_type IN ('new','edited')
                       ORDER BY created_at DESC,id DESC LIMIT 1""",
                       deleted["business_connection_id"], deleted_chat_id, deleted_id)
-                    if not previous:
-                        continue
-                    metadata = json_obj(previous["event_payload"])
-                    metadata["previous_text"] = previous["text_content"]
+                    if previous:
+                        metadata = json_obj(previous["event_payload"])
+                        previous_text = previous["text_content"]
+                        metadata["previous_text"] = previous_text
+                    else:
+                        # Telegram may report a deletion without the original message
+                        # being available in our journal. Record the event, but never
+                        # pretend that the deleted media/content was recovered.
+                        metadata = {
+                            "message_kind": "unknown",
+                            "content_unavailable": True,
+                            "capture_note": "Telegram сообщила об удалении, но исходное содержимое не было передано боту."
+                        }
+                        previous_text = None
                     metadata["deleted"] = True
                     metadata["special_key"] = uuid.uuid4().hex[:12].upper()
                     await c.execute("""INSERT INTO message_events
                       (connection_id,chat_id,message_id,event_type,text_content,event_payload)
                       VALUES($1,$2,$3,'deleted',$4,$5::jsonb)""",
                       deleted["business_connection_id"], deleted_chat_id, deleted_id,
-                      previous["text_content"], json.dumps(metadata))
+                      previous_text, json.dumps(metadata))
                     saved_deletion = True
             if saved_deletion and deleted_owner:
                 await send_activity_notice(int(deleted_owner), "deleted")
