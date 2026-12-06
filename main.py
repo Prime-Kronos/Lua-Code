@@ -461,7 +461,7 @@ async def send_saved_media_to_owner(owner_chat_id, token):
 
 
 def parse_plugin_program(source):
-    """Accept a deliberately tiny Python command format; never execute uploaded code."""
+    """Parse a tiny declarative plugin DSL; uploaded Python is never executed."""
     try:
         tree = ast.parse(source, mode="exec")
     except SyntaxError as exc:
@@ -469,28 +469,105 @@ def parse_plugin_program(source):
     if len(tree.body) != 1 or not isinstance(tree.body[0], ast.AsyncFunctionDef):
         raise ValueError("Файл должен содержать только async def run(ctx):")
     fn = tree.body[0]
-    if fn.name != "run" or fn.decorator_list or len(fn.args.args) != 1 or fn.args.args[0].arg != "ctx" or fn.args.posonlyargs or fn.args.vararg or fn.args.kwarg or fn.args.kwonlyargs or fn.args.defaults or fn.args.kw_defaults:
+    if (fn.name != "run" or fn.decorator_list or len(fn.args.args) != 1
+        or fn.args.args[0].arg != "ctx" or fn.args.posonlyargs or fn.args.vararg
+        or fn.args.kwarg or fn.args.kwonlyargs or fn.args.defaults or fn.args.kw_defaults):
         raise ValueError("Используй точную сигнатуру async def run(ctx):")
-    if not fn.body or len(fn.body) > 10:
-        raise ValueError("В run(ctx) должно быть от 1 до 10 ответов ctx.reply().")
-    replies = []
+    if not fn.body or len(fn.body) > 8:
+        raise ValueError("В run(ctx) должно быть от 1 до 8 действий.")
+    actions = []
     for stmt in fn.body:
         if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Await):
-            raise ValueError("Разрешены только строки вида await ctx.reply('текст')")
+            raise ValueError("Разрешены только await ctx.reply(...) и await ctx.download(ctx.args)")
         call = stmt.value.value
-        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name) or call.func.value.id != "ctx" or call.func.attr != "reply" or call.keywords or len(call.args) != 1:
-            raise ValueError("Разрешён только вызов await ctx.reply('текст')")
-        try:
-            value = ast.literal_eval(call.args[0])
-        except Exception:
-            raise ValueError("Аргумент ctx.reply должен быть обычной строкой в кавычках")
-        if not isinstance(value, str) or not value.strip() or len(value) > 4096:
-            raise ValueError("Текст ответа должен быть от 1 до 4096 символов")
-        replies.append(value)
-    return replies
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+            raise ValueError("Некорректное действие плагина")
+        target = call.func
+        if not isinstance(target.value, ast.Name) or target.value.id != "ctx" or call.keywords:
+            raise ValueError("Разрешены только методы ctx")
+        if target.attr == "reply" and len(call.args) == 1:
+            try:
+                value = ast.literal_eval(call.args[0])
+            except Exception:
+                raise ValueError("ctx.reply принимает только текст в кавычках")
+            if not isinstance(value, str) or not value.strip() or len(value) > 4096:
+                raise ValueError("Текст ответа должен быть от 1 до 4096 символов")
+            actions.append(("reply", value))
+        elif (target.attr == "download" and len(call.args) == 1
+              and isinstance(call.args[0], ast.Attribute)
+              and isinstance(call.args[0].value, ast.Name)
+              and call.args[0].value.id == "ctx" and call.args[0].attr == "args"):
+            actions.append(("download", None))
+        else:
+            raise ValueError("Разрешены только await ctx.reply('текст') и await ctx.download(ctx.args)")
+    return actions
 
 
-async def execute_plugin_command(chat_id, command):
+async def safe_download_and_send(chat_id, raw_url):
+    """Fetch a direct public media URL with SSRF, redirect, and size protections."""
+    import asyncio, ipaddress, socket
+    from urllib.parse import urlsplit
+
+    if not raw_url or len(raw_url) > 2048:
+        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Пришли прямую HTTPS-ссылку на файл после команды."})
+        return
+    try:
+        raw_url = raw_url.strip()
+        parsed = urlsplit(raw_url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Нужна прямая HTTPS-ссылка без логина и пароля.")
+        host = parsed.hostname.encode("idna").decode("ascii").lower()
+        if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+            raise ValueError("Этот адрес недоступен.")
+        loop = asyncio.get_running_loop()
+        infos = await loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        addresses = {item[4][0] for item in infos}
+        if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
+            raise ValueError("Ссылка ведёт на недоступный или приватный адрес.")
+        timeout = httpx.Timeout(20.0, connect=8.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False,
+                                     headers={"User-Agent":"TrySpy-MediaFetcher/1.0"}) as client:
+            async with client.stream("GET", raw_url) as response:
+                if response.status_code != 200:
+                    raise ValueError("Сервер файла не вернул HTTP 200. Перенаправления не поддерживаются.")
+                mime = (response.headers.get("content-type") or "").split(";",1)[0].lower()
+                allowed = mime.startswith(("image/","video/","audio/")) or mime in (
+                    "application/pdf","application/zip","application/octet-stream")
+                if not allowed:
+                    raise ValueError("Это не прямая ссылка на медиафайл. Ссылки на страницы YouTube, TikTok и Pinterest не поддерживаются.")
+                declared = response.headers.get("content-length")
+                if declared and int(declared) > 20 * 1024 * 1024:
+                    raise ValueError("Максимальный размер файла — 20 МБ.")
+                chunks, total = [], 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > 20 * 1024 * 1024:
+                        raise ValueError("Файл больше лимита 20 МБ.")
+                    chunks.append(chunk)
+                data = b"".join(chunks)
+                if not data:
+                    raise ValueError("Получен пустой файл.")
+                filename = "download"
+                disposition = response.headers.get("content-disposition","")
+                match = re.search(r'filename\*?=(?:UTF-8\'\'|")?([^";]+)', disposition, re.I)
+                if match:
+                    filename = match.group(1).strip().strip('"')
+                filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:100] or "download"
+        async with httpx.AsyncClient(timeout=30.0, trust_env=False) as client:
+            result = await client.post(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/sendDocument",
+                data={"chat_id":str(int(chat_id))},
+                files={"document":(filename, data, mime or "application/octet-stream")}
+            )
+            result.raise_for_status()
+            payload = result.json()
+            if not payload.get("ok"):
+                raise ValueError(payload.get("description","Telegram не принял файл."))
+    except (ValueError, httpx.HTTPError, OSError) as exc:
+        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Не удалось скачать: "+(str(exc)[:350] or "ошибка загрузки")})
+
+
+async def execute_plugin_command(chat_id, command, args_text=""):
     async with pool.acquire() as c:
         row = await c.fetchrow(
             """SELECT p.id,p.name,p.file_data FROM plugins p
@@ -502,15 +579,16 @@ async def execute_plugin_command(chat_id, command):
         return False
     try:
         source = bytes(row["file_data"]).decode("utf-8")
-        replies = parse_plugin_program(source)
-        for reply_text in replies:
-            await telegram_call("sendMessage", {"chat_id":int(chat_id), "text":reply_text})
+        actions = parse_plugin_program(source)
+        for action, value in actions:
+            if action == "reply":
+                await telegram_call("sendMessage", {"chat_id":int(chat_id), "text":value})
+            elif action == "download":
+                await safe_download_and_send(int(chat_id), args_text)
     except Exception as exc:
         print("TrySpy plugin failed:", int(row["id"]), type(exc).__name__)
-        await telegram_call("sendMessage", {
-            "chat_id":int(chat_id),
-            "text":"⚠️ Плагин временно не выполнился. Проверь его Python-файл в Admin Panel."
-        })
+        await telegram_call("sendMessage", {"chat_id":int(chat_id),
+            "text":"⚠️ Плагин временно не выполнился. Проверь его Python-файл в Admin Panel."})
     return True
 
 @app.post("/telegram/webhook")
@@ -575,7 +653,7 @@ async def webhook(request: Request):
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Нет доступа."})
     elif chat_id and (msg.get("chat") or {}).get("type") == "private" and command.startswith("/") and command not in ("/start","/help","/admin"):
-        handled = await execute_plugin_command(int(chat_id), command)
+        handled = await execute_plugin_command(int(chat_id), command, start_arg)
         if not handled:
             await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Команда не найдена или плагин отключён."})
     elif chat_id and command == "/start" and start_arg.startswith("media_"):
