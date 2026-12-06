@@ -1,0 +1,242 @@
+const express = require('express');
+const path = require('path');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+const { Bot, InlineKeyboard } = require('grammy');
+
+const app = express();
+const PORT = process.env.PORT || 10000;
+const BOT_TOKEN = process.env.BOT_TOKEN || '';
+const APP_URL = process.env.APP_URL || '';
+const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'Yupikex_tg').replace(/^@/, '').toLowerCase();
+const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined });
+const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
+const sessions = new Map();
+
+app.use(express.json({ limit: '3mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      telegram_id BIGINT PRIMARY KEY, username TEXT, first_name TEXT,
+      last_name TEXT, photo_url TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
+      last_seen_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS series (
+      id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, slug TEXT UNIQUE NOT NULL,
+      description TEXT DEFAULT '', poster_url TEXT DEFAULT '', banner_url TEXT DEFAULT '',
+      genres TEXT[] DEFAULT '{}', year INTEGER, status TEXT DEFAULT 'ongoing',
+      featured BOOLEAN DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS seasons (
+      id BIGSERIAL PRIMARY KEY, series_id BIGINT REFERENCES series(id) ON DELETE CASCADE,
+      season_number INTEGER NOT NULL, title TEXT DEFAULT '', UNIQUE(series_id, season_number)
+    );
+    CREATE TABLE IF NOT EXISTS episodes (
+      id BIGSERIAL PRIMARY KEY, season_id BIGINT REFERENCES seasons(id) ON DELETE CASCADE,
+      episode_number INTEGER NOT NULL, title TEXT NOT NULL, description TEXT DEFAULT '',
+      duration TEXT DEFAULT '', telegram_file_id TEXT, source_url TEXT,
+      source_type TEXT DEFAULT 'manual', published BOOLEAN DEFAULT FALSE,
+      created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(season_id, episode_number)
+    );
+    CREATE TABLE IF NOT EXISTS media_imports (
+      id BIGSERIAL PRIMARY KEY, source_type TEXT NOT NULL, source_chat TEXT,
+      source_message_id BIGINT, caption TEXT DEFAULT '', telegram_file_id TEXT,
+      source_url TEXT, media_kind TEXT, status TEXT DEFAULT 'draft',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS favorites (
+      user_id BIGINT REFERENCES users(telegram_id) ON DELETE CASCADE,
+      series_id BIGINT REFERENCES series(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ DEFAULT NOW(), PRIMARY KEY(user_id, series_id)
+    );
+    CREATE INDEX IF NOT EXISTS episodes_season_idx ON episodes(season_id);
+    CREATE INDEX IF NOT EXISTS imports_status_idx ON media_imports(status, created_at DESC);
+  `);
+}
+
+function safeSlug(value) {
+  return String(value || '').toLowerCase().trim()
+    .replace(/[^a-z0-9а-яё\s-]/gi, '').replace(/\s+/g, '-').replace(/-+/g, '-') || 'series';
+}
+function verifyTelegramInitData(initData) {
+  if (!BOT_TOKEN || !initData) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get('hash');
+  if (!hash) return null;
+  params.delete('hash');
+  const dataCheck = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
+  const calculated = crypto.createHmac('sha256', secret).update(dataCheck).digest('hex');
+  const a = Buffer.from(calculated, 'hex'), b = Buffer.from(hash, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  const authDate = Number(params.get('auth_date') || 0);
+  if (!authDate || Date.now() / 1000 - authDate > 86400) return null;
+  try { return JSON.parse(params.get('user') || 'null'); } catch { return null; }
+}
+function telegramAuth(req, res, next) {
+  const user = verifyTelegramInitData(req.headers['x-telegram-init-data']);
+  if (!user?.id) return res.status(401).json({ error: 'Open Yupikx Library inside Telegram to continue.' });
+  req.telegramUser = user; next();
+}
+function adminAuth(req, res, next) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const session = sessions.get(token);
+  if (!session || session.expires < Date.now()) return res.status(401).json({ error: 'Admin session expired.' });
+  next();
+}
+async function saveUser(user) {
+  await pool.query(`INSERT INTO users(telegram_id, username, first_name, last_name, photo_url, last_seen_at)
+    VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(telegram_id) DO UPDATE SET
+    username=EXCLUDED.username, first_name=EXCLUDED.first_name, last_name=EXCLUDED.last_name,
+    photo_url=EXCLUDED.photo_url, last_seen_at=NOW()`,
+    [user.id, user.username || null, user.first_name || '', user.last_name || '', user.photo_url || null]);
+}
+async function captureTelegramPost(ctx, sourceType = 'channel') {
+  const m = ctx.message || ctx.channelPost;
+  if (!m) return;
+  const chat = m.chat || {};
+  if (sourceType === 'channel' && chat.username && chat.username.toLowerCase() !== CHANNEL_USERNAME) return;
+  const media = m.video || m.animation || m.document || m.audio || (m.photo && m.photo[m.photo.length - 1]);
+  if (!media) return;
+  const kind = m.video ? 'video' : m.animation ? 'animation' : m.document ? 'document' : m.audio ? 'audio' : 'photo';
+  await pool.query(`INSERT INTO media_imports(source_type,source_chat,source_message_id,caption,telegram_file_id,media_kind)
+    VALUES($1,$2,$3,$4,$5,$6)`,
+    [sourceType, chat.username ? '@' + chat.username : String(chat.id), m.message_id, m.caption || '', media.file_id, kind]);
+}
+if (bot) {
+  bot.command('start', async ctx => {
+    const kb = new InlineKeyboard();
+    if (APP_URL) kb.webApp('Open Library', APP_URL);
+    await ctx.reply('🦉 Welcome to Yupikx Library!\n\nYour animation collection, in one place.', { reply_markup: kb });
+  });
+  bot.on('channel_post', ctx => captureTelegramPost(ctx, 'channel').catch(console.error));
+  bot.on(['message:video', 'message:animation', 'message:document', 'message:photo', 'message:audio'], async ctx => {
+    if (!ADMIN_IDS.has(String(ctx.from?.id))) return;
+    await captureTelegramPost(ctx, 'admin').catch(console.error);
+    await ctx.reply('Media received. Added to Admin → Media Imports as a draft.');
+  });
+  bot.catch(err => console.error('Telegram bot error:', err));
+}
+
+app.get('/api/health', async (_req, res) => {
+  try { await pool.query('SELECT 1'); res.json({ ok: true, service: 'yupikx-library' }); }
+  catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
+});
+app.get('/api/catalog', async (_req, res) => {
+  const { rows } = await pool.query(`SELECT s.*,
+    COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
+    FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
+    FROM series s LEFT JOIN seasons se ON se.series_id=s.id
+    GROUP BY s.id ORDER BY s.featured DESC, s.updated_at DESC`);
+  res.json({ series: rows });
+});
+app.get('/api/series/:slug', async (req, res) => {
+  const q = await pool.query('SELECT * FROM series WHERE slug=$1', [req.params.slug]);
+  if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
+  const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
+  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration
+    FROM episodes e JOIN seasons s ON s.id=e.season_id
+    WHERE s.series_id=$1 AND e.published=true ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
+  res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
+});
+app.get('/api/episodes/:id/stream', async (req, res) => {
+  const q = await pool.query('SELECT telegram_file_id,source_url FROM episodes WHERE id=$1 AND published=true', [req.params.id]);
+  if (!q.rowCount) return res.status(404).end('Not found');
+  const row = q.rows[0];
+  if (row.source_url) return res.redirect(row.source_url);
+  if (!row.telegram_file_id || !bot) return res.status(404).end('Media source unavailable');
+  try {
+    const file = await bot.api.getFile(row.telegram_file_id);
+    const tg = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`);
+    if (!tg.ok) return res.status(502).end('Telegram media unavailable');
+    res.setHeader('Content-Type', tg.headers.get('content-type') || 'video/mp4');
+    res.setHeader('Cache-Control', 'private, max-age=1800');
+    if (tg.body) require('stream').Readable.fromWeb(tg.body).pipe(res); else res.status(502).end();
+  } catch (e) { console.error(e); res.status(502).end('Unable to retrieve media'); }
+});
+app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
+  const u = req.telegramUser; await saveUser(u);
+  const id = Number(req.params.seriesId);
+  const exists = await pool.query('SELECT 1 FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
+  if (exists.rowCount) await pool.query('DELETE FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
+  else await pool.query('INSERT INTO favorites(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [u.id, id]);
+  res.json({ favorite: !exists.rowCount });
+});
+app.get('/api/favorites', telegramAuth, async (req, res) => {
+  await saveUser(req.telegramUser);
+  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id WHERE f.user_id=$1 ORDER BY f.created_at DESC`, [req.telegramUser.id]);
+  res.json({ series: q.rows });
+});
+app.post('/api/admin/login', async (req, res) => {
+  const { password } = req.body || {};
+  if (!ADMIN_PASSWORD || ADMIN_PASSWORD.startsWith('SET_') || password !== ADMIN_PASSWORD)
+    return res.status(401).json({ error: 'Admin access is not configured or password is incorrect.' });
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, { expires: Date.now() + 12 * 60 * 60 * 1000 });
+  res.json({ token });
+});
+app.get('/api/admin/overview', adminAuth, async (_req, res) => {
+  const [series, episodes, users, imports] = await Promise.all([
+    pool.query('SELECT COUNT(*)::int AS n FROM series'),
+    pool.query('SELECT COUNT(*)::int AS n FROM episodes'),
+    pool.query('SELECT COUNT(*)::int AS n FROM users'),
+    pool.query("SELECT COUNT(*)::int AS n FROM media_imports WHERE status='draft'")
+  ]);
+  res.json({ series: series.rows[0].n, episodes: episodes.rows[0].n, users: users.rows[0].n, drafts: imports.rows[0].n });
+});
+app.get('/api/admin/imports', adminAuth, async (_req, res) => {
+  const q = await pool.query('SELECT * FROM media_imports ORDER BY created_at DESC LIMIT 100');
+  res.json({ imports: q.rows });
+});
+app.post('/api/admin/series', adminAuth, async (req, res) => {
+  const b = req.body || {};
+  if (!b.title?.trim()) return res.status(400).json({ error: 'Series title is required.' });
+  const slug = safeSlug(b.slug || b.title);
+  const q = await pool.query(`INSERT INTO series(title,slug,description,poster_url,banner_url,genres,year,status,featured)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [b.title.trim(), slug, b.description || '', b.poster_url || '', b.banner_url || '',
+     Array.isArray(b.genres) ? b.genres : [], b.year || null, b.status || 'ongoing', !!b.featured]);
+  res.status(201).json({ series: q.rows[0] });
+});
+app.post('/api/admin/seasons', adminAuth, async (req, res) => {
+  const b = req.body || {};
+  const q = await pool.query('INSERT INTO seasons(series_id,season_number,title) VALUES($1,$2,$3) RETURNING *',
+    [b.series_id, b.season_number, b.title || '']);
+  res.status(201).json({ season: q.rows[0] });
+});
+app.post('/api/admin/episodes', adminAuth, async (req, res) => {
+  const b = req.body || {};
+  if (!b.season_id || !b.title || (!b.telegram_file_id && !b.source_url))
+    return res.status(400).json({ error: 'Season, title and a media source are required.' });
+  const q = await pool.query(`INSERT INTO episodes(season_id,episode_number,title,description,duration,telegram_file_id,source_url,source_type,published)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [b.season_id,b.episode_number || 1,b.title,b.description || '',b.duration || '',
+     b.telegram_file_id || null,b.source_url || null,b.source_type || 'manual',!!b.published]);
+  if (b.import_id) await pool.query("UPDATE media_imports SET status='published' WHERE id=$1", [b.import_id]);
+  res.status(201).json({ episode: q.rows[0] });
+});
+app.patch('/api/admin/imports/:id', adminAuth, async (req, res) => {
+  const status = ['draft','reviewed','archived','published'].includes(req.body?.status) ? req.body.status : 'draft';
+  const q = await pool.query('UPDATE media_imports SET status=$1 WHERE id=$2 RETURNING *', [status, req.params.id]);
+  if (!q.rowCount) return res.status(404).json({ error: 'Import not found.' });
+  res.json({ item: q.rows[0] });
+});
+app.get('/api/admin/series', adminAuth, async (_req, res) => {
+  const q = await pool.query('SELECT * FROM series ORDER BY updated_at DESC');
+  res.json({ series: q.rows });
+});
+app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api/')) return next();
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+initDb().then(async () => {
+  if (bot) bot.start({ onStart: info => console.log('Bot polling as @' + info.username) }).catch(console.error);
+  app.listen(PORT, () => console.log('Yupikx Library listening on ' + PORT));
+}).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
