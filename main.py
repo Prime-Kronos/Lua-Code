@@ -504,67 +504,92 @@ def parse_plugin_program(source):
 
 
 async def safe_download_and_send(chat_id, raw_url):
-    """Fetch a direct public media URL with SSRF, redirect, and size protections."""
-    import asyncio, ipaddress, socket
+    """Download supported public video URLs with yt-dlp and send the result to Telegram."""
+    import asyncio, glob, ipaddress, os, socket, tempfile
     from urllib.parse import urlsplit
+    from yt_dlp import YoutubeDL
 
     if not raw_url or len(raw_url) > 2048:
-        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Пришли прямую HTTPS-ссылку на файл после команды."})
+        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Пришли ссылку на видео после команды."})
         return
     try:
         raw_url = raw_url.strip()
         parsed = urlsplit(raw_url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-            raise ValueError("Нужна прямая HTTPS-ссылка без логина и пароля.")
-        host = parsed.hostname.encode("idna").decode("ascii").lower()
-        if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Нужна публичная ссылка на видео.")
+        host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+        allowed_hosts = (
+            "youtube.com", "youtu.be", "tiktok.com", "pin.it", "pinterest.com"
+        )
+        if not any(host == domain or host.endswith("." + domain) for domain in allowed_hosts):
+            raise ValueError("Поддерживаются ссылки YouTube, TikTok и Pinterest.")
+        if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
             raise ValueError("Этот адрес недоступен.")
         loop = asyncio.get_running_loop()
-        infos = await loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        infos = await loop.getaddrinfo(host, 443 if parsed.scheme == "https" else 80, type=socket.SOCK_STREAM)
         addresses = {item[4][0] for item in infos}
         if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
             raise ValueError("Ссылка ведёт на недоступный или приватный адрес.")
-        timeout = httpx.Timeout(20.0, connect=8.0)
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False,
-                                     headers={"User-Agent":"TrySpy-MediaFetcher/1.0"}) as client:
-            async with client.stream("GET", raw_url) as response:
-                if response.status_code != 200:
-                    raise ValueError("Сервер файла не вернул HTTP 200. Перенаправления не поддерживаются.")
-                mime = (response.headers.get("content-type") or "").split(";",1)[0].lower()
-                allowed = mime.startswith(("image/","video/","audio/")) or mime in (
-                    "application/pdf","application/zip","application/octet-stream")
-                if not allowed:
-                    raise ValueError("Это не прямая ссылка на медиафайл. Ссылки на страницы YouTube, TikTok и Pinterest не поддерживаются.")
-                declared = response.headers.get("content-length")
-                if declared and int(declared) > 20 * 1024 * 1024:
-                    raise ValueError("Максимальный размер файла — 20 МБ.")
-                chunks, total = [], 0
-                async for chunk in response.aiter_bytes():
-                    total += len(chunk)
-                    if total > 20 * 1024 * 1024:
-                        raise ValueError("Файл больше лимита 20 МБ.")
-                    chunks.append(chunk)
-                data = b"".join(chunks)
-                if not data:
-                    raise ValueError("Получен пустой файл.")
-                filename = "download"
-                disposition = response.headers.get("content-disposition","")
-                match = re.search(r'filename\*?=(?:UTF-8\'\'|")?([^";]+)', disposition, re.I)
-                if match:
-                    filename = match.group(1).strip().strip('"')
-                filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:100] or "download"
-        async with httpx.AsyncClient(timeout=30.0, trust_env=False) as client:
-            result = await client.post(
-                f"https://api.telegram.org/bot{BOT_TOKEN}/sendDocument",
-                data={"chat_id":str(int(chat_id))},
-                files={"document":(filename, data, mime or "application/octet-stream")}
-            )
-            result.raise_for_status()
-            payload = result.json()
-            if not payload.get("ok"):
-                raise ValueError(payload.get("description","Telegram не принял файл."))
-    except (ValueError, httpx.HTTPError, OSError) as exc:
-        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Не удалось скачать: "+(str(exc)[:350] or "ошибка загрузки")})
+
+        def download_video(folder):
+            output_template = os.path.join(folder, "%(id)s.%(ext)s")
+            options = {
+                "format": "best[filesize<=45M]/best[height<=480]/worst",
+                "max_filesize": 45 * 1024 * 1024,
+                "outtmpl": output_template,
+                "noplaylist": True,
+                "quiet": True,
+                "no_warnings": True,
+                "ignoreerrors": False,
+                "socket_timeout": 20,
+                "retries": 2,
+                "fragment_retries": 2,
+                "concurrent_fragment_downloads": 1,
+                "restrictfilenames": True,
+                "cachedir": False,
+                "overwrites": False,
+            }
+            with YoutubeDL(options) as ydl:
+                info = ydl.extract_info(raw_url, download=True)
+                if not info:
+                    raise ValueError("Платформа не предоставила доступный файл.")
+                candidates = [
+                    path for path in glob.glob(os.path.join(folder, "*"))
+                    if os.path.isfile(path) and not path.endswith((".part", ".ytdl", ".json"))
+                ]
+                if not candidates:
+                    raise ValueError("yt-dlp не создал видеофайл.")
+                path = max(candidates, key=os.path.getsize)
+                size = os.path.getsize(path)
+                if size <= 0:
+                    raise ValueError("Скачанный файл пуст.")
+                if size > 45 * 1024 * 1024:
+                    raise ValueError("Файл больше лимита Telegram — 45 МБ.")
+                return path, str(info.get("title") or "Видео")[:900]
+
+        with tempfile.TemporaryDirectory(prefix="tryspy-yt-dlp-") as folder:
+            path, title = await asyncio.to_thread(download_video, folder)
+            filename = os.path.basename(path)[:120]
+            mime = "video/mp4" if path.lower().endswith(".mp4") else "application/octet-stream"
+            async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=15.0), trust_env=False) as client:
+                with open(path, "rb") as video_file:
+                    response = await client.post(
+                        f"https://api.telegram.org/bot{BOT_TOKEN}/sendDocument",
+                        data={"chat_id":str(int(chat_id)), "caption":title[:1024]},
+                        files={"document":(filename, video_file, mime)}
+                    )
+                response.raise_for_status()
+                result = response.json()
+                if not result.get("ok"):
+                    raise ValueError(result.get("description", "Telegram не принял видео."))
+    except Exception as exc:
+        message = str(exc).replace("\n", " ").strip()
+        if not message or "yt-dlp" in message.lower() and len(message) > 250:
+            message = "Видео недоступно для скачивания. Возможно, платформа ограничила доступ или требуется другой формат."
+        await telegram_call("sendMessage", {
+            "chat_id":int(chat_id),
+            "text":"Не удалось скачать видео: " + message[:350]
+        })
 
 
 async def execute_plugin_command(chat_id, command, args_text=""):
