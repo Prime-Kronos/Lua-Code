@@ -511,7 +511,7 @@ async def webhook(request: Request):
         sender = msg.get("from") or {}
         if (sender.get("username") or "").lower() == ADMIN_USERNAME:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"🛠 <b>TrySpy Super Admin</b> — панель управления сервисом.",
-              "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-coreadmin1"}}]]}})
+              "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/admin?v=20261207-adminfix1"}}]]}})
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Нет доступа."})
     elif chat_id and command == "/start" and start_arg.startswith("media_"):
