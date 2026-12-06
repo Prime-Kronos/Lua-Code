@@ -70,7 +70,7 @@ async def startup():
     if BOT_TOKEN and WEBHOOK_SECRET:
         try:
             result = await telegram_call("setWebhook", {
-                "url": "https://tryspy-business.onrender.com/telegram/webhook",
+                "url": "https://tryspy-business.onrender.com/?v=20261206-plugins2telegram/webhook",
                 "secret_token": WEBHOOK_SECRET,
                 "allowed_updates": ["message", "callback_query", "business_connection", "business_message",
                                     "edited_business_message", "deleted_business_messages"]
@@ -221,7 +221,7 @@ DISCONNECTED_TEXT = (
 def onboarding_keyboard(connected=False):
     if connected:
         return {"inline_keyboard":[[
-            {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/"}}
+            {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-plugins2"}}
         ],[
             {"text":"📖 Как это работает","callback_data":"tryspy_tutorial"}
         ]]}
@@ -327,7 +327,7 @@ async def send_subscription_success(chat_id):
             chat_id,
             "❤️ <b>Спасибо огромное за подписку!</b>\\n\\nПодписка подтверждена, а Telegram Business уже подключён. Теперь можно открыть Mini App 👇",
             {"inline_keyboard":[[
-                {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/"}}
+                {"text":"🚀 Открыть Mini App","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-plugins2"}}
             ],[
                 {"text":"📖 Как это работает","callback_data":"tryspy_tutorial"}
             ]]},
@@ -395,7 +395,7 @@ async def send_activity_notice(owner_id, event_type):
             "text": text,
             "parse_mode": "HTML",
             "reply_markup": {"inline_keyboard": [[
-                {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/"}}
+                {"text": "🚀 Открыть Mini App", "web_app": {"url": "https://tryspy-business.onrender.com/?v=20261206-plugins2"}}
             ]]},
             "disable_web_page_preview": True
         })
@@ -571,7 +571,7 @@ async def webhook(request: Request):
         sender = msg.get("from") or {}
         if (sender.get("username") or "").lower() == ADMIN_USERNAME:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"🛠 <b>TrySpy Super Admin</b> — панель управления сервисом.",
-              "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/admin"}}]]}})
+              "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/?v=20261206-plugins2admin"}}]]}})
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Нет доступа."})
     elif chat_id and (msg.get("chat") or {}).get("type") == "private" and command.startswith("/") and command not in ("/start","/help","/admin"):
