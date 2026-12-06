@@ -94,7 +94,7 @@ async def health():
 
 @app.get("/")
 async def home():
-    return FileResponse("static/index.html")
+    return FileResponse("static/index.html", headers={"Cache-Control":"no-store, no-cache, must-revalidate, max-age=0","Pragma":"no-cache"})
 
 async def telegram_call(method, payload):
     if not BOT_TOKEN:
