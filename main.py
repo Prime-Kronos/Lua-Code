@@ -504,13 +504,15 @@ def parse_plugin_program(source):
 
 
 async def safe_download_and_send(chat_id, raw_url):
-    """Download supported public video URLs with yt-dlp and send the result to Telegram."""
+    """Download public videos from supported platforms, enforcing a strict 50 MB cap."""
     import asyncio, glob, ipaddress, os, socket, tempfile
     from urllib.parse import urlsplit
     from yt_dlp import YoutubeDL
+    from yt_dlp.utils import DownloadError
 
+    MAX_BYTES = 50_000_000  # Telegram Bot API upload ceiling: 50 MB.
     if not raw_url or len(raw_url) > 2048:
-        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Пришли ссылку на видео после команды."})
+        await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Пришли ссылку на видео после команды /dwn."})
         return
     try:
         raw_url = raw_url.strip()
@@ -519,11 +521,13 @@ async def safe_download_and_send(chat_id, raw_url):
             raise ValueError("Нужна публичная ссылка на видео.")
         host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
         allowed_hosts = (
-            "youtube.com", "youtu.be", "tiktok.com", "pin.it", "pinterest.com"
+            "youtube.com", "youtu.be", "youtube-nocookie.com",
+            "tiktok.com", "pin.it", "pinterest.com",
+            "instagram.com", "instagr.am"
         )
         if not any(host == domain or host.endswith("." + domain) for domain in allowed_hosts):
-            raise ValueError("Поддерживаются ссылки YouTube, TikTok и Pinterest.")
-        if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
+            raise ValueError("Поддерживаются только YouTube, TikTok, Instagram и Pinterest.")
+        if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
             raise ValueError("Этот адрес недоступен.")
         loop = asyncio.get_running_loop()
         infos = await loop.getaddrinfo(host, 443 if parsed.scheme == "https" else 80, type=socket.SOCK_STREAM)
@@ -533,10 +537,19 @@ async def safe_download_and_send(chat_id, raw_url):
 
         def download_video(folder):
             output_template = os.path.join(folder, "%(id)s.%(ext)s")
+
+            def enforce_size_limit(progress):
+                downloaded = progress.get("downloaded_bytes") or 0
+                estimated = progress.get("total_bytes") or progress.get("total_bytes_estimate") or 0
+                if downloaded > MAX_BYTES or estimated > MAX_BYTES:
+                    raise DownloadError("Файл превышает лимит 50 МБ.")
+
             options = {
-                "format": "best[filesize<=45M]/best[height<=480]/worst",
+                # Try known-size formats first. If the extractor omits size/height
+                # metadata (common on some Pinterest posts), fall back to best.
+                "format": "best[filesize<=50000000]/best[filesize_approx<=50000000]/best[height<=720]/best",
                 "js_runtimes": {"node": {}},
-                "max_filesize": 45 * 1024 * 1024,
+                "max_filesize": MAX_BYTES,
                 "outtmpl": output_template,
                 "noplaylist": True,
                 "quiet": True,
@@ -549,6 +562,7 @@ async def safe_download_and_send(chat_id, raw_url):
                 "restrictfilenames": True,
                 "cachedir": False,
                 "overwrites": False,
+                "progress_hooks": [enforce_size_limit],
             }
             with YoutubeDL(options) as ydl:
                 info = ydl.extract_info(raw_url, download=True)
@@ -556,23 +570,24 @@ async def safe_download_and_send(chat_id, raw_url):
                     raise ValueError("Платформа не предоставила доступный файл.")
                 candidates = [
                     path for path in glob.glob(os.path.join(folder, "*"))
-                    if os.path.isfile(path) and not path.endswith((".part", ".ytdl", ".json"))
+                    if os.path.isfile(path)
+                    and not path.endswith((".part", ".ytdl", ".json", ".jpg", ".jpeg", ".png", ".webp", ".vtt", ".srt"))
                 ]
                 if not candidates:
-                    raise ValueError("yt-dlp не создал видеофайл.")
+                    raise ValueError("Не удалось получить видеофайл. Возможно, публикация недоступна.")
                 path = max(candidates, key=os.path.getsize)
                 size = os.path.getsize(path)
                 if size <= 0:
                     raise ValueError("Скачанный файл пуст.")
-                if size > 45 * 1024 * 1024:
-                    raise ValueError("Файл больше лимита Telegram — 45 МБ.")
+                if size > MAX_BYTES:
+                    raise ValueError("Файл больше лимита 50 МБ. Выбери видео меньшего размера.")
                 return path, str(info.get("title") or "Видео")[:900]
 
         with tempfile.TemporaryDirectory(prefix="tryspy-yt-dlp-") as folder:
             path, title = await asyncio.to_thread(download_video, folder)
             filename = os.path.basename(path)[:120]
             mime = "video/mp4" if path.lower().endswith(".mp4") else "application/octet-stream"
-            async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=15.0), trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=15.0), trust_env=False) as client:
                 with open(path, "rb") as video_file:
                     response = await client.post(
                         f"https://api.telegram.org/bot{BOT_TOKEN}/sendDocument",
@@ -582,16 +597,23 @@ async def safe_download_and_send(chat_id, raw_url):
                 response.raise_for_status()
                 result = response.json()
                 if not result.get("ok"):
-                    raise ValueError(result.get("description", "Telegram не принял видео."))
+                    description = result.get("description", "Telegram не принял видео.")
+                    if "too big" in description.lower() or "file is too large" in description.lower():
+                        raise ValueError("Telegram отклонил файл: он превышает лимит 50 МБ.")
+                    raise ValueError(description)
     except Exception as exc:
         message = str(exc).replace("\n", " ").strip()
-        if not message or "yt-dlp" in message.lower() and len(message) > 250:
-            message = "Видео недоступно для скачивания. Возможно, платформа ограничила доступ или требуется другой формат."
+        low = message.lower()
+        if "превышает лимит" in low or "больше лимита" in low:
+            message = "Видео больше 50 МБ. Выбери видео меньшего размера."
+        elif "requested format is not available" in low:
+            message = "Не удалось подобрать формат видео. Попробуй другую публикацию или ссылку."
+        elif not message or ("yt-dlp" in low and len(message) > 250):
+            message = "Видео недоступно: платформа могла ограничить доступ, публикация может быть закрытой или требовать авторизации."
         await telegram_call("sendMessage", {
             "chat_id":int(chat_id),
             "text":"Не удалось скачать видео: " + message[:350]
         })
-
 
 async def execute_plugin_command(chat_id, command, args_text=""):
     async with pool.acquire() as c:
