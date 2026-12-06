@@ -1,4 +1,4 @@
-import os, json, hmac, hashlib, time, uuid, base64, re
+import os, json, hmac, hashlib, time, uuid, base64, re, ast
 from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
 import asyncpg, httpx
 from fastapi import FastAPI, Request, HTTPException
@@ -455,6 +455,58 @@ async def send_saved_media_to_owner(owner_chat_id, token):
     return False
 
 
+
+def parse_plugin_program(source):
+    """Accept a deliberately tiny Python command format; never execute uploaded code."""
+    try:
+        tree = ast.parse(source, mode="exec")
+    except SyntaxError as exc:
+        raise ValueError(f"Синтаксическая ошибка в строке {exc.lineno or '?'}")
+    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.AsyncFunctionDef):
+        raise ValueError("Файл должен содержать только async def run(ctx):")
+    fn = tree.body[0]
+    if fn.name != "run" or fn.decorator_list or fn.args.args and [a.arg for a in fn.args.args] != ["ctx"] or fn.args.vararg or fn.args.kwarg or fn.args.kwonlyargs or fn.args.defaults:
+        raise ValueError("Используй точную сигнатуру async def run(ctx):")
+    if not fn.body or len(fn.body) > 10:
+        raise ValueError("В run(ctx) должно быть от 1 до 10 ответов ctx.reply().")
+    replies = []
+    for stmt in fn.body:
+        if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Await):
+            raise ValueError("Разрешены только строки вида await ctx.reply('текст')")
+        call = stmt.value.value
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name) or call.func.value.id != "ctx" or call.func.attr != "reply" or call.keywords or len(call.args) != 1:
+            raise ValueError("Разрешён только вызов await ctx.reply('текст')")
+        try:
+            value = ast.literal_eval(call.args[0])
+        except Exception:
+            raise ValueError("Аргумент ctx.reply должен быть обычной строкой в кавычках")
+        if not isinstance(value, str) or not value.strip() or len(value) > 4096:
+            raise ValueError("Текст ответа должен быть от 1 до 4096 символов")
+        replies.append(value)
+    return replies
+
+
+async def execute_plugin_command(chat_id, command):
+    async with pool.acquire() as c:
+        row = await c.fetchrow(
+            "SELECT id,name,file_data FROM plugins WHERE trigger=$1 AND enabled=TRUE",
+            command
+        )
+    if not row:
+        return False
+    try:
+        source = bytes(row["file_data"]).decode("utf-8")
+        replies = parse_plugin_program(source)
+        for reply_text in replies:
+            await telegram_call("sendMessage", {"chat_id":int(chat_id), "text":reply_text})
+    except Exception as exc:
+        print("TrySpy plugin failed:", int(row["id"]), type(exc).__name__)
+        await telegram_call("sendMessage", {
+            "chat_id":int(chat_id),
+            "text":"⚠️ Плагин временно не выполнился. Проверь его Python-файл в Admin Panel."
+        })
+    return True
+
 @app.post("/telegram/webhook")
 async def webhook(request: Request):
     if not pool or not WEBHOOK_SECRET:
@@ -516,6 +568,10 @@ async def webhook(request: Request):
               "parse_mode":"HTML","reply_markup":{"inline_keyboard":[[{"text":"Открыть Admin Panel","web_app":{"url":"https://tryspy-business.onrender.com/admin"}}]]}})
         else:
             await telegram_call("sendMessage", {"chat_id":chat_id,"text":"Нет доступа."})
+    elif chat_id and (msg.get("chat") or {}).get("type") == "private" and command.startswith("/") and command not in ("/start","/help","/admin"):
+        handled = await execute_plugin_command(int(chat_id), command)
+        if not handled:
+            await telegram_call("sendMessage", {"chat_id":int(chat_id),"text":"Команда не найдена или плагин отключён."})
     elif chat_id and command == "/start" and start_arg.startswith("media_"):
         ok, missing = await is_subscribed(chat_id)
         if not ok:
@@ -869,6 +925,8 @@ async def admin_add_plugin(request: Request):
     if not data or len(data)>262144: raise HTTPException(400,"Файл должен быть размером до 256 КБ")
     try: data.decode("utf-8")
     except UnicodeDecodeError: raise HTTPException(400,"Python-файл должен быть в UTF-8")
+    try: parse_plugin_program(data.decode("utf-8"))
+    except ValueError as exc: raise HTTPException(400,str(exc))
     async with pool.acquire() as c:
         try: row=await c.fetchrow("INSERT INTO plugins(name,trigger,description,filename,file_data) VALUES($1,$2,$3,$4,$5) RETURNING id",name,trigger,description,filename,data)
         except asyncpg.UniqueViolationError: raise HTTPException(409,"Этот триггер уже занят")
