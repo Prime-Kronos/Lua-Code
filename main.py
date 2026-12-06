@@ -1,4 +1,4 @@
-import os, json, hmac, hashlib, time, uuid
+import os, json, hmac, hashlib, time, uuid, base64, re
 from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
 import asyncpg, httpx
 from fastapi import FastAPI, Request, HTTPException
@@ -50,6 +50,11 @@ async def startup():
         CREATE TABLE IF NOT EXISTS required_channels(
           chat_id BIGINT PRIMARY KEY, username TEXT, title TEXT NOT NULL,
           invite_url TEXT, added_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+        CREATE TABLE IF NOT EXISTS plugins(
+          id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, trigger TEXT NOT NULL UNIQUE,
+          description TEXT NOT NULL DEFAULT '', filename TEXT NOT NULL, file_data BYTEA NOT NULL,
+          enabled BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
         """)
         await c.execute("""INSERT INTO bot_users(user_id,username,first_name,last_name)
           SELECT owner_user_id,NULL,NULL,NULL FROM business_connections WHERE owner_user_id IS NOT NULL
@@ -832,6 +837,56 @@ async def admin_remove_channel(chat_id: int, request: Request):
     admin_user(request)
     async with pool.acquire() as c:
         await c.execute("DELETE FROM required_channels WHERE chat_id=$1",chat_id)
+    return {"ok":True}
+
+@app.get("/api/plugins")
+async def list_public_plugins(request: Request):
+    user=verify_init_data(request.headers.get("X-Telegram-Init-Data",""))
+    await require_subscription(int(user["id"]))
+    async with pool.acquire() as c:
+        rows=await c.fetch("SELECT id,name,trigger,description FROM plugins WHERE enabled=TRUE ORDER BY name")
+    return {"plugins":[dict(r) for r in rows]}
+
+@app.get("/api/admin/plugins")
+async def admin_plugins(request: Request):
+    admin_user(request)
+    async with pool.acquire() as c:
+        rows=await c.fetch("SELECT id,name,trigger,description,filename,enabled,octet_length(file_data) AS file_size,created_at FROM plugins ORDER BY created_at DESC")
+    return {"plugins":[{"id":r["id"],"name":r["name"],"trigger":r["trigger"],"description":r["description"],"filename":r["filename"],"enabled":r["enabled"],"file_size":r["file_size"],"created_at":r["created_at"].isoformat()} for r in rows]}
+
+@app.post("/api/admin/plugins")
+async def admin_add_plugin(request: Request):
+    admin_user(request)
+    body=await request.json()
+    name=str(body.get("name","")).strip(); trigger=str(body.get("trigger","")).strip()
+    description=str(body.get("description","")).strip(); filename=str(body.get("filename","")).strip()
+    if not name or len(name)>60: raise HTTPException(400,"Название: от 1 до 60 символов")
+    if not re.fullmatch(r"/[A-Za-z0-9_]{2,32}",trigger): raise HTTPException(400,"Триггер должен выглядеть как /command")
+    if len(description)>500: raise HTTPException(400,"Описание не должно превышать 500 символов")
+    if not filename.lower().endswith(".py") or "/" in filename or "\\\\" in filename: raise HTTPException(400,"Разрешены только файлы .py")
+    try: data=base64.b64decode(str(body.get("file_base64","")),validate=True)
+    except Exception: raise HTTPException(400,"Некорректный файл")
+    if not data or len(data)>262144: raise HTTPException(400,"Файл должен быть размером до 256 КБ")
+    try: data.decode("utf-8")
+    except UnicodeDecodeError: raise HTTPException(400,"Python-файл должен быть в UTF-8")
+    async with pool.acquire() as c:
+        try: row=await c.fetchrow("INSERT INTO plugins(name,trigger,description,filename,file_data) VALUES($1,$2,$3,$4,$5) RETURNING id",name,trigger,description,filename,data)
+        except asyncpg.UniqueViolationError: raise HTTPException(409,"Этот триггер уже занят")
+    return {"ok":True,"id":row["id"]}
+
+@app.patch("/api/admin/plugins/{plugin_id}")
+async def admin_toggle_plugin(plugin_id:int,request:Request):
+    admin_user(request); body=await request.json(); enabled=body.get("enabled")
+    if not isinstance(enabled,bool): raise HTTPException(400,"Нужно указать enabled")
+    async with pool.acquire() as c: result=await c.execute("UPDATE plugins SET enabled=$1,updated_at=NOW() WHERE id=$2",enabled,plugin_id)
+    if result.endswith("0"): raise HTTPException(404,"Плагин не найден")
+    return {"ok":True,"enabled":enabled}
+
+@app.delete("/api/admin/plugins/{plugin_id}")
+async def admin_delete_plugin(plugin_id:int,request:Request):
+    admin_user(request)
+    async with pool.acquire() as c: result=await c.execute("DELETE FROM plugins WHERE id=$1",plugin_id)
+    if result.endswith("0"): raise HTTPException(404,"Плагин не найден")
     return {"ok":True}
 
 @app.post("/api/admin/broadcast")
