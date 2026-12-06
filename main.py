@@ -70,7 +70,7 @@ async def startup():
     if BOT_TOKEN and WEBHOOK_SECRET:
         try:
             result = await telegram_call("setWebhook", {
-                "url": "https://tryspy-business.onrender.com/?v=20261206-plugins2telegram/webhook",
+                "url": "https://tryspy-business.onrender.com/telegram/webhook",
                 "secret_token": WEBHOOK_SECRET,
                 "allowed_updates": ["message", "callback_query", "business_connection", "business_message",
                                     "edited_business_message", "deleted_business_messages"]
