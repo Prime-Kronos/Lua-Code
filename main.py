@@ -457,6 +457,20 @@ async def webhook(request: Request):
     if request.headers.get("X-Telegram-Bot-Api-Secret-Token") != WEBHOOK_SECRET:
         raise HTTPException(403, "Invalid webhook secret")
     u = await request.json()
+    # Privacy-safe diagnostics: update categories only; never log message content,
+    # media bytes, usernames, or chat/user identifiers.
+    update_kinds = [k for k in ("business_connection", "business_message",
+        "edited_business_message", "deleted_business_messages", "message",
+        "callback_query") if k in u]
+    for update_key in ("business_message", "edited_business_message"):
+        item = u.get(update_key)
+        if isinstance(item, dict):
+            media_kinds = [k for k in ("photo", "video", "animation", "document",
+                "sticker", "video_note", "voice", "audio") if k in item]
+            print("TrySpy update:", update_key, "media:", ",".join(media_kinds) or "none")
+    if not any(k in u for k in ("business_message", "edited_business_message",
+                                "deleted_business_messages", "business_connection")):
+        print("TrySpy update:", ",".join(update_kinds) or "other")
     # Bot onboarding and tutorial callbacks.
     msg = u.get("message") or {}
     chat_id = (msg.get("chat") or {}).get("id")
