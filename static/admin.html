@@ -15,7 +15,7 @@
 <button class="nav" data-page="users"><span>♙</span>Пользователи</button>
 <button class="nav" data-page="channels"><span>◉</span>Обязательная подписка</button>
 <button class="nav" data-page="broadcast"><span>✉</span>Рассылка</button>
-<button class="nav" data-page="plugins"><span>◇</span>Плагины</button>
+
 </aside>
 <main class="main">
 <section id="page-overview">
@@ -41,11 +41,7 @@
 <div class="pagehead"><div><h2>Рассылка</h2><p>Отправка объявления пользователям бота.</p></div></div>
 <div class="panel"><h3>Новое сообщение</h3><p class="sub">Обычный текст, до 4096 символов. Сообщение получат пользователи, которые запускали бота.</p><textarea id="broadcast-text" class="field" maxlength="4096" placeholder="Напиши сообщение для пользователей TrySpy…"></textarea><div class="row" style="justify-content:space-between;margin-top:12px"><small id="chars" style="color:var(--muted)">0 / 4096</small><button id="send-broadcast" class="btn" onclick="sendBroadcast()">Отправить рассылку</button></div><div id="broadcast-result" class="notice hidden"></div></div>
 </section>
-<section id="page-plugins" class="hidden">
-<div class="pagehead"><div><h2>Плагины</h2><p>Загрузка и управление командами, работающими только в личном чате бота.</p></div><button class="refresh" onclick="loadPlugins()">↻ Обновить</button></div>
-<div class="panel"><h3>Добавить Python-плагин</h3><p class="sub">Файл .py до 256 КБ. Поддерживается ограниченный безопасный формат: async def run(ctx) и вызовы ctx.reply("текст"). Произвольный Python-код не исполняется.</p><div class="row"><input id="plugin-name" class="field grow" placeholder="Название плагина"><input id="plugin-trigger" class="field" placeholder="/dw"><input id="plugin-file" class="field" type="file" accept=".py"></div><textarea id="plugin-description" class="field" style="margin-top:10px" placeholder="Описание плагина"></textarea><div class="row" style="margin-top:12px"><button id="plugin-upload" class="btn" onclick="uploadPlugin()">Загрузить плагин</button></div></div>
-<div class="panel"><h3>Установленные плагины</h3><p class="sub">Включай, отключай или удаляй плагины. После включения команда доступна в личном чате с ботом.</p><div id="plugins-list"><div class="loading">Загрузка…</div></div></div>
-</section>
+
 </main></div></div><div id="toast" class="toast"></div>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
@@ -53,7 +49,7 @@ const initData=tg?.initData||"";
 const $=id=>document.getElementById(id);
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData,...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.detail||"Ошибка запроса");return data}
 function toast(t){$("toast").textContent=t;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600)}
-function showPage(name){document.querySelectorAll("[id^=page-]").forEach(x=>x.classList.add("hidden"));$("page-"+name).classList.remove("hidden");document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===name));if(name==="users")loadUsers();if(name==="channels")loadChannels();if(name==="plugins")loadPlugins()}
+function showPage(name){document.querySelectorAll("[id^=page-]").forEach(x=>x.classList.add("hidden"));$("page-"+name).classList.remove("hidden");document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===name));if(name==="users")loadUsers();if(name==="channels")loadChannels()}
 document.querySelectorAll(".nav").forEach(x=>x.addEventListener("click",()=>showPage(x.dataset.page)));
 async function loadOverview(){const d=await api("/api/admin/overview");$("s-users").textContent=d.users;$("s-connections").textContent=d.connections;$("s-events").textContent=d.events;$("s-channels").textContent=d.channels}
 async function loadUsers(){const q=encodeURIComponent($("user-q").value.trim());const d=await api("/api/admin/users?q="+q);$("users-body").innerHTML=d.users.length?d.users.map(u=>'<tr><td><b>'+esc((u.first_name||"")+" "+(u.last_name||""))+'</b><br><small style="color:#8791a3">'+(u.username?"@"+esc(u.username):"Без username")+'</small></td><td>'+u.id+'</td><td><span class="pill '+(u.connected?"":"off")+'">'+(u.connected?"Подключён":"Нет")+'</span></td><td>'+new Date(u.last_seen).toLocaleString("ru-RU")+'</td></tr>').join(""):'<tr><td colspan="4" class="empty">Пользователей пока нет</td></tr>'}
