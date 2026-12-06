@@ -15,6 +15,7 @@
 <button class="nav" data-page="users"><span>♙</span>Пользователи</button>
 <button class="nav" data-page="channels"><span>◉</span>Обязательная подписка</button>
 <button class="nav" data-page="broadcast"><span>✉</span>Рассылка</button>
+<button class="nav" data-page="plugins"><span>◇</span>Плагины</button>
 </aside>
 <main class="main">
 <section id="page-overview">
@@ -39,6 +40,11 @@
 <section id="page-broadcast" class="hidden">
 <div class="pagehead"><div><h2>Рассылка</h2><p>Отправка объявления пользователям бота.</p></div></div>
 <div class="panel"><h3>Новое сообщение</h3><p class="sub">Обычный текст, до 4096 символов. Сообщение получат пользователи, которые запускали бота.</p><textarea id="broadcast-text" class="field" maxlength="4096" placeholder="Напиши сообщение для пользователей TrySpy…"></textarea><div class="row" style="justify-content:space-between;margin-top:12px"><small id="chars" style="color:var(--muted)">0 / 4096</small><button id="send-broadcast" class="btn" onclick="sendBroadcast()">Отправить рассылку</button></div><div id="broadcast-result" class="notice hidden"></div></div>
+</section>
+<section id="page-plugins" class="hidden">
+<div class="pagehead"><div><h2>Плагины</h2><p>Загрузка и управление командами, работающими только в личном чате бота.</p></div><button class="refresh" onclick="loadPlugins()">↻ Обновить</button></div>
+<div class="panel"><h3>Добавить Python-плагин</h3><p class="sub">Файл .py до 256 КБ. Поддерживается ограниченный безопасный формат: async def run(ctx) и вызовы ctx.reply("текст"). Произвольный Python-код не исполняется.</p><div class="row"><input id="plugin-name" class="field grow" placeholder="Название плагина"><input id="plugin-trigger" class="field" placeholder="/dw"><input id="plugin-file" class="field" type="file" accept=".py"></div><textarea id="plugin-description" class="field" style="margin-top:10px" placeholder="Описание плагина"></textarea><div class="row" style="margin-top:12px"><button id="plugin-upload" class="btn" onclick="uploadPlugin()">Загрузить плагин</button></div></div>
+<div class="panel"><h3>Установленные плагины</h3><p class="sub">Включай, отключай или удаляй плагины. После включения команда доступна в личном чате с ботом.</p><div id="plugins-list"><div class="loading">Загрузка…</div></div></div>
 </section>
 </main></div></div><div id="toast" class="toast"></div>
 <script>
