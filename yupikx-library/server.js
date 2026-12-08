@@ -143,7 +143,7 @@ app.get('/api/catalog', async (_req, res) => {
     COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
     FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
     FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN seasons se ON se.series_id=s.id
-    GROUP BY s.id ORDER BY s.featured DESC, s.updated_at DESC`);
+    GROUP BY s.id,c.title ORDER BY s.featured DESC, s.updated_at DESC`);
   res.json({ series: rows, catalogs: catalogs.rows });
 });
 app.get('/api/series/:slug', async (req, res) => {
