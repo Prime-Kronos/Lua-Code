@@ -6,3 +6,15 @@
 .admin-form input,.admin-form select,.admin-form textarea,.login-panel input{border-radius:0;background:#141013}
 .admin-tabs button{border-radius:0}
 .admin-tabs button.active{color:#ff6256;background:rgba(228,72,60,.13)}
+
+/* Admin panel refinements */
+.admin-head-actions{display:flex;align-items:center;gap:9px}
+.admin-head-actions .outline-btn{min-height:39px;border-radius:10px;cursor:pointer;transition:transform .18s,border-color .18s,background .18s}
+.admin-head-actions .outline-btn:hover{transform:translateY(-1px);border-color:rgba(255,75,60,.55);background:rgba(228,72,60,.09)}
+.admin-tabs button{border:1px solid transparent;border-radius:10px;transition:background .18s,border-color .18s,color .18s}
+.admin-tabs button.active{border-color:rgba(228,72,60,.28);color:#ff6256;background:rgba(228,72,60,.13)}
+.admin-form button.primary-btn,.login-panel button.primary-btn{justify-content:center;border-radius:12px;cursor:pointer}
+.import-actions button{cursor:pointer;transition:transform .18s,border-color .18s,background .18s}
+.import-actions button:hover{transform:translateY(-1px);border-color:rgba(255,75,60,.5);background:rgba(228,72,60,.12)}
+.admin-form select{min-height:43px}
+@media(max-width:650px){.admin-head-actions{gap:6px}.admin-head-actions .outline-btn{padding:9px 10px}.admin-pill{font-size:8px}.import-actions{flex-wrap:wrap}.import-actions button{flex:1}}
