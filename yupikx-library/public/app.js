@@ -19,7 +19,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 tg?.ready(); tg?.expand();
 
 /* Mandatory first-visit agreement gate */
-const TERMS_VERSION='2026-12-08-v2';
+const TERMS_VERSION='2026-12-08-v3';
 const termsOverlay=$('#yxTerms'),termsCheck=$('#yxAgeConfirm'),termsAccept=$('#yxTermsAccept');
 const lockedSurfaces=[document.querySelector('.app-shell'),document.querySelector('.mobile-nav')].filter(Boolean);
 let termsAccepted=false;
