@@ -160,11 +160,43 @@ if (bot) {
     catch(e){console.warn('Subscription check failed:',e.description||e.message);return {required:true,subscribed:false,channel,unavailable:true};}
   }
   bot.command('start',async ctx=>{
-    await saveUser(ctx.from);const sub=await subscriptionState(ctx.from.id);
-    if(sub.required&&!sub.subscribed){const kb=new InlineKeyboard().url('📢 Подписаться на канал','https://t.me/'+sub.channel).row().text('🔄 Проверить подписку','check_yupikx_sub');
-      return ctx.reply('🦉 Добро пожаловать в Yupikx Library!\n\nЗдесь удобно находить сериалы, открывать каталог и получать серии прямо в Telegram. Бот помогает запускать библиотеку и присылает запрошенные серии и важные обновления.\n\nЧтобы продолжить, подпишитесь на @'+sub.channel+' и нажмите «Проверить подписку».',{reply_markup:kb});}
-    const kb=new InlineKeyboard();if(APP_URL)kb.webApp('🦉 Открыть Yupikx Library',APP_URL);kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');
-    await ctx.reply('🦉 Добро пожаловать в Yupikx Library!\n\nВаша библиотека сериалов в одном месте. Открывайте каталог, добавляйте понравившиеся проекты в избранное и получайте серии прямо в Telegram.\n\nБот нужен для удобного доступа к библиотеке, получения серий и уведомлений. Новости и обновления публикуются в официальном канале @Yupikex_tg.',{reply_markup:kb});
+    await saveUser(ctx.from);
+    const sub=await subscriptionState(ctx.from.id);
+    if(sub.required&&!sub.subscribed){
+      const kb=new InlineKeyboard()
+        .url('📢 Подписаться на канал','https://t.me/'+sub.channel)
+        .row()
+        .text('↻ Проверить подписку','check_yupikx_sub');
+      const message=`<b>YUPIKX LIBRARY</b>
+
+Добро пожаловать!
+
+<blockquote>Каталог сериалов, избранное и новые серии — в одном месте.</blockquote>
+
+Чтобы открыть библиотеку, подпишитесь на <b>@${sub.channel}</b>, затем нажмите «Проверить подписку».
+
+Бот нужен для запуска библиотеки, получения запрошенных серий и уведомлений.`;
+      return ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
+    }
+    const kb=new InlineKeyboard();
+    if(APP_URL)kb.webApp('🦉 Открыть библиотеку',APP_URL);
+    kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');
+    const message=`<b>YUPIKX LIBRARY</b>
+
+Добро пожаловать в библиотеку!
+
+<blockquote>Сериалы, избранное и получение доступных серий — в одном месте.</blockquote>
+
+<b>Как это работает</b>
+1. Откройте каталог и выберите сериал.
+2. Добавьте понравившиеся проекты в избранное.
+3. Запросите доступную серию — бот отправит её вам в Telegram.
+
+<b>Зачем нужен бот?</b>
+Через него открывается библиотека, приходят запрошенные серии и важные уведомления.
+
+Новости и обновления публикуются в <a href="https://t.me/Yupikex_tg">официальном канале Yupikx</a>.`;
+    await ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
   });
   bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp('🦉 Открыть Yupikx Library',APP_URL);kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
   bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
