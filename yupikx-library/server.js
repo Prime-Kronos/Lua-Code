@@ -180,7 +180,7 @@ if (bot) {
     }
     const kb=new InlineKeyboard();
     if(APP_URL)kb.webApp('🦉 Открыть библиотеку',APP_URL);
-    kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');
+    kb.url('💬 Чат Yupikx','https://t.me/c/1481416214/419965').row().url('📢 Официальный канал','https://t.me/Yupikex_tg');
     const message=`<b>YUPIKX LIBRARY</b>
 
 Добро пожаловать в библиотеку!
@@ -196,7 +196,7 @@ if (bot) {
 Через него открывается библиотека, приходят запрошенные серии и важные уведомления.
 
 Новости и обновления публикуются в <a href="https://t.me/Yupikex_tg">официальном канале Yupikx</a>.`;
-    await ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
+    if(process.env.WELCOME_PHOTO_URL){await ctx.replyWithPhoto(process.env.WELCOME_PHOTO_URL,{caption:message,reply_markup:kb,parse_mode:'HTML'});}else{await ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});}
   });
   bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp('🦉 Открыть Yupikx Library',APP_URL);kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
   bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
