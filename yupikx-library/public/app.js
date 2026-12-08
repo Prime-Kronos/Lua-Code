@@ -27,7 +27,9 @@ function playYupikxIntro(){
   const dot=screen.querySelector('.yx-intro-word i');
   const caption=screen.querySelector('.yx-intro-caption');
   const bar=screen.querySelector('.yx-intro-line');
-  const finish=()=>{screen.classList.add('is-leaving');screen.style.transition='opacity .65s ease,filter .65s ease';screen.style.opacity='0';screen.style.filter='blur(8px)';setTimeout(()=>screen.remove(),700)};
+  let finished=false;
+  const finish=()=>{if(finished)return;finished=true;screen.classList.add('is-leaving');screen.style.transition='opacity .35s ease';screen.style.opacity='0';setTimeout(()=>screen.remove(),380)};
+  setTimeout(finish,3200);
   if(window.gsap){
     const tl=gsap.timeline({defaults:{ease:'power3.out'},onComplete:()=>setTimeout(finish,260)});
     tl.to(bar,{opacity:1,duration:.2},0)
@@ -47,7 +49,7 @@ function poster(s){return s.poster_url?'<img loading="lazy" src="'+escapeHtml(s.
 function escapeHtml(v=''){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function card(s){return '<article class="series-card" data-id="'+s.id+'"><div class="poster">'+poster(s)+'<span class="poster-badge">'+escapeHtml(s.status||'КОЛЛЕКЦИЯ').toUpperCase()+'</span><button class="favorite-btn" data-fav="'+s.id+'" aria-label="Добавить в избранное">'+icon('heart')+'</button></div><div class="card-meta"><h3>'+escapeHtml(s.title)+'</h3><p>'+[s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join('  /  ')+'</p></div></article>'}
 async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData,...opts.headers}});if(!r.ok){let e={};try{e=await r.json()}catch{}throw new Error(e.error||'Не удалось выполнить запрос')}return r.json()}
-async function load(){try{const data=await api('/api/catalog');allSeries=data.series||[];render()}catch(e){$('#featuredGrid').innerHTML='<div class="empty-state">Не удалось загрузить библиотеку. Попробуйте обновить страницу чуть позже.</div>';console.error(e)}}
+async function load(){try{const data=await api('/api/catalog');allSeries=data.series||[];allCatalogs=data.catalogs||[];render()}catch(e){$('#featuredGrid').innerHTML='<div class="empty-state">Не удалось загрузить библиотеку. Попробуйте обновить страницу чуть позже.</div>';console.error(e)}}
 function render(){const featured=allSeries.filter(s=>s.featured).concat(allSeries.filter(s=>!s.featured)).slice(0,4);$('#featuredGrid').innerHTML=featured.length?featured.map(card).join(''):'<div class="empty-state">Скоро здесь появятся первые истории. Загляните немного позже!</div>';$('#latestGrid').innerHTML=allSeries.slice(0,5).map(card).join('');renderCategoryFilters();renderCatalog();animate()}
 function renderCategoryFilters(){const el=$('#categoryFilters');if(!el)return;const cats=[{id:'all',title:'Все каталоги'},...allCatalogs];el.innerHTML=cats.map(c=>'<button class="category-chip '+(String(selectedCatalog)===String(c.id)?'active':'')+'" data-category="'+c.id+'">'+escapeHtml(c.title)+'</button>').join('');el.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{selectedCatalog=b.dataset.category;renderCategoryFilters();renderCatalog()}))}
 function renderCatalog(){let list=selectedCatalog==='all'?[...allSeries]:allSeries.filter(s=>String(s.catalog_id)===String(selectedCatalog));const sort=$('#sortSelect')?.value;if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'ru'));if(sort==='newest')list.reverse();$('#catalogGrid').innerHTML=list.map(card).join('')||'<div class="empty-state">В этом каталоге пока нет сериалов.</div>';$('#catalogCount').textContent=list.length+' материалов';bindCards()}
