@@ -75,3 +75,9 @@
 .danger-btn{border:1px solid rgba(255,93,80,.32);background:rgba(228,72,60,.12);color:#ff8278;border-radius:9px;padding:9px 11px;font-size:10px;font-weight:800;white-space:nowrap;cursor:pointer}
 .danger-btn:active{transform:scale(.97)}
 @media(max-width:650px){.manage-row,.series-row,.catalog-admin-item{align-items:flex-start;flex-wrap:wrap}.manage-row .danger-btn,.series-row .danger-btn{margin-left:auto}}
+
+
+/* Direct Cloudflare R2 video upload */
+.upload-field{display:flex;flex-direction:column;gap:9px;padding:15px;border:1px dashed rgba(228,72,60,.42);border-radius:12px;background:rgba(228,72,60,.055);color:var(--text);font-size:12px;font-weight:800}
+.upload-field input{padding:10px;background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:11px}
+.upload-status{font-size:11px;color:var(--muted);line-height:1.5;padding:0 3px}
