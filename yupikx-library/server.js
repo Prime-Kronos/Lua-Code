@@ -324,7 +324,7 @@ app.get('/api/admin/overview',adminAuth,async(_req,res)=>{
 });
 app.get('/api/admin/settings',adminAuth,async(_req,res)=>{const q=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');res.json({required_channel:q.rows[0]?.required_channel||''});});
 app.put('/api/admin/settings',adminAuth,async(req,res)=>{
- const channel=String(req.body?.required_channel||'').trim().replace(/^@/,'').replace(/^https?:\\/\\/(www\\.)?t\\.me\\//i,'').replace(/\\/$/,'');
+ const channel=String(req.body?.required_channel||'').trim().replace(/^@/,'').replace(/^https?:\/\/(www\.)?t\.me\//i,'').replace(/\/$/,'');
  if(channel&&!/^[a-zA-Z0-9_]{5,32}$/.test(channel))return res.status(400).json({error:'Укажите публичный @username, например Yupikex_tg.'});
  if(channel){try{await bot.api.getChat('@'+channel);}catch{return res.status(400).json({error:'Канал не найден. Проверьте @username и добавьте бота администратором канала.'});}}
  await pool.query('UPDATE app_settings SET required_channel=$1,updated_at=NOW() WHERE id=1',[channel]);res.json({ok:true,required_channel:channel});
