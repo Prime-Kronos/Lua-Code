@@ -10,6 +10,7 @@ const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const APP_URL = process.env.APP_URL || '';
 const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'Yupikex_tg').replace(/^@/, '').toLowerCase();
 const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined });
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
@@ -173,8 +174,8 @@ app.get('/api/favorites', telegramAuth, async (req, res) => {
   res.json({ series: q.rows });
 });
 app.post('/api/admin/login', async (req, res) => {
-  const { password } = req.body || {};
-  if (!ADMIN_PASSWORD || ADMIN_PASSWORD.startsWith('SET_') || password !== ADMIN_PASSWORD)
+  const { username, password } = req.body || {};
+  if (!ADMIN_USERNAME || !ADMIN_PASSWORD || username !== ADMIN_USERNAME || password !== ADMIN_PASSWORD)
     return res.status(401).json({ error: 'Admin access is not configured or password is incorrect.' });
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { expires: Date.now() + 12 * 60 * 60 * 1000 });
