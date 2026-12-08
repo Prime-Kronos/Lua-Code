@@ -520,3 +520,56 @@ body.yx-terms-open .app-shell,body.yx-terms-open .mobile-nav{pointer-events:none
 }
 @media(max-height:720px){.yx-terms-card{max-height:98dvh}.yx-terms-hero{padding-top:14px;padding-bottom:10px}.yx-terms-hero h1{font-size:27px}.yx-terms-age{margin-top:10px}.yx-terms-footer{padding-top:10px;padding-bottom:11px}}
 @media(prefers-reduced-motion:reduce){.yx-terms-accept,.yx-terms-chevron{transition:none}}
+
+
+/* Yupikx terms refresh: calmer typography, clearer hierarchy and readable legal copy */
+.yx-terms-card{width:min(590px,100%);max-height:min(94dvh,850px);border-radius:22px;background:#171318;border:1px solid rgba(255,255,255,.11);box-shadow:0 28px 90px rgba(0,0,0,.58)}
+.yx-terms-top{padding:15px 21px}
+.yx-terms-logo{border-radius:12px}
+.yx-terms-brand-copy{font-size:10px;letter-spacing:.09em}
+.yx-terms-brand-copy small{font-size:8px;letter-spacing:.08em}
+.yx-terms-status{font-size:8px;letter-spacing:.04em}
+.yx-terms-hero{padding:22px 24px 17px}
+.yx-terms-overline{font-size:9px;letter-spacing:.12em;color:#ff8178}
+.yx-terms-hero h1{font-size:clamp(30px,5vw,39px);letter-spacing:-.055em;line-height:1.04;margin:13px 0 10px}
+.yx-terms-hero>p{font-size:12px;line-height:1.65;color:#b7abb2;max-width:460px}
+.yx-terms-age{margin-top:17px;border-radius:12px;padding:12px 13px;background:rgba(228,72,60,.075)}
+.yx-terms-age b{font-size:12px}.yx-terms-age small{font-size:10px;line-height:1.5}
+.yx-terms-document{margin:0 24px;border-radius:13px;background:#1c171d}
+.yx-terms-document-head{padding:13px 15px}
+.yx-terms-document-head>span:first-child{display:grid;gap:4px}
+.yx-terms-document-head b{font-size:12px;letter-spacing:0}
+.yx-terms-document-head small{font-size:9px;letter-spacing:0;color:#9c9098}
+.yx-terms-doc-count{font:700 8px Manrope,sans-serif;letter-spacing:.06em}
+.yx-terms-accordion{padding:4px 15px;max-height:clamp(130px,24dvh,225px)}
+.yx-terms-item summary{min-height:44px;gap:12px}
+.yx-terms-index{font:700 10px Manrope,sans-serif;color:#ff8178}
+.yx-terms-item summary b{font-size:11px;font-weight:700}
+.yx-terms-copy{padding:0 8px 14px 27px}
+.yx-terms-copy p{font-size:10.5px;line-height:1.7;color:#b8adb4;margin:0 0 9px}
+.yx-terms-copy a{color:#ff8c83;text-decoration:underline;text-underline-offset:3px}
+.yx-terms-footer{padding:15px 24px 17px}
+.yx-terms-check{gap:11px;font-size:11px}
+.yx-terms-checkmark{border-radius:5px}
+.yx-terms-check small{font-size:10px;color:#a99da5}
+.yx-terms-accept{border-radius:10px;padding:14px 16px;font-size:11px;letter-spacing:.07em;box-shadow:none}
+.yx-terms-footer-note{font-size:7px;letter-spacing:.07em}
+@media(max-width:520px){
+ .yx-terms-overlay{padding:8px}
+ .yx-terms-card{max-height:96dvh;border-radius:18px}
+ .yx-terms-top{padding:12px 14px}
+ .yx-terms-hero{padding:17px 16px 13px}
+ .yx-terms-hero h1{font-size:31px}
+ .yx-terms-hero>p{font-size:10.5px}
+ .yx-terms-age{margin-top:12px;padding:10px}
+ .yx-terms-age b{font-size:10.5px}.yx-terms-age small{font-size:9px}
+ .yx-terms-document{margin:0 13px}
+ .yx-terms-document-head{padding:11px 12px}
+ .yx-terms-accordion{max-height:24dvh;padding:3px 11px}
+ .yx-terms-item summary{min-height:40px}
+ .yx-terms-item summary b{font-size:10px}
+ .yx-terms-copy{padding:0 4px 11px 24px}
+ .yx-terms-copy p{font-size:9.5px;line-height:1.65}
+ .yx-terms-footer{padding:12px 15px 13px}
+ .yx-terms-check{font-size:10px}.yx-terms-check small{font-size:9px}
+}
