@@ -16,6 +16,31 @@ moon:'<path d="M20.7 15.2A8.6 8.6 0 0 1 8.8 3.3 8.7 8.7 0 1 0 20.7 15.2Z"/><path
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||icons.grid)+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 tg?.ready(); tg?.expand();
+playYupikxIntro();
+
+function playYupikxIntro(){
+  const screen=$('#yxIntro');
+  if(!screen || window.matchMedia('(prefers-reduced-motion: reduce)').matches){screen?.remove();return}
+  const owl=screen.querySelector('.yx-intro-owl');
+  const letters=screen.querySelectorAll('.yx-intro-word span');
+  const dot=screen.querySelector('.yx-intro-word i');
+  const caption=screen.querySelector('.yx-intro-caption');
+  const bar=screen.querySelector('.yx-intro-line');
+  const finish=()=>{screen.classList.add('is-leaving');screen.style.transition='opacity .65s ease,filter .65s ease';screen.style.opacity='0';screen.style.filter='blur(8px)';setTimeout(()=>screen.remove(),700)};
+  if(window.gsap){
+    const tl=gsap.timeline({defaults:{ease:'power3.out'},onComplete:()=>setTimeout(finish,260)});
+    tl.to(bar,{opacity:1,duration:.2},0)
+      .to(owl,{x:0,y:0,rotation:0,scale:1,opacity:1,duration:1.05,ease:'back.out(1.35)'},.12)
+      .to(letters,{y:0,rotationX:0,opacity:1,duration:.48,stagger:.085,ease:'back.out(1.8)'},.72)
+      .to(dot,{scale:1,opacity:1,duration:.35,ease:'back.out(2)'},1.28)
+      .to(caption,{y:0,opacity:1,duration:.45},1.35)
+      .to(bar.querySelector('span'),{scaleX:1,duration:.9,ease:'power2.inOut'},.5);
+  }else{
+    screen.classList.add('yx-intro-fallback');
+    setTimeout(finish,2900);
+  }
+}
+
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 function poster(s){return s.poster_url?'<img loading="lazy" src="'+escapeHtml(s.poster_url)+'" alt="Постер '+escapeHtml(s.title||'')+'">':'<div class="poster-placeholder">Y</div>'}
 function escapeHtml(v=''){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
