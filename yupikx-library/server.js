@@ -3,6 +3,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
 const { Bot, InlineKeyboard } = require('grammy');
+const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -13,6 +15,11 @@ const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.tr
 const OWNER_USERNAME = 'elvarqceo';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined });
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
+const R2_BUCKET = process.env.R2_BUCKET_NAME || '';
+const R2_ENDPOINT = process.env.R2_ENDPOINT || (process.env.R2_ACCOUNT_ID ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : '');
+const r2 = R2_ENDPOINT && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY
+  ? new S3Client({ region: 'auto', endpoint: R2_ENDPOINT, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY } }) : null;
+const R2_PUBLIC_BASE_URL = (process.env.R2_PUBLIC_BASE_URL || '').replace(/\\/$/, '');
 
 app.use(express.json({ limit: '3mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -43,7 +50,7 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS episodes (
       id BIGSERIAL PRIMARY KEY, season_id BIGINT REFERENCES seasons(id) ON DELETE CASCADE,
       episode_number INTEGER NOT NULL, title TEXT NOT NULL, description TEXT DEFAULT '',
-      duration TEXT DEFAULT '', telegram_file_id TEXT, source_url TEXT,
+      duration TEXT DEFAULT '', telegram_file_id TEXT, source_url TEXT, source_key TEXT,
       source_type TEXT DEFAULT 'manual', published BOOLEAN DEFAULT FALSE,
       created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(season_id, episode_number)
     );
@@ -58,6 +65,8 @@ async function initDb() {
       series_id BIGINT REFERENCES series(id) ON DELETE CASCADE,
       created_at TIMESTAMPTZ DEFAULT NOW(), PRIMARY KEY(user_id, series_id)
     );
+    ALTER TABLE episodes ADD COLUMN IF NOT EXISTS source_key TEXT;
+    ALTER TABLE media_imports ADD COLUMN IF NOT EXISTS file_size BIGINT;
     CREATE INDEX IF NOT EXISTS episodes_season_idx ON episodes(season_id);
     CREATE INDEX IF NOT EXISTS imports_status_idx ON media_imports(status, created_at DESC);
   `);
@@ -116,9 +125,9 @@ async function captureTelegramPost(ctx, sourceType = 'channel') {
   const media = m.video || m.animation || m.document || m.audio || (m.photo && m.photo[m.photo.length - 1]);
   if (!media) return;
   const kind = m.video ? 'video' : m.animation ? 'animation' : m.document ? 'document' : m.audio ? 'audio' : 'photo';
-  await pool.query(`INSERT INTO media_imports(source_type,source_chat,source_message_id,caption,telegram_file_id,media_kind)
-    VALUES($1,$2,$3,$4,$5,$6)`,
-    [sourceType, chat.username ? '@' + chat.username : String(chat.id), m.message_id, m.caption || '', media.file_id, kind]);
+  await pool.query(`INSERT INTO media_imports(source_type,source_chat,source_message_id,caption,telegram_file_id,media_kind,file_size)
+    VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    [sourceType, chat.username ? '@' + chat.username : String(chat.id), m.message_id, m.caption || '', media.file_id, kind, media.file_size || null]);
 }
 if (bot) {
   const isBotAdmin=ctx=>ADMIN_IDS.has(String(ctx.from?.id));
@@ -182,28 +191,30 @@ app.get('/api/media/:id', async (req,res) => {
   } catch(e){console.error(e);res.status(502).end('Unable to retrieve image');}
 });
 app.get('/api/episodes/:id/stream', async (req, res) => {
-  const q = await pool.query('SELECT telegram_file_id,source_url FROM episodes WHERE id=$1 AND published=true', [req.params.id]);
+  const q = await pool.query('SELECT telegram_file_id,source_url,source_key FROM episodes WHERE id=$1 AND published=true', [req.params.id]);
   if (!q.rowCount) return res.status(404).end('Not found');
   const row = q.rows[0];
+  if (row.source_key && r2 && R2_BUCKET) {
+    try {
+      if (R2_PUBLIC_BASE_URL) return res.redirect(302, R2_PUBLIC_BASE_URL + '/' + row.source_key.split('/').map(encodeURIComponent).join('/'));
+      const url = await getSignedUrl(r2, new GetObjectCommand({ Bucket: R2_BUCKET, Key: row.source_key }), { expiresIn: 3600 });
+      return res.redirect(302, url);
+    } catch (e) { console.error('R2 playback signing error:', e); return res.status(502).end('R2 playback unavailable'); }
+  }
   if (row.source_url) return res.redirect(row.source_url);
   if (!row.telegram_file_id || !bot) return res.status(404).end('Media source unavailable');
   try {
     const file = await bot.api.getFile(row.telegram_file_id);
     const range = req.headers.range;
-    const tg = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, {
-      headers: range ? { Range: range } : {}
-    });
+    const tg = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, { headers: range ? { Range: range } : {} });
     if (!tg.ok && tg.status !== 206) return res.status(502).end('Telegram media unavailable');
     res.status(tg.status);
     res.setHeader('Content-Type', tg.headers.get('content-type') || 'video/mp4');
     res.setHeader('Cache-Control', 'private, max-age=1800');
     res.setHeader('Accept-Ranges', tg.headers.get('accept-ranges') || 'bytes');
-    for (const h of ['content-length','content-range']) {
-      const value = tg.headers.get(h);
-      if (value) res.setHeader(h, value);
-    }
+    for (const h of ['content-length','content-range']) { const value = tg.headers.get(h); if (value) res.setHeader(h, value); }
     if (tg.body) require('stream').Readable.fromWeb(tg.body).pipe(res); else res.status(502).end();
-  } catch (e) { console.error(e); res.status(502).end('Unable to retrieve media'); }
+  } catch (e) { console.error('Telegram video playback error:', e); res.status(502).end('Unable to retrieve media'); }
 });
 app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
   const u = req.telegramUser; await saveUser(u);
@@ -287,14 +298,27 @@ app.post('/api/admin/seasons', adminAuth, async (req, res) => {
     [b.series_id, b.season_number, b.title || '']);
   res.status(201).json({ season: q.rows[0] });
 });
+app.post('/api/admin/r2/upload-url', adminAuth, async (req,res) => {
+  if (!r2 || !R2_BUCKET) return res.status(503).json({error:'Cloudflare R2 не настроен. Добавьте R2-переменные окружения в Render.'});
+  const name=String(req.body?.filename||'video.mp4').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120);
+  const type=String(req.body?.content_type||'video/mp4').toLowerCase();
+  const size=Number(req.body?.size||0);
+  if (!type.startsWith('video/') && !['application/octet-stream'].includes(type)) return res.status(400).json({error:'Можно загружать только видеофайлы.'});
+  if (!Number.isFinite(size) || size<1 || size>2*1024*1024*1024) return res.status(400).json({error:'Максимальный размер видео — 2 ГБ.'});
+  const key='episodes/'+Date.now()+'-'+crypto.randomBytes(12).toString('hex')+'-'+name;
+  try {
+    const uploadUrl=await getSignedUrl(r2,new PutObjectCommand({Bucket:R2_BUCKET,Key:key,ContentType:type}),{expiresIn:900});
+    res.json({upload_url:uploadUrl,source_key:key,expires_in:900});
+  } catch(e){console.error('R2 presign upload error:',e);res.status(500).json({error:'Не удалось подготовить загрузку в R2.'});}
+});
 app.post('/api/admin/episodes', adminAuth, async (req, res) => {
   const b = req.body || {};
-  if (!b.season_id || !b.title || (!b.telegram_file_id && !b.source_url))
+  if (!b.season_id || !b.title || (!b.telegram_file_id && !b.source_url && !b.source_key))
     return res.status(400).json({ error: 'Season, title and a media source are required.' });
-  const q = await pool.query(`INSERT INTO episodes(season_id,episode_number,title,description,duration,telegram_file_id,source_url,source_type,published)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+  const q = await pool.query(`INSERT INTO episodes(season_id,episode_number,title,description,duration,telegram_file_id,source_url,source_key,source_type,published)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
     [b.season_id,b.episode_number || 1,b.title,b.description || '',b.duration || '',
-     b.telegram_file_id || null,b.source_url || null,b.source_type || 'manual',!!b.published]);
+     b.telegram_file_id || null,b.source_url || null,b.source_key || null,b.source_key ? 'r2' : (b.source_type || 'manual'),!!b.published]);
   if (b.import_id) await pool.query("UPDATE media_imports SET status='published' WHERE id=$1", [b.import_id]);
   res.status(201).json({ episode: q.rows[0] });
 });
