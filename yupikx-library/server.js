@@ -126,7 +126,8 @@ if (bot) {
     const u=ctx.from;if(!u)return;await saveUser(u);
     if(String(u.username||'').toLowerCase()===OWNER_USERNAME) await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.id,u.username||OWNER_USERNAME]);
     const a=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[u.id]);if(!a.rowCount)return ctx.reply('⛔ Доступ к админ-панели закрыт.');
-    const kb=new InlineKeyboard().webApp('🦉 Открыть админ-панель',APP_URL.replace(/\/$/,'')+'/admin');
+    const adminUrl=new URL('/admin-panel', APP_URL || 'https://yupikx-library.onrender.com').toString();
+    const kb=new InlineKeyboard().webApp('🦉 Открыть админ-панель',adminUrl);
     return ctx.reply('🦉 Yupikx Administration\nУправление каталогами, сериалами, сезонами, видео и администраторами.',{reply_markup:kb});
   });
   bot.command('panel',async ctx=>ctx.reply('Откройте админ-панель командой /admin.'));
@@ -298,7 +299,10 @@ app.get('/api/admin/series', adminAuth, async (_req, res) => {
   const q = await pool.query('SELECT s.*,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id ORDER BY s.updated_at DESC');
   res.json({ series: q.rows });
 });
-app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
+app.get(['/admin','/admin/','/admin-panel','/admin-panel/'], (_req, res) => {
+  res.setHeader('Cache-Control','no-store, no-cache, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
