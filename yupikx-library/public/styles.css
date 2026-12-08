@@ -431,3 +431,18 @@ button:focus-visible{
  .hero-copy h1{font-size:clamp(29px,8vw,38px);line-height:1.12}
  .hero-copy p{max-width:235px}
 }
+
+
+/* Yupikx inline episode player */
+.player-section{margin:10px 0 28px;padding:18px;border:1px solid var(--line);background:var(--panel);scroll-margin-top:18px}
+.player-heading{display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
+.player-heading>b{font-size:14px;color:var(--text)}
+.video-wrap{margin:0;background:#050408;border-radius:12px;overflow:hidden;min-height:190px}
+.video-wrap video{display:block;width:100%;max-height:68vh;aspect-ratio:16/9;object-fit:contain;background:#000}
+.player-placeholder,.player-error{min-height:190px;display:grid;place-items:center;padding:24px;text-align:center;color:#bdb4c3;font-size:12px}
+.player-error{color:#ff9b91}
+.episode-row .episode-info{min-width:0;flex:1}
+.episode-row .episode-info b{display:block;font-size:12px;overflow-wrap:anywhere}
+.episode-row button{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.episode-row button svg{width:14px;height:14px;fill:currentColor;stroke:none}
+@media(max-width:560px){.player-section{padding:12px;margin:10px 0 22px}.episode-row{gap:9px;padding:10px}.episode-row button{padding:9px 10px;font-size:10px}.detail-hero{align-items:start}}
