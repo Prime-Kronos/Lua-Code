@@ -61,6 +61,12 @@ async function initDb() {
       source_url TEXT, media_kind TEXT, status TEXT DEFAULT 'draft',
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS episode_deliveries (
+      id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, episode_id BIGINT NOT NULL,
+      chat_id BIGINT NOT NULL, message_id BIGINT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW(),
+      delete_at TIMESTAMPTZ NOT NULL, deleted_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS episode_deliveries_due_idx ON episode_deliveries(delete_at) WHERE deleted_at IS NULL;
     CREATE TABLE IF NOT EXISTS favorites (
       user_id BIGINT REFERENCES users(telegram_id) ON DELETE CASCADE,
       series_id BIGINT REFERENCES series(id) ON DELETE CASCADE,
@@ -195,6 +201,44 @@ app.get('/api/media/:id', async (req,res) => {
     res.setHeader('Cache-Control','public, max-age=3600');
     if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
   } catch(e){console.error(e);res.status(502).end('Unable to retrieve image');}
+});
+app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Бот сейчас недоступен.' });
+  const user = req.telegramUser;
+  const episodeId = Number(req.params.id);
+  if (!Number.isSafeInteger(episodeId) || episodeId < 1) return res.status(400).json({ error: 'Некорректный номер серии.' });
+  await saveUser(user);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(user.id) + ':' + episodeId]);
+    const found = await client.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,s.title AS series_title
+      FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+      WHERE e.id=$1 AND e.published=true`, [episodeId]);
+    if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
+    const ep = found.rows[0];
+    if (!ep.telegram_file_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Для этой серии не привязан Telegram-видеофайл. Администратору нужно добавить видео из Telegram.' }); }
+    const active = await client.query(`SELECT id FROM episode_deliveries
+      WHERE user_id=$1 AND episode_id=$2 AND deleted_at IS NULL AND delete_at>NOW()
+      ORDER BY created_at DESC LIMIT 1`, [user.id, episodeId]);
+    if (active.rowCount) {
+      await client.query('COMMIT');
+      return res.json({ ok: true, already_sent: true, message: 'Видео уже отправлено в чат с ботом. Откройте переписку с Yupikx.' });
+    }
+    const ttlMinutes = Math.max(5, Math.min(1440, Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
+    const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' +
+      ep.title + '\n\n⏳ Одноразовая выдача. Сообщение автоматически удалится через ' + ttlMinutes + ' мин.';
+    const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, { caption, protect_content: true, supports_streaming: true });
+    await client.query(`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
+      VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))`,
+      [user.id, episodeId, user.id, sent.message_id, ttlMinutes]);
+    await client.query('COMMIT');
+    return res.json({ ok: true, already_sent: false, message: 'Видео отправлено в чат с Yupikx. Оно автоматически удалится через ' + ttlMinutes + ' мин.' });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('One-time episode delivery error:', e);
+    return res.status(502).json({ error: 'Не удалось отправить видео. Сначала откройте бота Yupikx и нажмите /start.' });
+  } finally { client.release(); }
 });
 app.get('/api/episodes/:id/stream', async (req, res) => {
   const q = await pool.query('SELECT telegram_file_id,source_url,source_key FROM episodes WHERE id=$1 AND published=true', [req.params.id]);
@@ -374,6 +418,21 @@ app.get('*', (req, res, next) => {
 });
 
 initDb().then(async () => {
-  if (bot) bot.start({ onStart: info => console.log('Bot polling as @' + info.username) }).catch(console.error);
+  if (bot) {
+    bot.start({ onStart: info => console.log('Bot polling as @' + info.username) }).catch(console.error);
+    const cleanupEpisodeMessages = async () => {
+      try {
+        const due = await pool.query(`SELECT id,chat_id,message_id FROM episode_deliveries
+          WHERE deleted_at IS NULL AND delete_at<=NOW() ORDER BY delete_at LIMIT 30`);
+        for (const item of due.rows) {
+          try { await bot.api.deleteMessage(item.chat_id, Number(item.message_id)); }
+          catch (e) { console.warn('Episode message deletion:', e.description || e.message); }
+          await pool.query('UPDATE episode_deliveries SET deleted_at=NOW() WHERE id=$1 AND deleted_at IS NULL', [item.id]);
+        }
+      } catch (e) { console.error('Episode message cleanup failed:', e); }
+    };
+    setInterval(cleanupEpisodeMessages, 15000).unref();
+    cleanupEpisodeMessages();
+  }
   app.listen(PORT, () => console.log('Yupikx Library listening on ' + PORT));
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
