@@ -18,18 +18,26 @@ function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 tg?.ready(); tg?.expand();
 
-/* Terms acceptance gate */
-const TERMS_VERSION='2026-12-08-v1';
+/* Mandatory first-visit agreement gate */
+const TERMS_VERSION='2026-12-08-v2';
 const termsOverlay=$('#yxTerms'),termsCheck=$('#yxAgeConfirm'),termsAccept=$('#yxTermsAccept');
+const lockedSurfaces=[document.querySelector('.app-shell'),document.querySelector('.mobile-nav')].filter(Boolean);
 let termsAccepted=false;
 try{termsAccepted=localStorage.getItem('yupikx-terms-version')===TERMS_VERSION}catch{}
-if(termsAccepted){termsOverlay?.classList.add('is-hidden');document.body.classList.remove('yx-terms-open')}
-else{document.body.classList.add('yx-terms-open');termsOverlay?.classList.remove('is-hidden')}
+function setLibraryLocked(locked){
+  document.body.classList.toggle('yx-terms-open',locked);
+  lockedSurfaces.forEach(el=>{el.inert=locked;el.setAttribute('aria-hidden',locked?'true':'false')});
+  if(termsOverlay){termsOverlay.classList.toggle('is-hidden',!locked);termsOverlay.setAttribute('aria-hidden',locked?'false':'true')}
+}
+setLibraryLocked(!termsAccepted);
+if(termsAccepted&&termsOverlay)termsOverlay.remove();
 termsCheck?.addEventListener('change',()=>{termsAccept.disabled=!termsCheck.checked});
 termsAccept?.addEventListener('click',()=>{
-  if(!termsCheck.checked)return;
+  if(!termsCheck?.checked)return;
   try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
-  termsOverlay.classList.add('is-hidden');document.body.classList.remove('yx-terms-open');
+  setLibraryLocked(false);
+  termsOverlay?.remove();
+  document.querySelector('.app-shell')?.focus?.();
 });
 
 playYupikxIntro();
