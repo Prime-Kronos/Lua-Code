@@ -18,3 +18,37 @@
 .import-actions button:hover{transform:translateY(-1px);border-color:rgba(255,75,60,.5);background:rgba(228,72,60,.12)}
 .admin-form select{min-height:43px}
 @media(max-width:650px){.admin-head-actions{gap:6px}.admin-head-actions .outline-btn{padding:9px 10px}.admin-pill{font-size:8px}.import-actions{flex-wrap:wrap}.import-actions button{flex:1}}
+
+
+/* Readable inputs + clearer catalog workflow */
+.login-panel input,.admin-form input,.admin-form select,.admin-form textarea{
+ color:#fff8f3!important;background:#100d0e!important;border:1px solid rgba(247,241,236,.24)!important;
+ font-size:14px;line-height:1.45;min-height:48px;caret-color:#ff6256;
+}
+.login-panel input::placeholder,.admin-form input::placeholder,.admin-form textarea::placeholder{color:#b9aaa5!important;opacity:1}
+.login-panel input:-webkit-autofill,.admin-form input:-webkit-autofill{
+ -webkit-text-fill-color:#fff8f3!important;box-shadow:0 0 0 1000px #100d0e inset!important;
+}
+.password-field{position:relative;display:flex;align-items:center}
+.password-field input{padding-right:94px}
+.password-toggle{position:absolute;right:9px;top:50%;transform:translateY(-50%);border:1px solid rgba(247,241,236,.18);background:#292021;color:#ff887d;border-radius:8px;padding:7px 10px;font-size:11px;cursor:pointer}
+.login-panel form{gap:14px}
+.login-panel input:focus,.admin-form input:focus,.admin-form select:focus,.admin-form textarea:focus{
+ border-color:#ff6256!important;box-shadow:0 0 0 3px rgba(228,72,60,.18)!important
+}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:10px 0 20px}
+.section-heading h2{margin:0 0 6px}
+.section-heading p{font-size:11px;margin:0}
+.compact-btn{padding:11px 15px;white-space:nowrap;border-radius:10px;cursor:pointer}
+.form-step{display:flex;align-items:center;gap:13px;max-width:620px;margin:27px 0 12px;padding-top:20px;border-top:1px solid rgba(247,241,236,.13)}
+.form-step>span{display:grid;place-items:center;width:35px;height:35px;flex:0 0 35px;border-radius:10px;background:rgba(228,72,60,.15);color:#ff7469;font-weight:800;font-size:12px}
+.form-step b,.form-step small{display:block}
+.form-step b{font-size:13px;color:#fff8f3}
+.form-step small{font-size:10px;color:#b9aaa5;margin-top:3px}
+.admin-form{gap:13px}
+.admin-form .primary-btn{min-height:46px}
+@media(max-width:650px){
+ .section-heading{align-items:flex-start;flex-direction:column}
+ .compact-btn{width:100%}
+ .login-panel input,.admin-form input,.admin-form select,.admin-form textarea{font-size:14px}
+}
