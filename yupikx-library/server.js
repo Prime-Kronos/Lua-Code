@@ -73,6 +73,7 @@ async function initDb() {
       created_at TIMESTAMPTZ DEFAULT NOW(), PRIMARY KEY(user_id, series_id)
     );
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS source_key TEXT;
+    ALTER TABLE episodes ADD COLUMN IF NOT EXISTS release_at TIMESTAMPTZ;
     ALTER TABLE media_imports ADD COLUMN IF NOT EXISTS file_size BIGINT;
     CREATE INDEX IF NOT EXISTS episodes_season_idx ON episodes(season_id);
     CREATE INDEX IF NOT EXISTS imports_status_idx ON media_imports(status, created_at DESC);
@@ -179,7 +180,7 @@ app.get('/api/series/:slug', async (req, res) => {
   const q = await pool.query('SELECT * FROM series WHERE slug=$1', [req.params.slug]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
-  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration
+  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at
     FROM episodes e JOIN seasons s ON s.id=e.season_id
     WHERE s.series_id=$1 AND e.published=true ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
@@ -212,6 +213,8 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
       WHERE e.id=$1 AND e.published=true`, [episodeId]);
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
     const ep = found.rows[0];
+    const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
+    if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
     if (!ep.telegram_file_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Для этой серии не привязан Telegram-видеофайл. Администратору нужно добавить видео из Telegram.' }); }
     const active = await client.query(`SELECT id FROM episode_deliveries
       WHERE user_id=$1 AND episode_id=$2 AND deleted_at IS NULL AND delete_at>NOW()
@@ -360,10 +363,11 @@ app.post('/api/admin/episodes', adminAuth, async (req, res) => {
   const b = req.body || {};
   if (!b.season_id || !b.title || (!b.telegram_file_id && !b.source_url && !b.source_key))
     return res.status(400).json({ error: 'Season, title and a media source are required.' });
-  const q = await pool.query(`INSERT INTO episodes(season_id,episode_number,title,description,duration,telegram_file_id,source_url,source_key,source_type,published)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+  const delaySeconds = Math.max(0, Math.min(31536000, Number(b.release_delay_seconds) || 0));
+  const q = await pool.query(`INSERT INTO episodes(season_id,episode_number,title,description,duration,telegram_file_id,source_url,source_key,source_type,published,release_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11 > 0 THEN NOW()+($11 * INTERVAL '1 second') ELSE NULL END) RETURNING *`,
     [b.season_id,b.episode_number || 1,b.title,b.description || '',b.duration || '',
-     b.telegram_file_id || null,b.source_url || null,b.source_key || null,b.source_key ? 'b2' : (b.source_type || 'manual'),!!b.published]);
+     b.telegram_file_id || null,b.source_url || null,b.source_key || null,b.source_key ? 'b2' : (b.source_type || 'manual'),!!b.published,delaySeconds]);
   if (b.import_id) await pool.query("UPDATE media_imports SET status='published' WHERE id=$1", [b.import_id]);
   res.status(201).json({ episode: q.rows[0] });
 });
@@ -389,10 +393,19 @@ app.delete('/api/admin/seasons/:id', adminAuth, async (req,res) => {
   res.json({ok:true});
 });
 app.get('/api/admin/episodes', adminAuth, async (_req,res) => {
-  const q=await pool.query(`SELECT e.id,e.episode_number,e.title,e.published,se.season_number,se.id AS season_id,s.title AS series_title
+  const q=await pool.query(`SELECT e.id,e.episode_number,e.title,e.description,e.duration,e.published,e.release_at,se.season_number,se.id AS season_id,s.title AS series_title
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
     ORDER BY s.title,se.season_number,e.episode_number`);
   res.json({episodes:q.rows});
+});
+app.patch('/api/admin/episodes/:id', adminAuth, async (req,res) => {
+  const b=req.body||{},title=String(b.title||'').trim();
+  if(!title)return res.status(400).json({error:'Название эпизода обязательно.'});
+  const delay=Math.max(0,Math.min(31536000,Number(b.release_delay_seconds)||0));
+  const q=await pool.query(`UPDATE episodes SET title=$1,description=$2,duration=$3,release_at=CASE WHEN $4>0 THEN NOW()+($4 * INTERVAL '1 second') ELSE NULL END WHERE id=$5 RETURNING *`,
+    [title,String(b.description||''),String(b.duration||''),delay,req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Эпизод не найден.'});
+  res.json({episode:q.rows[0]});
 });
 app.delete('/api/admin/episodes/:id', adminAuth, async (req,res) => {
   const q=await pool.query('DELETE FROM episodes WHERE id=$1 RETURNING id',[req.params.id]);
@@ -402,6 +415,13 @@ app.delete('/api/admin/episodes/:id', adminAuth, async (req,res) => {
 app.get('/api/admin/series', adminAuth, async (_req, res) => {
   const q = await pool.query('SELECT s.*,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id ORDER BY s.updated_at DESC');
   res.json({ series: q.rows });
+});
+app.patch('/api/admin/series/:id', adminAuth, async (req,res) => {
+  const b=req.body||{},title=String(b.title||'').trim();
+  if(!title)return res.status(400).json({error:'Название сериала не может быть пустым.'});
+  const q=await pool.query('UPDATE series SET title=$1,description=$2,slug=$3,updated_at=NOW() WHERE id=$4 RETURNING *',[title,String(b.description||'').trim(),safeSlug(b.slug||title),req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Сериал не найден.'});
+  res.json({series:q.rows[0]});
 });
 app.get(['/admin','/admin/','/admin-panel','/admin-panel/'], (_req, res) => {
   res.setHeader('Cache-Control','no-store, no-cache, must-revalidate');
