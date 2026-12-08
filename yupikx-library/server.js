@@ -33,6 +33,10 @@ async function initDb() {
       featured BOOLEAN DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS catalogs (id BIGSERIAL PRIMARY KEY,title TEXT NOT NULL UNIQUE,description TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW());
+    ALTER TABLE series ADD COLUMN IF NOT EXISTS catalog_id BIGINT REFERENCES catalogs(id) ON DELETE SET NULL;
+    INSERT INTO catalogs(title,description) VALUES('Основной каталог','Основная коллекция Yupikx') ON CONFLICT(title) DO NOTHING;
+    UPDATE series SET catalog_id=(SELECT id FROM catalogs WHERE title='Основной каталог') WHERE catalog_id IS NULL;
     CREATE TABLE IF NOT EXISTS seasons (
       id BIGSERIAL PRIMARY KEY, series_id BIGINT REFERENCES series(id) ON DELETE CASCADE,
       season_number INTEGER NOT NULL, title TEXT DEFAULT '', UNIQUE(series_id, season_number)
@@ -110,6 +114,11 @@ async function captureTelegramPost(ctx, sourceType = 'channel') {
     [sourceType, chat.username ? '@' + chat.username : String(chat.id), m.message_id, m.caption || '', media.file_id, kind]);
 }
 if (bot) {
+  const isBotAdmin=ctx=>ADMIN_IDS.has(String(ctx.from?.id));
+  bot.command('panel',async ctx=>{if(!isBotAdmin(ctx))return;await ctx.reply('🦉 Yupikx — управление каталогом\n/catalogs — список каталогов\n/addcatalog Название — создать каталог\n/addseries ID | Название | Год | Жанры — добавить сериал\nПолная панель: '+APP_URL+'/admin');});
+  bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
+  bot.command('addcatalog',async ctx=>{if(!isBotAdmin(ctx))return;const title=ctx.match?.trim();if(!title)return ctx.reply('Формат: /addcatalog Название каталога');try{await pool.query('INSERT INTO catalogs(title) VALUES($1)',[title]);await ctx.reply('✅ Каталог «'+title+'» создан.');}catch(e){await ctx.reply(e.code==='23505'?'Такой каталог уже существует.':'Не удалось создать каталог.');}});
+  bot.command('addseries',async ctx=>{if(!isBotAdmin(ctx))return;const p=(ctx.match||'').split('|').map(x=>x.trim());if(p.length<2||!p[0]||!p[1])return ctx.reply('Формат:\n/addseries ID каталога | Название | Год | Жанры через запятую');const id=Number(p[0]),title=p[1],year=Number(p[2])||null,genres=(p[3]||'').split(',').map(x=>x.trim()).filter(Boolean);if(!Number.isInteger(id)||id<1)return ctx.reply('ID каталога должен быть числом. Список: /catalogs');try{const c=await pool.query('SELECT id FROM catalogs WHERE id=$1',[id]);if(!c.rowCount)return ctx.reply('Каталог не найден. Проверьте /catalogs');await pool.query('INSERT INTO series(title,slug,year,genres,catalog_id) VALUES($1,$2,$3,$4,$5)',[title,safeSlug(title)+'-'+Date.now().toString(36),year,genres,id]);await ctx.reply('✅ Сериал «'+title+'» добавлен в каталог #'+id+'.');}catch(e){console.error(e);await ctx.reply('Не удалось добавить сериал.');}});
   bot.command('start', async ctx => {
     const kb = new InlineKeyboard();
     if (APP_URL) kb.webApp('Open Library', APP_URL);
@@ -129,12 +138,13 @@ app.get('/api/health', async (_req, res) => {
   catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
 });
 app.get('/api/catalog', async (_req, res) => {
-  const { rows } = await pool.query(`SELECT s.*,
+  const catalogs = await pool.query('SELECT id,title,description FROM catalogs ORDER BY title');
+  const { rows } = await pool.query(`SELECT s.*, c.title AS catalog_title,
     COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
     FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
-    FROM series s LEFT JOIN seasons se ON se.series_id=s.id
+    FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN seasons se ON se.series_id=s.id
     GROUP BY s.id ORDER BY s.featured DESC, s.updated_at DESC`);
-  res.json({ series: rows });
+  res.json({ series: rows, catalogs: catalogs.rows });
 });
 app.get('/api/series/:slug', async (req, res) => {
   const q = await pool.query('SELECT * FROM series WHERE slug=$1', [req.params.slug]);
@@ -182,26 +192,37 @@ app.post('/api/admin/login', async (req, res) => {
   res.json({ token });
 });
 app.get('/api/admin/overview', adminAuth, async (_req, res) => {
-  const [series, episodes, users, imports] = await Promise.all([
+  const [catalogs, series, episodes, users, imports] = await Promise.all([
+    pool.query('SELECT COUNT(*)::int AS n FROM catalogs'),
     pool.query('SELECT COUNT(*)::int AS n FROM series'),
     pool.query('SELECT COUNT(*)::int AS n FROM episodes'),
     pool.query('SELECT COUNT(*)::int AS n FROM users'),
     pool.query("SELECT COUNT(*)::int AS n FROM media_imports WHERE status='draft'")
   ]);
-  res.json({ series: series.rows[0].n, episodes: episodes.rows[0].n, users: users.rows[0].n, drafts: imports.rows[0].n });
+  res.json({ catalogs:catalogs.rows[0].n, series: series.rows[0].n, episodes: episodes.rows[0].n, users: users.rows[0].n, drafts: imports.rows[0].n });
 });
 app.get('/api/admin/imports', adminAuth, async (_req, res) => {
   const q = await pool.query('SELECT * FROM media_imports ORDER BY created_at DESC LIMIT 100');
   res.json({ imports: q.rows });
 });
+app.get('/api/admin/catalogs', adminAuth, async (_req,res) => {
+ const q=await pool.query(`SELECT c.id,c.title,c.description,c.created_at,COUNT(s.id)::int AS series_count FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.title`);
+ res.json({catalogs:q.rows});
+});
+app.post('/api/admin/catalogs', adminAuth, async (req,res) => {
+ const title=String(req.body?.title||'').trim(); if(!title)return res.status(400).json({error:'Укажите название каталога.'});
+ try{const q=await pool.query('INSERT INTO catalogs(title,description) VALUES($1,$2) RETURNING *',[title,String(req.body?.description||'').trim()]);res.status(201).json({catalog:q.rows[0]});}
+ catch(e){if(e.code==='23505')return res.status(409).json({error:'Каталог с таким названием уже существует.'});throw e;}
+});
 app.post('/api/admin/series', adminAuth, async (req, res) => {
   const b = req.body || {};
   if (!b.title?.trim()) return res.status(400).json({ error: 'Series title is required.' });
   const slug = safeSlug(b.slug || b.title);
-  const q = await pool.query(`INSERT INTO series(title,slug,description,poster_url,banner_url,genres,year,status,featured)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+  const q = await pool.query(`INSERT INTO series(title,slug,description,poster_url,banner_url,genres,year,status,featured,catalog_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
     [b.title.trim(), slug, b.description || '', b.poster_url || '', b.banner_url || '',
-     Array.isArray(b.genres) ? b.genres : [], b.year || null, b.status || 'ongoing', !!b.featured]);
+     Array.isArray(b.genres) ? b.genres : [], b.year || null, b.status || 'ongoing', !!b.featured,
+     b.catalog_id ? Number(b.catalog_id) : (await pool.query("SELECT id FROM catalogs WHERE title='Основной каталог'")).rows[0]?.id || null]);
   res.status(201).json({ series: q.rows[0] });
 });
 app.get('/api/admin/seasons', adminAuth, async (_req, res) => {
@@ -236,7 +257,7 @@ app.patch('/api/admin/imports/:id', adminAuth, async (req, res) => {
   res.json({ item: q.rows[0] });
 });
 app.get('/api/admin/series', adminAuth, async (_req, res) => {
-  const q = await pool.query('SELECT * FROM series ORDER BY updated_at DESC');
+  const q = await pool.query('SELECT s.*,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id ORDER BY s.updated_at DESC');
   res.json({ series: q.rows });
 });
 app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
