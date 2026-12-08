@@ -132,3 +132,13 @@ html,body.admin-body{width:100%;max-width:100%;min-width:0;margin:0;overflow-x:h
  .admin-edit-row,.manage-row,.series-row{width:100%;min-width:0}
  .inline-edit,.inline-edit form{width:100%;min-width:0}
 }
+
+/* Admin analytics, scheduled broadcasts and channel settings */
+.quality-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.quality-stat{padding:18px;border:1px solid var(--line);border-radius:15px;background:var(--panel);display:grid;gap:8px;min-width:0}
+.quality-stat span{font-size:10px;color:var(--muted)}.quality-stat b{font-size:27px;letter-spacing:-1px}.quality-stat small{font-size:8px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.broadcast-card{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:15px;margin:10px 0;border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+.broadcast-card>div{min-width:0;display:grid;gap:6px}.broadcast-card p{margin:0;font-size:11px;line-height:1.6;overflow-wrap:anywhere}.broadcast-card small{font-size:9px;color:var(--muted)}
+.subscription-hint{margin-top:18px;padding:15px;border:1px solid var(--line);border-radius:12px;font-size:11px}.subscription-hint a{color:var(--accent);overflow-wrap:anywhere}
+#broadcastForm label{font-size:11px;color:var(--muted)}
+@media(max-width:650px){.quality-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quality-stat{padding:13px}.quality-stat b{font-size:22px}.broadcast-card{flex-direction:column}.broadcast-card button{width:100%}}
