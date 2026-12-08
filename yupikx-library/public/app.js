@@ -17,6 +17,21 @@ shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||icons.grid)+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 tg?.ready(); tg?.expand();
+
+/* Terms acceptance gate */
+const TERMS_VERSION='2026-12-08-v1';
+const termsOverlay=$('#yxTerms'),termsCheck=$('#yxAgeConfirm'),termsAccept=$('#yxTermsAccept');
+let termsAccepted=false;
+try{termsAccepted=localStorage.getItem('yupikx-terms-version')===TERMS_VERSION}catch{}
+if(termsAccepted){termsOverlay?.classList.add('is-hidden');document.body.classList.remove('yx-terms-open')}
+else{document.body.classList.add('yx-terms-open');termsOverlay?.classList.remove('is-hidden')}
+termsCheck?.addEventListener('change',()=>{termsAccept.disabled=!termsCheck.checked});
+termsAccept?.addEventListener('click',()=>{
+  if(!termsCheck.checked)return;
+  try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
+  termsOverlay.classList.add('is-hidden');document.body.classList.remove('yx-terms-open');
+});
+
 playYupikxIntro();
 
 function playYupikxIntro(){
