@@ -152,12 +152,10 @@ def message_metadata(message, event_type):
     return result
 
 async def save_event(c, connection_id, message, event_type, payload=None):
-    # Save incoming text and supported media from chats explicitly connected by the owner.
-    # Messages sent by the connected Business account itself are excluded.
+    # Cache every message Telegram delivers for this explicitly connected Business
+    # account, including messages sent by the account owner. Deletion updates contain
+    # only message IDs, so this cache is the only source for the original content.
     body = message.get("text") or message.get("caption")
-    sender_id = (message.get("from") or {}).get("id")
-    if not sender_id:
-        return None
     connection = await c.fetchrow(
         "SELECT owner_user_id FROM business_connections WHERE connection_id=$1 AND is_enabled=TRUE",
         connection_id
@@ -165,8 +163,6 @@ async def save_event(c, connection_id, message, event_type, payload=None):
     if not connection or not connection["owner_user_id"]:
         return None
     owner_id = int(connection["owner_user_id"])
-    if int(sender_id) == owner_id:
-        return None
     chat = message.get("chat") or {}
     metadata = message_metadata(message, event_type)
     if payload:
