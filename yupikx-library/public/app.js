@@ -11,7 +11,8 @@ search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/><path d="
 send:'<path d="m21.5 2.5-7 19-3.8-8.2-8.2-3.8z"/><path d="M21.5 2.5 10.7 13.3"/>',
 play:'<path d="M7 4.8a1 1 0 0 1 1.5-.86l10.8 7.2a1 1 0 0 1 0 1.66l-10.8 7.2A1 1 0 0 1 7 19.14z"/><path d="M4 7v10"/>',
 sparkles:'<path d="m12 2.5 2.1 6.4 6.4 2.1-6.4 2.1-2.1 6.4-2.1-6.4-6.4-2.1 6.4-2.1z"/><path d="m19 15.5.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/>',
-moon:'<path d="M20.7 15.2A8.6 8.6 0 0 1 8.8 3.3 8.7 8.7 0 1 0 20.7 15.2Z"/><path d="m16.5 4 .6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/>'
+moon:'<path d="M20.7 15.2A8.6 8.6 0 0 1 8.8 3.3 8.7 8.7 0 1 0 20.7 15.2Z"/><path d="m16.5 4 .6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/>,
+shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>'
 };
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||icons.grid)+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
