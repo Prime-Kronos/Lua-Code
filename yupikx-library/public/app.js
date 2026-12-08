@@ -63,25 +63,39 @@ async function openSeries(id){
     const d=await api('/api/series/'+encodeURIComponent(s.slug));
     currentSeries=d;showView('detail');
     const x=d.series, episodes=d.episodes||[], seasons=d.seasons||[];
-    const hero='<div class="detail-hero"><div>'+poster(x).replace('class="poster-placeholder"','class="detail-poster"')+'</div><div class="detail-copy"><div class="eyebrow muted">КОЛЛЕКЦИЯ YUPIKX</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'Откройте для себя эту историю в Yupikx Library.')+'</p><div class="muted">'+escapeHtml((x.genres||[]).join(' · '))+'</div></div></div>';
-    const player=episodes.length?'<section class="player-section" id="playerSection"><div class="player-heading"><span class="eyebrow muted">YUPIKX PLAYER</span><b id="playerTitle">Выберите серию для просмотра</b></div><div class="video-wrap" id="player"><div class="player-placeholder">Выберите эпизод ниже — воспроизведение откроется здесь.</div></div></section>':'';
+    const hero='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / КОЛЛЕКЦИЯ</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'')+'</p><div class="detail-genres">'+escapeHtml((x.genres||[]).join(' · '))+(x.year?' · '+x.year:'')+'</div></div>';
+    const player=episodes.length?'<section class="player-section" id="playerSection"><div class="player-heading"><span class="eyebrow muted">YUPIKX PLAYER</span><b id="playerTitle">Выберите серию для просмотра</b></div><div class="video-wrap" id="player"><div class="player-placeholder">Выберите эпизод ниже</div></div><div class="player-controls"><button type="button" id="prevEpisode" disabled>‹ Предыдущая</button><button type="button" id="fullscreenPlayer">⛶ На весь экран</button><button type="button" id="nextEpisode" disabled>Следующая ›</button></div></section>':'';
     const seasonHtml=seasons.map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
       return '<div class="season-block"><h3>'+(escapeHtml(se.title)||('Сезон '+se.season_number))+'</h3>'+
-        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">'+escapeHtml(ep.duration||'Эпизод')+'</div></div><button data-play="'+ep.id+'">'+icon('play')+' Смотреть</button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div>';
+        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-play="'+ep.id+'">'+icon('play')+' Смотреть</button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div>';
     }).join('');
-    const noContent=!seasons.length?'<div class="empty-state">Серии пока не добавлены. Загляните позже!</div>':'';
-    $('#detailContent').innerHTML=hero+player+seasonHtml+noContent;
-    document.querySelectorAll('[data-play]').forEach(b=>b.addEventListener('click',()=>{
-      const ep=episodes.find(e=>String(e.id)===b.dataset.play);if(!ep)return;
-      const playerEl=$('#player');
+    $('#detailContent').innerHTML=hero+player+(seasons.length?seasonHtml:'<div class="empty-state">Серии пока не добавлены.</div>');
+    if(!episodes.length)return;
+    let activeIndex=-1;
+    const videoUrl=ep=>'/api/episodes/'+encodeURIComponent(ep.id)+'/stream';
+    function updateEpisode(index,autoplay=true){
+      if(index<0||index>=episodes.length)return;
+      activeIndex=index;const ep=episodes[index],playerEl=$('#player');
       $('#playerTitle').textContent='Серия '+ep.episode_number+' · '+ep.title;
-      playerEl.innerHTML='<video controls playsinline preload="metadata" poster="'+escapeHtml(x.poster_url||'')+'" src="/api/episodes/'+encodeURIComponent(ep.id)+'/stream"></video>';
-      const video=playerEl.querySelector('video');
-      video.addEventListener('error',()=>{playerEl.innerHTML='<div class="player-error">Не удалось загрузить видео. Проверьте файл серии в админ-панели.</div>';});
-      video.play().catch(()=>{});
-      $('#playerSection').scrollIntoView({behavior:'smooth',block:'start'});
+      playerEl.innerHTML='<video id="yxVideo" controls playsinline webkit-playsinline preload="metadata"></video>';
+      const video=$('#yxVideo');video.src=videoUrl(ep);video.load();
+      video.addEventListener('ended',()=>{if(activeIndex<episodes.length-1)updateEpisode(activeIndex+1,true)});
+      video.addEventListener('error',()=>{playerEl.insertAdjacentHTML('beforeend','<div class="player-error">Не удалось загрузить видео. Проверьте файл серии.</div>')});
+      $('#prevEpisode').disabled=index===0;$('#nextEpisode').disabled=index===episodes.length-1;
+      if(autoplay)video.play().catch(()=>{});
+    }
+    document.querySelectorAll('[data-play]').forEach(b=>b.addEventListener('click',()=>{
+      const index=episodes.findIndex(e=>String(e.id)===b.dataset.play);if(index<0)return;
+      updateEpisode(index,true);$('#playerSection').scrollIntoView({behavior:'smooth',block:'start'});
     }));
+    $('#prevEpisode').addEventListener('click',()=>updateEpisode(activeIndex-1,true));
+    $('#nextEpisode').addEventListener('click',()=>updateEpisode(activeIndex+1,true));
+    $('#fullscreenPlayer').addEventListener('click',()=>{
+      const v=$('#yxVideo');if(!v)return;
+      if(v.requestFullscreen)v.requestFullscreen().catch(()=>{});
+      else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();
+    });
   }catch(e){toast(e.message);console.error('Yupikx series load failed:',e)}
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
