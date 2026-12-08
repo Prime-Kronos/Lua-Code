@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261208-4">
+  <link rel="stylesheet" href="/styles.css?v=20261208-5">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261208-3"></script>
+  <script defer src="/app.js?v=20261208-4"></script>
 </head>
 <body>
   <div class="yx-intro" id="yxIntro" aria-label="Юпикс">
@@ -48,6 +48,7 @@
       <div class="side-bottom">
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
+        <a class="nav-item admin-entry" href="/admin"><span class="ico" data-icon="shield"></span>Панель управления</a>
         <div class="channel-link"><span class="ico" data-icon="sparkles"></span>В стиле Юпикс <span class="brand-dot">●</span></div>
         <div class="sidebar-foot">Истории, которые хочется пересматривать.</div>
       </div>
@@ -68,6 +69,7 @@
         <div class="top-actions">
           <label class="search"><span data-icon="search"></span><input id="searchInput" placeholder="Поиск по библиотеке..." autocomplete="off"></label>
           <button class="icon-btn" id="themeToggleMobile" aria-label="Сменить тему"><span data-icon="sun"></span></button>
+          <a class="icon-btn admin-shortcut" href="/admin" aria-label="Панель управления"><span data-icon="shield"></span></a>
         </div>
       </header>
 
