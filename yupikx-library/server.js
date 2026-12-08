@@ -189,10 +189,19 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
   if (!row.telegram_file_id || !bot) return res.status(404).end('Media source unavailable');
   try {
     const file = await bot.api.getFile(row.telegram_file_id);
-    const tg = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`);
-    if (!tg.ok) return res.status(502).end('Telegram media unavailable');
+    const range = req.headers.range;
+    const tg = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, {
+      headers: range ? { Range: range } : {}
+    });
+    if (!tg.ok && tg.status !== 206) return res.status(502).end('Telegram media unavailable');
+    res.status(tg.status);
     res.setHeader('Content-Type', tg.headers.get('content-type') || 'video/mp4');
     res.setHeader('Cache-Control', 'private, max-age=1800');
+    res.setHeader('Accept-Ranges', tg.headers.get('accept-ranges') || 'bytes');
+    for (const h of ['content-length','content-range']) {
+      const value = tg.headers.get(h);
+      if (value) res.setHeader(h, value);
+    }
     if (tg.body) require('stream').Readable.fromWeb(tg.body).pipe(res); else res.status(502).end();
   } catch (e) { console.error(e); res.status(502).end('Unable to retrieve media'); }
 });
