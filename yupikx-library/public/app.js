@@ -10,7 +10,8 @@ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4
 search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
 send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
 play:'<path d="m8 5 11 7-11 7z"/>',
-sparkles:'<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>'
+sparkles:'<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>',
+moon:'<path d="M20.4 15.3A8.5 8.5 0 0 1 8.7 3.6 8.5 8.5 0 1 0 20.4 15.3Z"/>''
 };
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||icons.grid)+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
@@ -31,10 +32,11 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goto)));
 $('#exploreBtn').addEventListener('click',()=>showView('catalog'));
 $('#backBtn').addEventListener('click',()=>showView('catalog'));
-function toggleTheme(){const html=document.documentElement;html.dataset.theme=html.dataset.theme==='dark'?'light':'dark';localStorage.setItem('yupikx-theme-v2',html.dataset.theme)}
+function syncThemeIcon(){const name=document.documentElement.dataset.theme==='dark'?'sun':'moon';document.querySelectorAll('#themeToggle [data-icon],#themeToggleMobile [data-icon]').forEach(el=>el.innerHTML=icon(name))}
+function toggleTheme(){const html=document.documentElement;html.dataset.theme=html.dataset.theme==='dark'?'light':'dark';localStorage.setItem('yupikx-theme-v2',html.dataset.theme);syncThemeIcon()}
 $('#themeToggle').addEventListener('click',toggleTheme);$('#themeToggleMobile').addEventListener('click',toggleTheme);
-const saved=localStorage.getItem('yupikx-theme-v2');if(saved)document.documentElement.dataset.theme=saved;
-$('#searchInput').addEventListener('input',e=>{const q=e.target.value.toLowerCase().trim();if(q){showView('catalog');const list=allSeries.filter(s=>(s.title+' '+(s.genres||[]).join(' ')).toLowerCase().includes(q));$('#catalogGrid').innerHTML=list.map(card).join('')||'<div class="empty-state">Ничего не найдено. Попробуйте другой запрос.</div>';bindCards()}else{render()}});
+const saved=localStorage.getItem('yupikx-theme-v2');if(saved)document.documentElement.dataset.theme=saved;syncThemeIcon();
+$('#searchInput').addEventListener('input',e=>{const q=e.target.value.toLowerCase().trim();if(q){if(currentView!=='catalog')showView('catalog');const list=allSeries.filter(s=>(s.title+' '+(s.genres||[]).join(' ')).toLowerCase().includes(q));$('#catalogGrid').innerHTML=list.map(card).join('')||'<div class="empty-state">Ничего не найдено. Попробуйте другой запрос.</div>';bindCards()}else{render()}});
 $('#sortSelect').addEventListener('change',e=>{const list=[...allSeries];if(e.target.value==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'ru'));if(e.target.value==='newest')list.reverse();$('#catalogGrid').innerHTML=list.map(card).join('');bindCards()});
 if(window.gsap){gsap.from('.hero-copy>*',{y:18,opacity:0,duration:.7,stagger:.1,ease:'power3.out'});gsap.to('.hero-mascot',{y:-8,duration:2.5,yoyo:true,repeat:-1,ease:'sine.inOut'})}
 load();
