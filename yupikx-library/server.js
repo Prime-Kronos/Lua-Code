@@ -150,7 +150,12 @@ if (bot) {
     if(String(u.username||'').toLowerCase()===OWNER_USERNAME) await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.id,u.username||OWNER_USERNAME]);
     const allowed=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[u.id]);if(!allowed.rowCount)return;
     await captureTelegramPost(ctx, 'admin').catch(console.error);
-    await ctx.reply('✅ Видео получено. Файл сохранён во входящих материалах админ-панели. Его file_id можно выбрать при добавлении эпизода.');
+    const incoming=ctx.message?.video||ctx.message?.animation||ctx.message?.document;
+    if(incoming?.file_size>20*1024*1024) {
+      await ctx.reply('✅ Файл добавлен во входящие. Но Telegram Bot API не позволяет скачать его напрямую (больше 20 МБ). Для такого видео откройте /admin → «Добавить контент» и загрузите исходный файл через поле Cloudflare R2.');
+    } else {
+      await ctx.reply('✅ Видео получено. Файл сохранён во входящих материалах админ-панели. Его file_id можно выбрать при добавлении эпизода.');
+    }
   });
   bot.catch(err => console.error('Telegram bot error:', err));
 }
