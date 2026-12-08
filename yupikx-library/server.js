@@ -16,8 +16,9 @@ const OWNER_USERNAME = 'elvarqceo';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined });
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
 const B2_BUCKET = process.env.B2_BUCKET_NAME || '';
-const B2_ENDPOINT = process.env.B2_ENDPOINT || (process.env.B2_ACCOUNT_ID ? `https://${process.env.B2_ACCOUNT_ID}.b2.cloudflarestorage.com` : '');
-const b2 = B2_ENDPOINT && process.env.B2_KEY_ID && process.env.B2_APPLICATION_KEY
+const B2_REGION = process.env.B2_REGION || '';
+const B2_ENDPOINT = process.env.B2_ENDPOINT || (B2_REGION ? `https://s3.${B2_REGION}.backblazeb2.com` : '');
+const b2 = B2_ENDPOINT && B2_REGION && process.env.B2_KEY_ID && process.env.B2_APPLICATION_KEY
   ? new S3Client({ region: B2_REGION, endpoint: B2_ENDPOINT, forcePathStyle: true, credentials: { accessKeyId: process.env.B2_KEY_ID, secretAccessKey: process.env.B2_APPLICATION_KEY } }) : null;
 const B2_PUBLIC_BASE_URL = (process.env.B2_PUBLIC_BASE_URL || '').replace(/\/$/, '');
 
@@ -304,7 +305,7 @@ app.post('/api/admin/seasons', adminAuth, async (req, res) => {
   res.status(201).json({ season: q.rows[0] });
 });
 app.post('/api/admin/b2/upload-url', adminAuth, async (req,res) => {
-  if (!b2 || !B2_BUCKET) return res.status(503).json({error:'Backblaze B2 не настроен. Добавьте B2_ENDPOINT, B2_REGION, B2_KEY_ID, B2_APPLICATION_KEY и B2_BUCKET_NAME в Render.'});
+  if (!b2 || !B2_BUCKET) return res.status(503).json({error:'Backblaze B2 не настроен. Добавьте B2_REGION, B2_KEY_ID, B2_APPLICATION_KEY и B2_BUCKET_NAME в Render.'});
   const name=String(req.body?.filename||'video.mp4').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120);
   const type=String(req.body?.content_type||'video/mp4').toLowerCase();
   const size=Number(req.body?.size||0);
