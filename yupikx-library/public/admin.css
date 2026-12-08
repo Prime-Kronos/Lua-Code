@@ -52,3 +52,16 @@
  .compact-btn{width:100%}
  .login-panel input,.admin-form input,.admin-form select,.admin-form textarea{font-size:14px}
 }
+
+.login-panel{max-width:470px;margin:8vh auto 6vh;padding:38px 40px 26px;border:1px solid rgba(247,241,236,.14);border-radius:22px;background:radial-gradient(ellipse at 90% 0%,rgba(228,72,60,.13),transparent 38%),#1e1819;box-shadow:0 28px 90px rgba(0,0,0,.34)}
+.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:34px}.login-mark{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:#e4483c;color:#fff;font-size:25px;font-weight:800;letter-spacing:-2px}.login-mark span{color:#241617}
+.login-brand b,.login-brand small{display:block}.login-brand b{font-size:14px;letter-spacing:2px;color:#fff8f3}.login-brand small{font-size:8px;letter-spacing:2px;color:#a99a95;margin-top:3px}
+.login-kicker{display:flex;align-items:center;gap:8px;color:#ff786e;font-size:9px;letter-spacing:1.7px;font-weight:800}.login-kicker i{width:6px;height:6px;border-radius:50%;background:#ff6256;box-shadow:0 0 12px #ff6256}
+.login-panel h1{font-size:34px;letter-spacing:-1.6px;margin:13px 0 8px;color:#fff8f3}.login-panel h1 em{color:#ff6256}.login-panel p{font-size:12px;color:#b9aaa5;line-height:1.75;margin:0 0 25px}
+.login-panel form{display:grid;gap:10px}.field-label{font-size:9px;letter-spacing:1.2px;font-weight:800;color:#d6c9c3;margin-top:5px}
+.login-panel input{width:100%;min-height:51px;padding:0 15px;border-radius:11px!important;background:#100d0e!important;border:1px solid rgba(247,241,236,.19)!important;color:#fff!important;font-size:14px!important;outline:none}
+.login-panel input::placeholder{color:#82736f!important}.login-panel input:focus{border-color:#ff6256!important;box-shadow:0 0 0 3px rgba(228,72,60,.15)!important}
+.password-field{position:relative;display:flex;align-items:center}.password-field input{padding-right:92px}.password-toggle{position:absolute;right:9px;border:0;background:transparent;color:#ff8a80;font-size:10px;font-weight:800;cursor:pointer}
+.login-submit{width:100%;min-height:50px;justify-content:center;border-radius:11px!important;margin-top:10px;font-size:12px}.login-foot{border-top:1px solid rgba(247,241,236,.1);padding-top:17px;margin-top:25px;color:#776b67;font-size:8px;letter-spacing:1.8px}.login-foot span{color:#ff6256;padding:0 5px}
+.catalog-admin-list{max-width:620px;margin:-12px 0 25px}.catalog-admin-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid rgba(247,241,236,.12);background:#1c1718;margin:7px 0;border-radius:10px}.catalog-admin-item b{font-size:12px;color:#fff8f3}.catalog-admin-item small{font-size:10px;color:#a99a95}.series-row{border-radius:11px!important}.series-catalog-label{display:block;color:#ff786e;font-size:10px;margin-top:5px}
+@media(max-width:650px){.login-panel{margin:7vh 0 4vh;padding:28px 22px 22px}.login-panel h1{font-size:30px}}
