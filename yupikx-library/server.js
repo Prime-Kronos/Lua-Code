@@ -188,7 +188,8 @@ app.get('/api/health', async (_req, res) => {
 app.get('/api/catalog', async (req, res) => {
   const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');
-  if(webUser?.id&&requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
+  if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});
+  if(webUser?.id){await saveUser(webUser);if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}}
   const catalogs = await pool.query('SELECT id,title,description FROM catalogs ORDER BY title');
   const { rows } = await pool.query(`SELECT s.*, c.title AS catalog_title,
     COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
@@ -198,6 +199,7 @@ app.get('/api/catalog', async (req, res) => {
   res.json({ series: rows, catalogs: catalogs.rows });
 });
 app.get('/api/series/:slug', async (req, res) => {
+  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.'});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
   const q = await pool.query('SELECT * FROM series WHERE slug=$1', [req.params.slug]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
