@@ -92,3 +92,43 @@
 .compact-btn{padding:10px 14px!important;font-size:10px!important}
 @media(max-width:650px){.admin-edit-row{flex-wrap:wrap}.inline-edit{width:100%}.inline-edit form{min-width:0}.release-timer-controls>*{flex:1}}
 
+
+/* Mobile viewport containment: prevent long Telegram file IDs/cards from widening the page */
+html,body.admin-body{width:100%;max-width:100%;min-width:0;margin:0;overflow-x:hidden;box-sizing:border-box}
+.admin-body *, .admin-body *::before, .admin-body *::after{box-sizing:border-box;min-width:0}
+.admin-wrap{width:100%;max-width:1080px;margin-inline:auto;padding-left:clamp(12px,4vw,28px);padding-right:clamp(12px,4vw,28px);overflow-x:clip}
+#dashboard,.admin-section,.admin-title,.stats,.admin-tabs{width:100%;max-width:100%;min-width:0}
+.admin-tabs{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap}
+.admin-tabs::-webkit-scrollbar{display:none}
+.import-card,.series-row,.manage-row,.catalog-admin-item{width:100%;max-width:100%;min-width:0}
+.import-card>div,.import-card p,.import-card small,.import-card b{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.import-card{align-items:flex-start}
+.import-card>div:first-child{flex:1 1 100%;overflow:hidden}
+.import-actions{display:flex;flex-wrap:wrap;width:100%;max-width:100%;min-width:0}
+.import-actions button{flex:1 1 105px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.admin-title{gap:12px;flex-wrap:wrap}
+.admin-head-actions{flex-wrap:wrap}
+.admin-form{width:100%;max-width:620px;min-width:0}
+.admin-form input,.admin-form select,.admin-form textarea{max-width:100%;min-width:0}
+.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:650px){
+ .admin-wrap{padding:16px 12px 48px}
+ .admin-head{gap:10px;flex-wrap:wrap}
+ .admin-head .brand{max-width:70%}
+ .admin-pill{max-width:100%;white-space:normal}
+ .admin-title{margin:25px 0 18px}
+ .admin-title h1{font-size:clamp(24px,7vw,30px);overflow-wrap:anywhere}
+ .admin-head-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ .admin-head-actions .outline-btn{width:100%;min-width:0}
+ .admin-tabs{margin:20px 0 14px;padding-bottom:9px}
+ .admin-tabs button{flex:0 0 auto;padding:10px 11px}
+ .stats{gap:8px}
+ .stat{padding:13px;min-width:0}
+ .stat b{font-size:23px}
+ .import-card{padding:13px;gap:12px}
+ .import-actions button{padding:10px 7px;font-size:10px}
+ .section-heading{width:100%;min-width:0}
+ .section-heading .compact-btn{width:100%}
+ .admin-edit-row,.manage-row,.series-row{width:100%;min-width:0}
+ .inline-edit,.inline-edit form{width:100%;min-width:0}
+}
