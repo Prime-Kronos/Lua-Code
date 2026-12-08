@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s);
 const tg = window.Telegram?.WebApp;
 const initData = tg?.initData || '';
-let allSeries = [], allCatalogs = [], currentSeries = null, currentView = 'home', favorites = new Set(), selectedCatalog = 'all';
+let allSeries = [], allCatalogs = [], currentSeries = null, currentView = 'home', favorites = new Set(), selectedCatalog = 'all', episodeCountdownInterval=null;
 const icons = {
 home:'<path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-7v6h-4A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-7h6v7"/>',
 grid:'<rect x="3" y="3" width="8" height="8" rx=".8"/><rect x="13" y="3" width="8" height="8" rx=".8"/><rect x="3" y="13" width="8" height="8" rx=".8"/><rect x="13" y="13" width="8" height="8" rx=".8"/><path d="M6 6h2m8 0h2m-12 8h2m8 0h2"/>',
@@ -68,16 +68,24 @@ async function openSeries(id){
     const seasonHtml=seasons.map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
       return '<div class="season-block"><h3>'+(escapeHtml(se.title)||('Сезон '+se.season_number))+'</h3>'+
-        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'">'+icon('send')+' Получить видео</button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div>';
+        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">Получить</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div>';
     }).join('');
     $('#detailContent').innerHTML=hero+intro+(seasons.length?seasonHtml:'<div class="empty-state">Серии пока не добавлены.</div>');
+    if(episodeCountdownInterval)clearInterval(episodeCountdownInterval);
+    const updateEpisodeTimers=()=>document.querySelectorAll('[data-request-episode]').forEach(btn=>{
+      const label=btn.querySelector('.episode-button-label');if(!label||btn.dataset.locked==='sent')return;
+      const left=(btn.dataset.releaseAt?new Date(btn.dataset.releaseAt).getTime():0)-Date.now();
+      if(left>0){btn.disabled=true;const t=Math.ceil(left/1000),d=Math.floor(t/86400),h=Math.floor(t%86400/3600),m=Math.floor(t%3600/60),s=t%60;label.textContent='Через '+(d?d+'д ':'')+(h?h+'ч ':'')+(m?m+'м ':'')+s+'с';}
+      else{btn.disabled=false;label.textContent='Получить видео';}
+    });
+    updateEpisodeTimers();episodeCountdownInterval=setInterval(updateEpisodeTimers,1000);
     document.querySelectorAll('[data-request-episode]').forEach(b=>b.addEventListener('click',async()=>{
       if(b.disabled)return;
       b.disabled=true;const original=b.innerHTML;b.textContent='Отправляем…';
       try{
         const result=await api('/api/episodes/'+encodeURIComponent(b.dataset.requestEpisode)+'/request',{method:'POST'});
         toast(result.message||'Проверьте чат с Yupikx');
-        b.textContent=result.already_sent?'Уже отправлено':'Отправлено в бот';
+        b.dataset.locked='sent';b.disabled=true;const label=b.querySelector('.episode-button-label');if(label)label.textContent=result.already_sent?'Уже отправлено':'Отправлено в бот';
       }catch(e){toast(e.message);b.innerHTML=original;b.disabled=false}
     }));
   }catch(e){toast(e.message);console.error('Yupikx series load failed:',e)}
