@@ -9,29 +9,52 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261208-16">
+  <link rel="stylesheet" href="/styles.css?v=20261208-17">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261208-16"></script>
+  <script defer src="/app.js?v=20261208-17"></script>
 </head>
 <body>
   <div class="yx-terms-overlay" id="yxTerms" role="dialog" aria-modal="true" aria-labelledby="yxTermsTitle">
     <section class="yx-terms-card">
-      <div class="yx-terms-brand"><span class="yx-terms-mark">Y<span>.</span></span><span>YUPIKX <b>LIBRARY</b></span><span class="yx-terms-badge">ПРАВИЛА</span></div>
-      <div class="yx-terms-intro"><span class="yx-terms-kicker">ПЕРЕД НАЧАЛОМ</span><h1 id="yxTermsTitle">Добро пожаловать<br>в <em>Yupikx Library</em></h1><p>Пожалуйста, ознакомьтесь с условиями использования библиотеки.</p></div>
-      <div class="yx-terms-scroll">
-        <article class="yx-terms-section"><span class="yx-terms-number">01</span><div><h2>Возрастное ограничение</h2><p>Сервис предназначен для совершеннолетней аудитории (18+). Продолжая, вы подтверждаете, что вам исполнилось 18 лет и вы вправе пользоваться сервисом.</p></div></article>
-        <article class="yx-terms-section"><span class="yx-terms-number">02</span><div><h2>Материалы и авторство</h2><p>Права на произведения, персонажей, видео, музыку, переводы и озвучку принадлежат их соответствующим авторам и правообладателям. Участники озвучки и авторы указываются в карточках материалов, если сведения предоставлены проекту. Yupikx Library не заявляет авторство на чужие произведения.</p></div></article>
-        <article class="yx-terms-section"><span class="yx-terms-number">03</span><div><h2>Правила использования</h2><p>Запрещены слив полученных серий, повторная публикация, распространение файлов и передача доступа третьим лицам без разрешения правообладателя. За нарушение доступ к библиотеке может быть заблокирован без восстановления. Защищённые материалы нельзя использовать способом, нарушающим права авторов.</p></div></article>
-        <article class="yx-terms-section"><span class="yx-terms-number">04</span><div><h2>Ответственность и обращения</h2><p>Пользователь самостоятельно отвечает за свои действия и соблюдение применимого законодательства. Администрация рассматривает обращения о правах на материалы и может ограничивать доступ к спорному контенту. Эти условия не отменяют права пользователей и обязанности сторон, установленные законом.</p></div></article>
-        <article class="yx-terms-section yx-terms-bot"><span class="yx-terms-bot-icon">✦</span><div><h2>Удобнее через Telegram</h2><p>Наш бот помогает открыть библиотеку, получать серии и пользоваться функциями Yupikx.</p><a href="https://t.me/YupikxLibary_bot" target="_blank" rel="noopener">@YupikxLibary_bot ↗</a></div></article>
+      <header class="yx-terms-top">
+        <div class="yx-terms-logo">Y<span>.</span></div>
+        <div class="yx-terms-brand-copy"><b>YUPIKX <i>LIBRARY</i></b><small>ПРОСТРАНСТВО ИСТОРИЙ</small></div>
+        <span class="yx-terms-status"><i></i> ПЕРВЫЙ ВХОД</span>
+      </header>
+      <div class="yx-terms-hero">
+        <div class="yx-terms-overline"><span></span> ДОБРО ПОЖАЛОВАТЬ</div>
+        <h1 id="yxTermsTitle">Сначала —<br><em>договоримся.</em></h1>
+        <p>Перед открытием библиотеки прочитайте правила. Это займёт всего пару минут.</p>
+        <div class="yx-terms-age"><span class="yx-terms-age-icon">18+</span><span><b>Только для совершеннолетних</b><small>Для продолжения подтвердите, что вам уже есть 18 лет.</small></span></div>
       </div>
-      <div class="yx-terms-bottom">
-        <label class="yx-terms-check"><input type="checkbox" id="yxAgeConfirm"><span class="yx-terms-checkmark"></span><span>Мне исполнилось 18 лет. Я прочитал(а) и принимаю условия использования.</span></label>
-        <button class="yx-terms-accept" id="yxTermsAccept" disabled>Я принимаю соглашение <span>→</span></button>
-        <p>Нажимая кнопку, вы подтверждаете своё согласие с указанными условиями.</p>
+      <div class="yx-terms-document">
+        <div class="yx-terms-document-head"><span class="yx-terms-doc-icon">▤</span><span><b>Пользовательское соглашение</b><small>ОСНОВНЫЕ УСЛОВИЯ И ПРАВИЛА</small></span><span class="yx-terms-doc-count">04 РАЗДЕЛА</span></div>
+        <div class="yx-terms-accordion">
+          <details class="yx-terms-item" open>
+            <summary><span class="yx-terms-index">01</span><b>Возраст и доступ</b><span class="yx-terms-chevron">⌄</span></summary>
+            <div class="yx-terms-copy"><p>Сервис предназначен для аудитории 18+. Нажимая «Я соглашаюсь», вы подтверждаете, что достигли 18 лет и имеете право пользоваться библиотекой. Если это не так, не продолжайте использование.</p></div>
+          </details>
+          <details class="yx-terms-item">
+            <summary><span class="yx-terms-index">02</span><b>Авторство и озвучка</b><span class="yx-terms-chevron">⌄</span></summary>
+            <div class="yx-terms-copy"><p>Права на произведения, персонажей, видео, музыку, переводы и озвучку принадлежат их авторам и правообладателям. Имена авторов, студий и участников озвучки указываются в карточках материалов, когда эти сведения известны. Yupikx Library не присваивает себе авторство чужих работ.</p></div>
+          </details>
+          <details class="yx-terms-item">
+            <summary><span class="yx-terms-index">03</span><b>Запрет сливов и блокировка</b><span class="yx-terms-chevron">⌄</span></summary>
+            <div class="yx-terms-copy"><p>Запрещено сливать серии, выкладывать полученные файлы в открытый доступ, перепродавать материалы или передавать их другим лицам без разрешения правообладателя. За нарушение правил администрация может навсегда заблокировать доступ к библиотеке.</p></div>
+          </details>
+          <details class="yx-terms-item">
+            <summary><span class="yx-terms-index">04</span><b>Ответственность и связь</b><span class="yx-terms-chevron">⌄</span></summary>
+            <div class="yx-terms-copy"><p>Пользователь отвечает за собственные действия и соблюдение применимого законодательства. Администрация может ограничить доступ к материалам при обоснованной жалобе правообладателя. Условия не отменяют права и обязанности, которые установлены законом.</p><p>Вопросы по работе библиотеки — через официального бота <a href="https://t.me/YupikxLibary_bot" target="_blank" rel="noopener">@YupikxLibary_bot ↗</a>.</p></div>
+          </details>
+        </div>
       </div>
+      <footer class="yx-terms-footer">
+        <label class="yx-terms-check"><input type="checkbox" id="yxAgeConfirm"><span class="yx-terms-checkmark"></span><span><b>Мне исполнилось 18 лет.</b><small>Я прочитал(а) Пользовательское соглашение и принимаю его условия.</small></span></label>
+        <button class="yx-terms-accept" id="yxTermsAccept" disabled><span>Я СОГЛАШАЮСЬ</span><b>→</b></button>
+        <div class="yx-terms-footer-note"><span>YUPIKX LIBRARY</span><span>ДОСТУП ОТКРОЕТСЯ ПОСЛЕ СОГЛАСИЯ</span></div>
+      </footer>
     </section>
   </div>
   <div class="app-shell">
