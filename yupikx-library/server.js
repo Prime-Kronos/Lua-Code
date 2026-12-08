@@ -203,8 +203,16 @@ app.post('/api/admin/series', adminAuth, async (req, res) => {
      Array.isArray(b.genres) ? b.genres : [], b.year || null, b.status || 'ongoing', !!b.featured]);
   res.status(201).json({ series: q.rows[0] });
 });
+app.get('/api/admin/seasons', adminAuth, async (_req, res) => {
+  const q = await pool.query(`SELECT se.id,se.series_id,se.season_number,se.title,s.title AS series_title
+    FROM seasons se JOIN series s ON s.id=se.series_id
+    ORDER BY s.title,se.season_number`);
+  res.json({ seasons: q.rows });
+});
 app.post('/api/admin/seasons', adminAuth, async (req, res) => {
   const b = req.body || {};
+  if (!Number.isInteger(Number(b.series_id)) || Number(b.series_id) < 1 || !Number.isInteger(Number(b.season_number)) || Number(b.season_number) < 1)
+    return res.status(400).json({ error: 'Выберите сериал и укажите корректный номер сезона.' });
   const q = await pool.query('INSERT INTO seasons(series_id,season_number,title) VALUES($1,$2,$3) RETURNING *',
     [b.series_id, b.season_number, b.title || '']);
   res.status(201).json({ season: q.rows[0] });
