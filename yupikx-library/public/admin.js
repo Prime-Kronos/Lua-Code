@@ -4,6 +4,8 @@ async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Conte
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2200)}
 function showDashboard(){$('#loginPanel').classList.add('hidden');$('#dashboard').classList.remove('hidden');refresh()}
 $('#refreshBtn').addEventListener('click',()=>refresh());
+$('#togglePassword').addEventListener('click',()=>{const p=$('#password'),show=p.type==='password';p.type=show?'text':'password';$('#togglePassword').textContent=show?'Скрыть':'Показать';$('#togglePassword').setAttribute('aria-label',show?'Скрыть пароль':'Показать пароль')});
+$('#addCatalogBtn').addEventListener('click',()=>document.querySelector('[data-tab="add"]').click());
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();$('#loginError').textContent='';try{const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('#username').value.trim(),password:$('#password').value})});token=d.token;sessionStorage.setItem('yupikx-admin-token',token);showDashboard()}catch(err){$('#loginError').textContent=err.message}});
 $('#logoutBtn').addEventListener('click',()=>{token='';sessionStorage.removeItem('yupikx-admin-token');$('#dashboard').classList.add('hidden');$('#loginPanel').classList.remove('hidden')});
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['imports','series','add'].forEach(t=>$('#'+t+'Tab').classList.toggle('hidden',t!==b.dataset.tab))}));
