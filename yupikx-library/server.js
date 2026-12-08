@@ -170,6 +170,19 @@ app.get('/api/series/:slug', async (req, res) => {
     WHERE s.series_id=$1 AND e.published=true ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
 });
+app.get('/api/media/:id', async (req,res) => {
+  if(!bot)return res.status(503).end('Telegram bot unavailable');
+  const q=await pool.query("SELECT telegram_file_id,media_kind FROM media_imports WHERE id=$1 AND status<>'archived'",[req.params.id]);
+  if(!q.rowCount || !q.rows[0].telegram_file_id || !['photo','document'].includes(q.rows[0].media_kind)) return res.status(404).end('Image not found');
+  try {
+    const file=await bot.api.getFile(q.rows[0].telegram_file_id);
+    const tg=await fetch('https://api.telegram.org/file/bot'+BOT_TOKEN+'/'+file.file_path);
+    if(!tg.ok)return res.status(502).end('Telegram media unavailable');
+    res.setHeader('Content-Type',tg.headers.get('content-type')||'image/jpeg');
+    res.setHeader('Cache-Control','public, max-age=3600');
+    if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
+  } catch(e){console.error(e);res.status(502).end('Unable to retrieve image');}
+});
 app.get('/api/episodes/:id/stream', async (req, res) => {
   const q = await pool.query('SELECT telegram_file_id,source_url FROM episodes WHERE id=$1 AND published=true', [req.params.id]);
   if (!q.rowCount) return res.status(404).end('Not found');
