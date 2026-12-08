@@ -185,7 +185,10 @@ app.get('/api/health', async (_req, res) => {
   try { await pool.query('SELECT 1'); res.json({ ok: true, service: 'yupikx-library' }); }
   catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
 });
-app.get('/api/catalog', async (_req, res) => {
+app.get('/api/catalog', async (req, res) => {
+  const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
+  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');
+  if(webUser?.id&&requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
   const catalogs = await pool.query('SELECT id,title,description FROM catalogs ORDER BY title');
   const { rows } = await pool.query(`SELECT s.*, c.title AS catalog_title,
     COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
