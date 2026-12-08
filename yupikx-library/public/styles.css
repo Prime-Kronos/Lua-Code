@@ -416,3 +416,6 @@ button:focus-visible{
 .category-chip{border:1px solid rgba(247,241,236,.16);background:rgba(247,241,236,.035);color:var(--muted);border-radius:999px;padding:10px 16px;font:700 11px Manrope,sans-serif;cursor:pointer;transition:all .2s ease}
 .category-chip:hover{border-color:rgba(228,72,60,.5);color:var(--text);transform:translateY(-1px)}
 .category-chip.active{background:#e4483c;border-color:#e4483c;color:#fff;box-shadow:0 7px 20px rgba(228,72,60,.2)}
+
+/* Public library recovery: the intro must never cover the actual catalog. */
+#yxIntro,.yx-intro{display:none!important;visibility:hidden!important;pointer-events:none!important}
