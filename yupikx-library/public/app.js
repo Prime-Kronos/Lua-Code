@@ -3,15 +3,15 @@ const tg = window.Telegram?.WebApp;
 const initData = tg?.initData || '';
 let allSeries = [], currentSeries = null, currentView = 'home', favorites = new Set();
 const icons = {
-home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
-grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
-heart:'<path d="M20.8 8.7c0 5.2-8.8 10.3-8.8 10.3S3.2 13.9 3.2 8.7A4.7 4.7 0 0 1 12 6.3a4.7 4.7 0 0 1 8.8 2.4Z"/>',
-sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
-send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
-play:'<path d="m8 5 11 7-11 7z"/>',
-sparkles:'<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>',
-moon:'<path d="M20.4 15.3A8.5 8.5 0 0 1 8.7 3.6 8.5 8.5 0 1 0 20.4 15.3Z"/>''
+home:'<path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-7v6h-4A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-7h6v7"/>',
+grid:'<rect x="3" y="3" width="8" height="8" rx=".8"/><rect x="13" y="3" width="8" height="8" rx=".8"/><rect x="3" y="13" width="8" height="8" rx=".8"/><rect x="13" y="13" width="8" height="8" rx=".8"/><path d="M6 6h2m8 0h2m-12 8h2m8 0h2"/>',
+heart:'<path d="M20.6 8.8c0 5.1-8.6 10.1-8.6 10.1S3.4 13.9 3.4 8.8A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.6 2.6Z"/><path d="m18.5 3 .7 1.7 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+sun:'<circle cx="12" cy="12" r="3.8"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/>',
+search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/><path d="M8 10.5h5"/>',
+send:'<path d="m21.5 2.5-7 19-3.8-8.2-8.2-3.8z"/><path d="M21.5 2.5 10.7 13.3"/>',
+play:'<path d="M7 4.8a1 1 0 0 1 1.5-.86l10.8 7.2a1 1 0 0 1 0 1.66l-10.8 7.2A1 1 0 0 1 7 19.14z"/><path d="M4 7v10"/>',
+sparkles:'<path d="m12 2.5 2.1 6.4 6.4 2.1-6.4 2.1-2.1 6.4-2.1-6.4-6.4-2.1 6.4-2.1z"/><path d="m19 15.5.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/>',
+moon:'<path d="M20.7 15.2A8.6 8.6 0 0 1 8.8 3.3 8.7 8.7 0 1 0 20.7 15.2Z"/><path d="m16.5 4 .6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/>'
 };
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||icons.grid)+'</svg>'}
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
@@ -38,5 +38,5 @@ $('#themeToggle').addEventListener('click',toggleTheme);$('#themeToggleMobile').
 const saved=localStorage.getItem('yupikx-theme-v2');if(saved)document.documentElement.dataset.theme=saved;syncThemeIcon();
 $('#searchInput').addEventListener('input',e=>{const q=e.target.value.toLowerCase().trim();if(q){if(currentView!=='catalog')showView('catalog');const list=allSeries.filter(s=>(s.title+' '+(s.genres||[]).join(' ')).toLowerCase().includes(q));$('#catalogGrid').innerHTML=list.map(card).join('')||'<div class="empty-state">Ничего не найдено. Попробуйте другой запрос.</div>';bindCards()}else{render()}});
 $('#sortSelect').addEventListener('change',e=>{const list=[...allSeries];if(e.target.value==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'ru'));if(e.target.value==='newest')list.reverse();$('#catalogGrid').innerHTML=list.map(card).join('');bindCards()});
-if(window.gsap){gsap.from('.hero-copy>*',{y:18,opacity:0,duration:.7,stagger:.1,ease:'power3.out'});gsap.to('.hero-mascot',{y:-8,duration:2.5,yoyo:true,repeat:-1,ease:'sine.inOut'})}
+if(window.gsap){gsap.from('.hero-copy>*',{y:18,opacity:0,duration:.7,stagger:.1,ease:'power3.out'});gsap.to('.hero-mascot',{y:-7,duration:3.2,yoyo:true,repeat:-1,ease:'sine.inOut'})}
 load();
