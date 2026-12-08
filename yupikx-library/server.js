@@ -12,6 +12,7 @@ const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'Yupikex_tg').replace(/^
 const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const OWNER_USERNAME = 'elvarqceo';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined });
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
 const sessions = new Map();
@@ -34,6 +35,7 @@ async function initDb() {
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS catalogs (id BIGSERIAL PRIMARY KEY,title TEXT NOT NULL UNIQUE,description TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW());
+    CREATE TABLE IF NOT EXISTS admin_users (telegram_id BIGINT PRIMARY KEY, username TEXT NOT NULL, added_by BIGINT, created_at TIMESTAMPTZ DEFAULT NOW());
     ALTER TABLE series ADD COLUMN IF NOT EXISTS catalog_id BIGINT REFERENCES catalogs(id) ON DELETE SET NULL;
     INSERT INTO catalogs(title,description) VALUES('Основной каталог','Основная коллекция Yupikx') ON CONFLICT(title) DO NOTHING;
     UPDATE series SET catalog_id=(SELECT id FROM catalogs WHERE title='Основной каталог') WHERE catalog_id IS NULL;
@@ -88,11 +90,19 @@ function telegramAuth(req, res, next) {
   if (!user?.id) return res.status(401).json({ error: 'Open Yupikx Library inside Telegram to continue.' });
   req.telegramUser = user; next();
 }
-function adminAuth(req, res, next) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  const session = sessions.get(token);
-  if (!session || session.expires < Date.now()) return res.status(401).json({ error: 'Admin session expired.' });
-  next();
+async function adminAuth(req, res, next) {
+  try {
+    const user = verifyTelegramInitData(req.headers['x-telegram-init-data']);
+    if (!user?.id) return res.status(401).json({ error: 'Откройте админ-панель через Telegram-бота.' });
+    await saveUser(user);
+    if (String(user.username || '').toLowerCase() === OWNER_USERNAME) {
+      await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username', [user.id, user.username || OWNER_USERNAME]);
+    }
+    const allowed = await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1', [user.id]);
+    if (!allowed.rowCount) return res.status(403).json({ error: 'У вас нет доступа к админ-панели.' });
+    req.telegramUser = user;
+    next();
+  } catch (e) { console.error('Admin auth error:', e); res.status(500).json({ error: 'Ошибка проверки доступа.' }); }
 }
 async function saveUser(user) {
   await pool.query(`INSERT INTO users(telegram_id, username, first_name, last_name, photo_url, last_seen_at)
@@ -115,20 +125,25 @@ async function captureTelegramPost(ctx, sourceType = 'channel') {
 }
 if (bot) {
   const isBotAdmin=ctx=>ADMIN_IDS.has(String(ctx.from?.id));
-  bot.command('panel',async ctx=>{if(!isBotAdmin(ctx))return;await ctx.reply('🦉 Yupikx — управление каталогом\n/catalogs — список каталогов\n/addcatalog Название — создать каталог\n/addseries ID | Название | Год | Жанры — добавить сериал\nПолная панель: '+APP_URL+'/admin');});
+  bot.command('admin',async ctx=>{
+    const u=ctx.from;if(!u)return;await saveUser(u);
+    if(String(u.username||'').toLowerCase()===OWNER_USERNAME) await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.id,u.username||OWNER_USERNAME]);
+    const a=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[u.id]);if(!a.rowCount)return ctx.reply('⛔ Доступ к админ-панели закрыт.');
+    const kb=new InlineKeyboard().webApp('🦉 Открыть админ-панель',APP_URL.replace(/\/$/,'')+'/admin');
+    return ctx.reply('🦉 Yupikx Administration\nУправление каталогами, сериалами, сезонами, видео и администраторами.',{reply_markup:kb});
+  });
+  bot.command('panel',async ctx=>ctx.reply('Откройте админ-панель командой /admin.'));
+  bot.command('start', async ctx => { await saveUser(ctx.from); const kb = new InlineKeyboard(); if (APP_URL) kb.webApp('Открыть библиотеку', APP_URL); await ctx.reply('🦉 Добро пожаловать в Yupikx Library!', { reply_markup: kb }); });
   bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
   bot.command('addcatalog',async ctx=>{if(!isBotAdmin(ctx))return;const title=ctx.match?.trim();if(!title)return ctx.reply('Формат: /addcatalog Название каталога');try{await pool.query('INSERT INTO catalogs(title) VALUES($1)',[title]);await ctx.reply('✅ Каталог «'+title+'» создан.');}catch(e){await ctx.reply(e.code==='23505'?'Такой каталог уже существует.':'Не удалось создать каталог.');}});
   bot.command('addseries',async ctx=>{if(!isBotAdmin(ctx))return;const p=(ctx.match||'').split('|').map(x=>x.trim());if(p.length<2||!p[0]||!p[1])return ctx.reply('Формат:\n/addseries ID каталога | Название | Год | Жанры через запятую');const id=Number(p[0]),title=p[1],year=Number(p[2])||null,genres=(p[3]||'').split(',').map(x=>x.trim()).filter(Boolean);if(!Number.isInteger(id)||id<1)return ctx.reply('ID каталога должен быть числом. Список: /catalogs');try{const c=await pool.query('SELECT id FROM catalogs WHERE id=$1',[id]);if(!c.rowCount)return ctx.reply('Каталог не найден. Проверьте /catalogs');await pool.query('INSERT INTO series(title,slug,year,genres,catalog_id) VALUES($1,$2,$3,$4,$5)',[title,safeSlug(title)+'-'+Date.now().toString(36),year,genres,id]);await ctx.reply('✅ Сериал «'+title+'» добавлен в каталог #'+id+'.');}catch(e){console.error(e);await ctx.reply('Не удалось добавить сериал.');}});
-  bot.command('start', async ctx => {
-    const kb = new InlineKeyboard();
-    if (APP_URL) kb.webApp('Open Library', APP_URL);
-    await ctx.reply('🦉 Welcome to Yupikx Library!\n\nYour animation collection, in one place.', { reply_markup: kb });
-  });
   bot.on('channel_post', ctx => captureTelegramPost(ctx, 'channel').catch(console.error));
   bot.on(['message:video', 'message:animation', 'message:document', 'message:photo', 'message:audio'], async ctx => {
-    if (!ADMIN_IDS.has(String(ctx.from?.id))) return;
+    const u=ctx.from;if(!u)return;await saveUser(u);
+    if(String(u.username||'').toLowerCase()===OWNER_USERNAME) await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.id,u.username||OWNER_USERNAME]);
+    const allowed=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[u.id]);if(!allowed.rowCount)return;
     await captureTelegramPost(ctx, 'admin').catch(console.error);
-    await ctx.reply('Media received. Added to Admin → Media Imports as a draft.');
+    await ctx.reply('✅ Видео получено. Файл сохранён во входящих материалах админ-панели. Его file_id можно выбрать при добавлении эпизода.');
   });
   bot.catch(err => console.error('Telegram bot error:', err));
 }
@@ -190,6 +205,27 @@ app.post('/api/admin/login', async (req, res) => {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { expires: Date.now() + 12 * 60 * 60 * 1000 });
   res.json({ token });
+});
+app.get('/api/admin/admins', adminAuth, async (_req,res) => {
+  const q=await pool.query('SELECT a.telegram_id,a.username,a.created_at,u.first_name,u.last_name FROM admin_users a LEFT JOIN users u ON u.telegram_id=a.telegram_id ORDER BY a.created_at');
+  res.json({admins:q.rows,owner:OWNER_USERNAME});
+});
+app.post('/api/admin/admins', adminAuth, async (req,res) => {
+  if(String(req.telegramUser.username||'').toLowerCase()!==OWNER_USERNAME) return res.status(403).json({error:'Добавлять администраторов может только владелец.'});
+  const username=String(req.body?.username||'').trim().replace(/^@/,'').toLowerCase();
+  if(!/^[a-z0-9_]{5,32}$/.test(username)) return res.status(400).json({error:'Укажите корректный @username.'});
+  const u=await pool.query('SELECT telegram_id,username FROM users WHERE LOWER(username)=$1 ORDER BY last_seen_at DESC LIMIT 1',[username]);
+  if(!u.rowCount) return res.status(404).json({error:'Пользователь ещё не запускал бота. Попросите его открыть бота и нажать /start.'});
+  if(String(u.rows[0].username||'').toLowerCase()===OWNER_USERNAME) return res.status(400).json({error:'Это владелец проекта.'});
+  await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$3) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.rows[0].telegram_id,u.rows[0].username,req.telegramUser.id]);
+  res.status(201).json({ok:true,username:u.rows[0].username});
+});
+app.delete('/api/admin/admins/:id', adminAuth, async (req,res) => {
+  if(String(req.telegramUser.username||'').toLowerCase()!==OWNER_USERNAME) return res.status(403).json({error:'Управлять администраторами может только владелец.'});
+  const u=await pool.query('SELECT username FROM admin_users WHERE telegram_id=$1',[String(req.params.id)]);
+  if(!u.rowCount)return res.status(404).json({error:'Администратор не найден.'});
+  if(String(u.rows[0].username||'').toLowerCase()===OWNER_USERNAME)return res.status(403).json({error:'Нельзя удалить владельца.'});
+  await pool.query('DELETE FROM admin_users WHERE telegram_id=$1',[String(req.params.id)]);res.json({ok:true});
 });
 app.get('/api/admin/overview', adminAuth, async (_req, res) => {
   const [catalogs, series, episodes, users, imports] = await Promise.all([
