@@ -401,9 +401,12 @@ app.get('/api/admin/episodes', adminAuth, async (_req,res) => {
 app.patch('/api/admin/episodes/:id', adminAuth, async (req,res) => {
   const b=req.body||{},title=String(b.title||'').trim();
   if(!title)return res.status(400).json({error:'Название эпизода обязательно.'});
+  const hasTimer=Object.prototype.hasOwnProperty.call(b,'release_delay_seconds');
   const delay=Math.max(0,Math.min(31536000,Number(b.release_delay_seconds)||0));
-  const q=await pool.query(`UPDATE episodes SET title=$1,description=$2,duration=$3,release_at=CASE WHEN $4>0 THEN NOW()+($4 * INTERVAL '1 second') ELSE NULL END WHERE id=$5 RETURNING *`,
-    [title,String(b.description||''),String(b.duration||''),delay,req.params.id]);
+  const q=await pool.query(`UPDATE episodes SET title=$1,description=$2,duration=$3,
+    release_at=CASE WHEN $4::boolean THEN CASE WHEN $5>0 THEN NOW()+($5 * INTERVAL '1 second') ELSE NULL END ELSE release_at END
+    WHERE id=$6 RETURNING *`,
+    [title,String(b.description||''),String(b.duration||''),hasTimer,delay,req.params.id]);
   if(!q.rowCount)return res.status(404).json({error:'Эпизод не найден.'});
   res.json({episode:q.rows[0]});
 });
