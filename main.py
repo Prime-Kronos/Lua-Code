@@ -94,10 +94,15 @@ async def telegram_call(method, payload):
         raise HTTPException(503, "BOT_TOKEN is not configured")
     async with httpx.AsyncClient(timeout=15) as client:
         r = await client.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}", json=payload)
-        r.raise_for_status()
-        data = r.json()
-        if not data.get("ok"):
-            raise HTTPException(502, data.get("description", "Telegram API error"))
+        try:
+            data = r.json()
+        except ValueError:
+            raise HTTPException(502, f"Telegram API returned HTTP {r.status_code}") from None
+        if not r.is_success or not data.get("ok"):
+            # Never raise httpx.HTTPStatusError here: its message includes the full
+            # request URL, which contains the bot token.
+            description = data.get("description") or f"Telegram API returned HTTP {r.status_code}"
+            raise HTTPException(502, f"Telegram API error: {description}") from None
         return data.get("result")
 
 def text_of(m):
