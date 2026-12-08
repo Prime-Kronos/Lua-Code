@@ -304,6 +304,32 @@ app.patch('/api/admin/imports/:id', adminAuth, async (req, res) => {
   if (!q.rowCount) return res.status(404).json({ error: 'Import not found.' });
   res.json({ item: q.rows[0] });
 });
+app.delete('/api/admin/catalogs/:id', adminAuth, async (req,res) => {
+  const q=await pool.query('DELETE FROM catalogs WHERE id=$1 RETURNING id',[req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Каталог не найден.'});
+  res.json({ok:true});
+});
+app.delete('/api/admin/series/:id', adminAuth, async (req,res) => {
+  const q=await pool.query('DELETE FROM series WHERE id=$1 RETURNING id',[req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Сериал не найден.'});
+  res.json({ok:true});
+});
+app.delete('/api/admin/seasons/:id', adminAuth, async (req,res) => {
+  const q=await pool.query('DELETE FROM seasons WHERE id=$1 RETURNING id',[req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Сезон не найден.'});
+  res.json({ok:true});
+});
+app.get('/api/admin/episodes', adminAuth, async (_req,res) => {
+  const q=await pool.query(`SELECT e.id,e.episode_number,e.title,e.published,se.season_number,se.id AS season_id,s.title AS series_title
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    ORDER BY s.title,se.season_number,e.episode_number`);
+  res.json({episodes:q.rows});
+});
+app.delete('/api/admin/episodes/:id', adminAuth, async (req,res) => {
+  const q=await pool.query('DELETE FROM episodes WHERE id=$1 RETURNING id',[req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Эпизод не найден.'});
+  res.json({ok:true});
+});
 app.get('/api/admin/series', adminAuth, async (_req, res) => {
   const q = await pool.query('SELECT s.*,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id ORDER BY s.updated_at DESC');
   res.json({ series: q.rows });
