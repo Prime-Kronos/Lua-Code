@@ -2,7 +2,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
-const { Bot, InlineKeyboard } = require('grammy');
+const { Bot, InlineKeyboard, webhookCallback } = require('grammy');
 const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
@@ -211,6 +211,10 @@ if (bot) {
     await ctx.reply('✅ Видео получено и добавлено во входящие материалы. Его можно привязать к серии в админ-панели по file_id — скачивать файл на Render не требуется.');
   });
   bot.catch(err => console.error('Telegram bot error:', err));
+}
+
+if (bot) {
+  app.post('/telegram/webhook', webhookCallback(bot, 'express'));
 }
 
 app.get('/api/health', async (_req, res) => {
@@ -503,7 +507,7 @@ app.get('*', (req, res, next) => {
 
 initDb().then(async () => {
   if (bot) {
-    bot.start({ onStart: info => console.log('Bot polling as @' + info.username) }).catch(console.error);
+    console.log('Telegram bot is running in webhook mode.');
     const runBroadcasts=async()=>{try{
       const due=await pool.query("SELECT id,message,cursor_id FROM broadcasts WHERE status IN ('scheduled','sending') AND scheduled_at<=NOW() ORDER BY scheduled_at LIMIT 1");if(!due.rowCount)return;
       const job=due.rows[0];await pool.query("UPDATE broadcasts SET status='sending',started_at=COALESCE(started_at,NOW()) WHERE id=$1",[job.id]);
@@ -527,5 +531,16 @@ initDb().then(async () => {
     setInterval(cleanupEpisodeMessages, 15000).unref();
     cleanupEpisodeMessages();
   }
-  app.listen(PORT, () => console.log('Yupikx Library listening on ' + PORT));
+  app.listen(PORT, async () => {
+    console.log('Yupikx Library listening on ' + PORT);
+    if (bot) {
+      try {
+        const webhookUrl = new URL('/telegram/webhook', APP_URL || 'https://yupikx-library.onrender.com').toString();
+        await bot.api.setWebhook(webhookUrl);
+        console.log('Telegram webhook configured: ' + webhookUrl);
+      } catch (error) {
+        console.error('Telegram webhook setup failed:', error);
+      }
+    }
+  });
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
