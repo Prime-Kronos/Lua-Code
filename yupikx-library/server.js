@@ -286,7 +286,23 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     const ttlMinutes = Math.max(5, Math.min(1440, Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
     const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' +
       ep.title + '\n\n⏳ Одноразовая выдача. Сообщение автоматически удалится через ' + ttlMinutes + ' мин.';
-    const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, { caption, protect_content: true, supports_streaming: true });
+    const shareText = [
+      '🦉 Нашёл Yupikx Library!',
+      '',
+      '✨ Хочешь посмотреть «Леди Баг и Супер-Кот», заглянуть в 7-й сезон и открыть для себя другие сериалы?',
+      'В Yupikx Library собраны сериалы и доступные серии — каталог можно открыть прямо в Telegram.',
+      '',
+      '🍿 Заходи, выбирай историю и смотри вместе с нами!',
+      '👉 @YupikxLibary_bot'
+    ].join('\n');
+    const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/YupikxLibary_bot') + '&text=' + encodeURIComponent(shareText);
+    const shareKeyboard = new InlineKeyboard().url('↗️ Поделиться с другом', shareUrl);
+    const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, {
+      caption,
+      protect_content: true,
+      supports_streaming: true,
+      reply_markup: shareKeyboard
+    });
     await client.query(`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
       VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))`,
       [user.id, episodeId, user.id, sent.message_id, ttlMinutes]);
