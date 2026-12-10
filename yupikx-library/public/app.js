@@ -88,10 +88,10 @@ async function openSeries(id){
     const x=d.series, episodes=d.episodes||[], seasons=d.seasons||[];
     const hero='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / КОЛЛЕКЦИЯ</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'')+'</p><div class="detail-genres">'+escapeHtml((x.genres||[]).join(' · '))+(x.year?' · '+x.year:'')+'</div></div>';
     const intro=episodes.length?'<div class="episode-delivery-note"><b>Смотреть в Telegram</b><p>Нажмите «Получить видео» — Yupikx отправит серию прямо в этот чат с ботом. Видео одноразовое и автоматически удалится через 30 минут.</p></div>':'';
-    const seasonHtml=seasons.map(se=>{
+    const seasonHtml=[...seasons].sort((a,b)=>Number(b.season_number)-Number(a.season_number)).map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
-      return '<div class="season-block"><h3>'+(escapeHtml(se.title)||('Сезон '+se.season_number))+'</h3>'+
-        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-external-url="'+escapeHtml(ep.source_url||'')+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">'+(ep.source_url?'Смотреть':'Получить')+'</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div>';
+      return '<details class="season-block season-accordion"><summary><span>'+escapeHtml(se.title||('Сезон '+se.season_number))+'</span><span class="season-count">'+items.length+' сер.</span><span class="season-chevron">⌄</span></summary><div class="season-episodes">'+
+        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">Получить видео</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div></details>';
     }).join('');
     $('#detailContent').innerHTML=hero+intro+(seasons.length?seasonHtml:'<div class="empty-state">Серии пока не добавлены.</div>');
     if(episodeCountdownInterval)clearInterval(episodeCountdownInterval);
@@ -104,7 +104,6 @@ async function openSeries(id){
     updateEpisodeTimers();episodeCountdownInterval=setInterval(updateEpisodeTimers,1000);
     document.querySelectorAll('[data-request-episode]').forEach(b=>b.addEventListener('click',async()=>{
       if(b.disabled)return;
-      if(b.dataset.externalUrl){window.open(b.dataset.externalUrl,'_blank','noopener');return;}
       if(b.disabled)return;
       b.disabled=true;const original=b.innerHTML;b.textContent='Отправляем…';
       try{
