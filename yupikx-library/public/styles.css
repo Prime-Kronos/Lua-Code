@@ -584,3 +584,50 @@ body.yx-terms-open .app-shell,body.yx-terms-open .mobile-nav{pointer-events:none
 .season-accordion[open]>summary{border-bottom:1px solid var(--line,rgba(255,255,255,.12))}
 .season-accordion[open] .season-chevron{transform:rotate(180deg)}
 .season-episodes{padding:5px 12px 12px}
+
+
+/* Yupikx Winter Update 2026/27 — decorative only, no app logic changes */
+.winter-banner{
+  display:inline-flex;align-items:center;gap:10px;margin:17px 0 0;padding:9px 13px;
+  border:1px solid rgba(255,207,90,.28);border-radius:999px;
+  background:linear-gradient(100deg,rgba(255,207,90,.10),rgba(228,72,60,.10));
+  color:#ffe2a0;font:800 8px Manrope,sans-serif;letter-spacing:.13em;
+  box-shadow:0 8px 28px rgba(255,190,90,.07)
+}
+.winter-banner i{font-style:normal;color:#d8c6bb;font-size:7px;letter-spacing:.1em}
+.winter-snowflake{color:#ffcf5a;font-size:12px;line-height:1;animation:winterTwinkle 2.8s ease-in-out infinite}
+.winter-snowflake:last-child{animation-delay:1.2s}
+.hero-art:after{
+  content:"✦  ·  ❄  ·  ✦";position:absolute;right:5%;top:8%;z-index:3;
+  color:rgba(255,220,160,.8);font-size:15px;letter-spacing:17px;white-space:nowrap;
+  text-shadow:0 0 18px rgba(255,207,90,.35);pointer-events:none;
+  animation:winterTwinkle 3.4s ease-in-out infinite
+}
+body:before,body:after{
+  content:"";position:fixed;inset:-110% 0 0;z-index:18;pointer-events:none;
+  background-repeat:repeat;background-size:190px 190px;
+  opacity:.20;will-change:transform
+}
+body:before{
+  background-image:radial-gradient(2px 2px at 25px 35px,rgba(255,255,255,.85) 98%,transparent),
+    radial-gradient(1.5px 1.5px at 95px 115px,rgba(255,255,255,.7) 98%,transparent),
+    radial-gradient(1px 1px at 155px 65px,rgba(255,220,170,.8) 98%,transparent);
+  animation:winterSnow 19s linear infinite
+}
+body:after{
+  background-size:270px 270px;opacity:.12;
+  background-image:radial-gradient(2px 2px at 55px 75px,rgba(255,255,255,.9) 98%,transparent),
+    radial-gradient(1px 1px at 205px 185px,rgba(255,220,170,.85) 98%,transparent);
+  animation:winterSnow 29s linear infinite reverse
+}
+@keyframes winterSnow{to{transform:translate3d(35px,75%,0)}}
+@keyframes winterTwinkle{0%,100%{opacity:.55;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+@media(max-width:700px){
+  .winter-banner{margin-top:13px;gap:7px;padding:8px 10px;font-size:7px}
+  .winter-banner i{font-size:6px}
+  .hero-art:after{right:0;top:2%;font-size:11px;letter-spacing:10px}
+  body:before,body:after{opacity:.11}
+}
+@media(prefers-reduced-motion:reduce){
+  body:before,body:after,.winter-snowflake,.hero-art:after{animation:none!important}
+}
