@@ -85,6 +85,29 @@ async function initDb() {
   `);
 }
 
+
+async function syncYupikxLadybugSeason6(){
+ const page='https://yupikex.com/serial/ledi-bag-i-kot-nuar',r=await fetch(page);
+ if(!r.ok)throw new Error('Yupikx HTTP '+r.status);
+ const html=await r.text(),i=html.indexOf('id="sezon-6"');
+ if(i<0)throw new Error('Season 6 not found');
+ const section=html.slice(i,html.indexOf('</section>',i));
+ const re=new RegExp('<a[^>]+href="([^"]*/6-sezon/([0-9]+)-seriya)"[^>]*>([\\s\\S]*?)</a>','gi');
+ const eps=[...section.matchAll(re)].map(m=>({n:+m[2],t:m[3].replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\\s+/g,' ').trim(),u:new URL(m[1],page).toString()})).filter(x=>x.n&&x.t);
+ if(!eps.length)throw new Error('No episodes parsed');
+ const c=await pool.connect();
+ try{
+  await c.query('BEGIN');
+  const cat=await c.query("INSERT INTO catalogs(title,description) VALUES('Основной каталог','Основная коллекция Yupikx') ON CONFLICT(title) DO UPDATE SET description=EXCLUDED.description RETURNING id");
+  let q=await c.query("SELECT id,slug FROM series WHERE lower(title)=lower('Леди Баг и Кот Нуар') ORDER BY id LIMIT 1"),sid,slug;
+  if(q.rowCount){sid=q.rows[0].id;slug=q.rows[0].slug;await c.query('UPDATE series SET catalog_id=$1 WHERE id=$2',[cat.rows[0].id,sid]);}
+  else{q=await c.query("INSERT INTO series(title,slug,description,genres,year,status,catalog_id) VALUES('Леди Баг и Кот Нуар','ledi-bag-i-kot-nuar','Метаданные синхронизируются с каталогом Yupikx.',$1,2015,'ongoing',$2) ON CONFLICT(slug) DO UPDATE SET title=EXCLUDED.title RETURNING id,slug",[['мультсериал','приключения'],cat.rows[0].id]);sid=q.rows[0].id;slug=q.rows[0].slug;}
+  const se=await c.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,6,'6 сезон') ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id",[sid]);
+  for(const e of eps)await c.query("INSERT INTO episodes(season_id,episode_number,title,description,source_url,source_type,published) VALUES($1,$2,$3,$4,$5,'external',true) ON CONFLICT(season_id,episode_number) DO UPDATE SET title=EXCLUDED.title,description=EXCLUDED.description,source_url=EXCLUDED.source_url,source_type='external',published=true",[se.rows[0].id,e.n,e.t,'Официальная страница просмотра на сайте Yupikx.',e.u]);
+  await c.query('COMMIT');return{season:6,episodes:eps.length,seriesId:sid,slug};
+ }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
+}
+
 function safeSlug(value) {
   return String(value || '').toLowerCase().trim()
     .replace(/[^a-z0-9а-яё\s-]/gi, '').replace(/\s+/g, '-').replace(/-+/g, '-') || 'series';
@@ -256,7 +279,7 @@ app.get('/api/series/:slug', async (req, res) => {
   const q = await pool.query('SELECT * FROM series WHERE slug=$1', [req.params.slug]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
-  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at
+  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
     FROM episodes e JOIN seasons s ON s.id=e.season_id
     WHERE s.series_id=$1 AND e.published=true ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
@@ -285,13 +308,14 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(user.id) + ':' + episodeId]);
-    const found = await client.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,s.title AS series_title
+    const found = await client.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.source_url,s.title AS series_title
       FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
       WHERE e.id=$1 AND e.published=true`, [episodeId]);
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
     const ep = found.rows[0];
     const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
     if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
+    if (!ep.telegram_file_id && ep.source_url) { await client.query('COMMIT'); return res.json({ok:true,external:true,url:ep.source_url,message:'Открываем официальный просмотр на Yupikx.'}); }
     if (!ep.telegram_file_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Для этой серии не привязан Telegram-видеофайл. Администратору нужно добавить видео из Telegram.' }); }
     const active = await client.query(`SELECT id FROM episode_deliveries
       WHERE user_id=$1 AND episode_id=$2 AND deleted_at IS NULL AND delete_at>NOW()
@@ -539,6 +563,8 @@ app.get('*', (req, res, next) => {
 });
 
 initDb().then(async () => {
+  syncYupikxLadybugSeason6().then(x=>console.log('Yupikx catalog sync',x)).catch(e=>console.error('Yupikx catalog sync failed',e.message));
+  setInterval(()=>syncYupikxLadybugSeason6().catch(e=>console.error('Yupikx catalog sync failed',e.message)),43200000).unref();
   if (bot) {
     console.log('Telegram bot is running in webhook mode.');
     const runBroadcasts=async()=>{try{
