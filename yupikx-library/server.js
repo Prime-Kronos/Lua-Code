@@ -98,16 +98,14 @@ async function syncYupikxLadybugSeason6(){
  const c=await pool.connect();
  try{
   await c.query('BEGIN');
-  const cat=await c.query("INSERT INTO catalogs(title,description) VALUES('Основной каталог','Основная коллекция Yupikx') ON CONFLICT(title) DO UPDATE SET description=EXCLUDED.description RETURNING id");
-  let q=await c.query("SELECT id,slug FROM series WHERE lower(title)=lower('Леди Баг и Кот Нуар') ORDER BY id LIMIT 1"),sid,slug;
-  if(q.rowCount){sid=q.rows[0].id;slug=q.rows[0].slug;await c.query('UPDATE series SET catalog_id=$1 WHERE id=$2',[cat.rows[0].id,sid]);}
-  else{q=await c.query("INSERT INTO series(title,slug,description,genres,year,status,catalog_id) VALUES('Леди Баг и Кот Нуар','ledi-bag-i-kot-nuar','Метаданные синхронизируются с каталогом Yupikx.',$1,2015,'ongoing',$2) ON CONFLICT(slug) DO UPDATE SET title=EXCLUDED.title RETURNING id,slug",[['мультсериал','приключения'],cat.rows[0].id]);sid=q.rows[0].id;slug=q.rows[0].slug;}
-  const se=await c.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,6,'6 сезон') ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id",[sid]);
-  for(const e of eps)await c.query("INSERT INTO episodes(season_id,episode_number,title,description,source_url,source_type,published) VALUES($1,$2,$3,$4,$5,'external',true) ON CONFLICT(season_id,episode_number) DO UPDATE SET title=EXCLUDED.title,description=EXCLUDED.description,source_url=EXCLUDED.source_url,source_type='external',published=true",[se.rows[0].id,e.n,e.t,'Официальная страница просмотра на сайте Yupikx.',e.u]);
-  await c.query('COMMIT');return{season:6,episodes:eps.length,seriesId:sid,slug};
+  const q=await c.query("SELECT id FROM series WHERE lower(title)=lower('Леди Баг и Кот Нуар') ORDER BY id LIMIT 1");
+  if(!q.rowCount)throw new Error('Existing Ladybug series not found; refusing to create a new series or catalog');
+  const sid=q.rows[0].id;
+  const se=await c.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,6,'Сезон 6') ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id",[sid]);
+  for(const e of eps)await c.query("INSERT INTO episodes(season_id,episode_number,title,description,source_url,source_type,published) VALUES($1,$2,$3,$4,$5,'external',true) ON CONFLICT(season_id,episode_number) DO UPDATE SET title=EXCLUDED.title,description=EXCLUDED.description,source_url=EXCLUDED.source_url,source_type=CASE WHEN episodes.telegram_file_id IS NULL THEN 'external' ELSE episodes.source_type END,published=true",[se.rows[0].id,e.n,e.t,'Официальная страница просмотра на сайте Yupikx.',e.u]);
+  await c.query('COMMIT');return{season:6,episodes:eps.length,seriesId:sid};
  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 }
-
 function safeSlug(value) {
   return String(value || '').toLowerCase().trim()
     .replace(/[^a-z0-9а-яё\s-]/gi, '').replace(/\s+/g, '-').replace(/-+/g, '-') || 'series';
