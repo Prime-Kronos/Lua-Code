@@ -102,7 +102,7 @@ async function syncYupikxLadybugSeason6(){
   if(!q.rowCount)throw new Error('Existing Ladybug series not found; refusing to create a new series or catalog');
   const sid=q.rows[0].id;
   const se=await c.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,6,'Сезон 6') ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id",[sid]);
-  for(const e of eps)await c.query("INSERT INTO episodes(season_id,episode_number,title,description,source_url,source_type,published) VALUES($1,$2,$3,$4,$5,'external',true) ON CONFLICT(season_id,episode_number) DO UPDATE SET title=EXCLUDED.title,description=EXCLUDED.description,source_url=EXCLUDED.source_url,source_type=CASE WHEN episodes.telegram_file_id IS NULL THEN 'external' ELSE episodes.source_type END,published=true",[se.rows[0].id,e.n,e.t,'Официальная страница просмотра на сайте Yupikx.',e.u]);
+  for(const e of eps)await c.query("INSERT INTO episodes(season_id,episode_number,title,description,source_url,source_type,published) VALUES($1,$2,$3,'',NULL,'manual',false) ON CONFLICT(season_id,episode_number) DO UPDATE SET title=EXCLUDED.title,description='',source_url=NULL,source_type=CASE WHEN episodes.telegram_file_id IS NULL THEN 'manual' ELSE episodes.source_type END,published=CASE WHEN episodes.telegram_file_id IS NULL THEN false ELSE episodes.published END",[se.rows[0].id,e.n,e.t,'Официальная страница просмотра на сайте Yupikx.',e.u]);
   await c.query('COMMIT');return{season:6,episodes:eps.length,seriesId:sid};
  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 }
@@ -528,10 +528,15 @@ app.patch('/api/admin/episodes/:id', adminAuth, async (req,res) => {
   if(!title)return res.status(400).json({error:'Название эпизода обязательно.'});
   const hasTimer=Object.prototype.hasOwnProperty.call(b,'release_delay_seconds');
   const delay=Math.max(0,Math.min(31536000,Number(b.release_delay_seconds)||0));
+  const fileId=String(b.telegram_file_id||'').trim();
   const q=await pool.query(`UPDATE episodes SET title=$1,description=$2,duration=$3,
-    release_at=CASE WHEN $4::boolean THEN CASE WHEN $5>0 THEN NOW()+($5 * INTERVAL '1 second') ELSE NULL END ELSE release_at END
-    WHERE id=$6 RETURNING *`,
-    [title,String(b.description||''),String(b.duration||''),hasTimer,delay,req.params.id]);
+    telegram_file_id=COALESCE(NULLIF($4,''),telegram_file_id),
+    published=CASE WHEN $5::boolean THEN true ELSE published END,
+    source_url=CASE WHEN NULLIF($4,'') IS NOT NULL THEN NULL ELSE source_url END,
+    source_type=CASE WHEN NULLIF($4,'') IS NOT NULL THEN 'manual' ELSE source_type END,
+    release_at=CASE WHEN $6::boolean THEN CASE WHEN $7>0 THEN NOW()+($7 * INTERVAL '1 second') ELSE NULL END ELSE release_at END
+    WHERE id=$8 RETURNING *`,
+    [title,String(b.description||''),String(b.duration||''),fileId,!!b.publish,hasTimer,delay,req.params.id]);
   if(!q.rowCount)return res.status(404).json({error:'Эпизод не найден.'});
   res.json({episode:q.rows[0]});
 });
