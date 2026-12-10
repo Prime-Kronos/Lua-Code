@@ -98,7 +98,7 @@ async function syncYupikxLadybugSeason6(){
  const c=await pool.connect();
  try{
   await c.query('BEGIN');
-  const q=await c.query("SELECT id FROM series WHERE lower(title)=lower('Леди Баг и Кот Нуар') ORDER BY id LIMIT 1");
+  const q=await c.query("SELECT id FROM series WHERE id=1 AND catalog_id=1 LIMIT 1");
   if(!q.rowCount)throw new Error('Existing Ladybug series not found; refusing to create a new series or catalog');
   const sid=q.rows[0].id;
   const se=await c.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,6,'Сезон 6') ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id",[sid]);
