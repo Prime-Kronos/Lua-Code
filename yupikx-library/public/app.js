@@ -91,7 +91,7 @@ async function openSeries(id){
     const seasonHtml=seasons.map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
       return '<div class="season-block"><h3>'+(escapeHtml(se.title)||('Сезон '+se.season_number))+'</h3>'+
-        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">Получить</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div>';
+        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-external-url="'+escapeHtml(ep.source_url||'')+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">'+(ep.source_url?'Смотреть':'Получить')+'</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div>';
     }).join('');
     $('#detailContent').innerHTML=hero+intro+(seasons.length?seasonHtml:'<div class="empty-state">Серии пока не добавлены.</div>');
     if(episodeCountdownInterval)clearInterval(episodeCountdownInterval);
@@ -103,6 +103,8 @@ async function openSeries(id){
     });
     updateEpisodeTimers();episodeCountdownInterval=setInterval(updateEpisodeTimers,1000);
     document.querySelectorAll('[data-request-episode]').forEach(b=>b.addEventListener('click',async()=>{
+      if(b.disabled)return;
+      if(b.dataset.externalUrl){window.open(b.dataset.externalUrl,'_blank','noopener');return;}
       if(b.disabled)return;
       b.disabled=true;const original=b.innerHTML;b.textContent='Отправляем…';
       try{
