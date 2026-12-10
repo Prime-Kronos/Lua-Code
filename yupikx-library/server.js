@@ -71,6 +71,7 @@ async function initDb() {
       delete_at TIMESTAMPTZ NOT NULL, deleted_at TIMESTAMPTZ
     );
     CREATE INDEX IF NOT EXISTS episode_deliveries_due_idx ON episode_deliveries(delete_at) WHERE deleted_at IS NULL;
+    CREATE TABLE IF NOT EXISTS bot_start_messages (user_id BIGINT PRIMARY KEY, chat_id BIGINT NOT NULL, message_id BIGINT NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TABLE IF NOT EXISTS favorites (
       user_id BIGINT REFERENCES users(telegram_id) ON DELETE CASCADE,
       series_id BIGINT REFERENCES series(id) ON DELETE CASCADE,
@@ -161,6 +162,19 @@ if (bot) {
   }
   bot.command('start',async ctx=>{
     await saveUser(ctx.from);
+    const previous = await pool.query('SELECT chat_id,message_id FROM bot_start_messages WHERE user_id=$1', [ctx.from.id]);
+    if (previous.rowCount) {
+      try { await bot.api.deleteMessage(previous.rows[0].chat_id, Number(previous.rows[0].message_id)); }
+      catch (e) { console.warn('Previous /start message could not be deleted:', e.description || e.message); }
+    }
+    const sendStart = async (send) => {
+      const sent = await send();
+      await pool.query(`INSERT INTO bot_start_messages(user_id,chat_id,message_id,updated_at)
+        VALUES($1,$2,$3,NOW()) ON CONFLICT(user_id) DO UPDATE SET
+        chat_id=EXCLUDED.chat_id,message_id=EXCLUDED.message_id,updated_at=NOW()`,
+        [ctx.from.id, ctx.chat.id, sent.message_id]);
+      return sent;
+    };
     const sub=await subscriptionState(ctx.from.id);
     if(sub.required&&!sub.subscribed){
       const kb=new InlineKeyboard()
@@ -176,7 +190,7 @@ if (bot) {
 Чтобы открыть библиотеку, подпишитесь на <b>@${sub.channel}</b>, затем нажмите «Проверить подписку».
 
 Бот нужен для запуска библиотеки, получения запрошенных серий и уведомлений.`;
-      return ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
+      return sendStart(() => ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}}));
     }
     const kb=new InlineKeyboard();
     if(APP_URL)kb.webApp('🦉 Открыть библиотеку',APP_URL);
@@ -196,7 +210,10 @@ if (bot) {
 Через него открывается библиотека, приходят запрошенные серии и важные уведомления.
 
 Новости и обновления публикуются в <a href="https://t.me/Yupikex_tg">официальном канале Yupikx</a>.`;
-    if(process.env.WELCOME_PHOTO_URL){await ctx.replyWithPhoto(process.env.WELCOME_PHOTO_URL,{caption:message,reply_markup:kb,parse_mode:'HTML'});}else{await ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});}
+    if(process.env.WELCOME_PHOTO_URL){
+      return sendStart(() => ctx.replyWithPhoto(process.env.WELCOME_PHOTO_URL,{caption:message,reply_markup:kb,parse_mode:'HTML'}));
+    }
+    return sendStart(() => ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}}));
   });
   bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp('🦉 Открыть Yupikx Library',APP_URL);kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
   bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
