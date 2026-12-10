@@ -1,0 +1,19 @@
+name: Yupikx Render Keep Alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Yupikx Library
+        run: |
+          curl --fail --silent --show-error --location --max-time 60 \
+            "https://yupikx-library.onrender.com/" \
+            --output /dev/null
