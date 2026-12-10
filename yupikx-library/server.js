@@ -102,7 +102,7 @@ async function syncYupikxLadybugSeason6(){
   if(!q.rowCount)throw new Error('Existing Ladybug series not found; refusing to create a new series or catalog');
   const sid=q.rows[0].id;
   const se=await c.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,6,'Сезон 6') ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id",[sid]);
-  for(const e of eps)await c.query("INSERT INTO episodes(season_id,episode_number,title,description,source_url,source_type,published) VALUES($1,$2,$3,'',NULL,'manual',false) ON CONFLICT(season_id,episode_number) DO UPDATE SET title=EXCLUDED.title,description='',source_url=NULL,source_type=CASE WHEN episodes.telegram_file_id IS NULL THEN 'manual' ELSE episodes.source_type END,published=CASE WHEN episodes.telegram_file_id IS NULL THEN false ELSE episodes.published END",[se.rows[0].id,e.n,e.t,'Официальная страница просмотра на сайте Yupikx.',e.u]);
+  for(const e of eps)await c.query("INSERT INTO episodes(season_id,episode_number,title,description,source_url,source_type,published) VALUES($1,$2,$3,'',NULL,'manual',false) ON CONFLICT(season_id,episode_number) DO UPDATE SET title=EXCLUDED.title,description='',source_url=NULL,source_type=CASE WHEN episodes.telegram_file_id IS NULL THEN 'manual' ELSE episodes.source_type END,published=CASE WHEN episodes.telegram_file_id IS NULL THEN false ELSE episodes.published END",[se.rows[0].id,e.n,e.t]);
   await c.query('COMMIT');return{season:6,episodes:eps.length,seriesId:sid};
  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 }
