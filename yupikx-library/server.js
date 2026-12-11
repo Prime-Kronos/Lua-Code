@@ -800,6 +800,7 @@ app.get('*', (req, res, next) => {
 
 watchWss.on('connection',async(ws,req,auth)=>{
   const roomId=Number(auth.roomId),userId=String(auth.userId);
+  ws.watchUserId=userId;
   if(!watchSockets.has(roomId))watchSockets.set(roomId,new Set());
   watchSockets.get(roomId).add(ws);
   await pool.query('UPDATE watch_participants SET connected=true,last_seen_at=NOW() WHERE room_id=$1 AND user_id=$2',[roomId,userId]);
@@ -857,7 +858,8 @@ watchWss.on('connection',async(ws,req,auth)=>{
     const set=watchSockets.get(roomId);if(set){set.delete(ws);if(!set.size)watchSockets.delete(roomId);}
     await pool.query('UPDATE watch_participants SET connected=false,last_seen_at=NOW() WHERE room_id=$1 AND user_id=$2',[roomId,userId]).catch(()=>{});
     const q=await pool.query('SELECT host_id FROM watch_rooms WHERE id=$1',[roomId]).catch(()=>({rows:[]}));
-    if(String(q.rows[0]?.host_id)===userId&&!(watchSockets.get(roomId)||new Set()).size){
+    const hostStillConnected=[...(watchSockets.get(roomId)||[])].some(peer=>peer.watchUserId===userId&&peer.readyState===WebSocket.OPEN);
+    if(String(q.rows[0]?.host_id)===userId&&!hostStillConnected){
       await pool.query('UPDATE watch_rooms SET host_disconnected_at=NOW(),playback_status=\'paused\',status=\'paused\',updated_at=NOW() WHERE id=$1 AND status<>'closed'',[roomId]).catch(()=>{});
     }
     await broadcastWatchRoom(roomId).catch(()=>{});
