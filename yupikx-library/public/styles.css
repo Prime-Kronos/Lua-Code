@@ -631,3 +631,6 @@ body:after{
 @media(prefers-reduced-motion:reduce){
   body:before,body:after,.winter-snowflake,.hero-art:after{animation:none!important}
 }
+
+/* Watch Party call-to-action in the main hero */
+.hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.watch-party-entry{height:47px;padding:0 18px;display:inline-flex;align-items:center;gap:12px;border:1px solid rgba(255,207,90,.28);border-radius:999px;background:rgba(255,207,90,.07);color:#ffe2a0;text-decoration:none;font-size:10px;font-weight:800;transition:.2s}.watch-party-entry:hover{background:rgba(255,207,90,.13);transform:translateY(-2px)}.watch-party-entry span{font-size:15px;color:#ffcf5a}@media(max-width:760px){.hero-actions{gap:8px}.watch-party-entry{height:43px;padding:0 14px;font-size:9px}}
