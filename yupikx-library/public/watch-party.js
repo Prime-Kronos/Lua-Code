@@ -31,7 +31,7 @@ async function togglePlayback(){if(!isHost||!room)return;const action=video.paus
 $('#createRoomBtn').addEventListener('click',createRoom);
 $('#episodeSelect').addEventListener('change',()=>{$('#createRoomBtn').disabled=!$('#episodeSelect').value});
 $('#playPauseBtn').addEventListener('click',togglePlayback);
-$('#playOverlay').addEventListener('click',async()=>{try{await video.play();$('#playOverlay').classList.add('hidden');if(isHost)sendSocket({type:'control',action:'play',position:video.currentTime})}catch{showNotice('Не удалось запустить видео. Попробуйте ещё раз.')}});
+$('#playOverlay').addEventListener('click',async()=>{if(!isHost&&room?.playback_status!=='playing'){showNotice('Ожидайте, пока создатель запустит видео.');return}try{await video.play();$('#playOverlay').classList.add('hidden');if(isHost)sendSocket({type:'control',action:'play',position:video.currentTime})}catch{showNotice('Не удалось запустить видео. Попробуйте ещё раз.')}});
 $('#seekBar').addEventListener('input',()=>{if(video.duration)$('#currentTime').textContent=fmt(Number($('#seekBar').value)/1000*video.duration)});
 $('#seekBar').addEventListener('change',()=>{if(!isHost||!video.duration)return;const pos=Number($('#seekBar').value)/1000*video.duration;video.currentTime=pos;sendSocket({type:'control',action:'seek',position:pos})});
 video.addEventListener('timeupdate',()=>{if(!video.duration)return;$('#currentTime').textContent=fmt(video.currentTime);if(!$('#seekBar').matches(':active'))$('#seekBar').value=String(Math.round(video.currentTime/video.duration*1000))});
