@@ -391,7 +391,7 @@ app.get('/api/catalog', async (req, res) => {
     COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
     FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
     FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN seasons se ON se.series_id=s.id
-    GROUP BY s.id,c.title ORDER BY s.featured DESC, s.updated_at DESC`);
+    GROUP BY s.id,c.id ORDER BY s.featured DESC, s.updated_at DESC`);
   res.json({ series: rows, catalogs: catalogs.rows });
 });
 app.get('/api/series/:slug', async (req, res) => {
@@ -679,7 +679,7 @@ app.get('/api/admin/imports', adminAuth, async (_req, res) => {
   res.json({ imports: q.rows });
 });
 app.get('/api/admin/catalogs', adminAuth, async (_req,res) => {
- const q=await pool.query(`SELECT c.id,c.title,c.description,c.created_at,COUNT(s.id)::int AS series_count FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.title`);
+ const q=await pool.query(`SELECT c.id,c.title,c.description,c.created_at,c.badge_label,c.badge_color,COUNT(s.id)::int AS series_count FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.title`);
  res.json({catalogs:q.rows});
 });
 app.patch('/api/admin/catalogs/:id', adminAuth, async (req,res) => {
