@@ -54,6 +54,8 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS catalogs (id BIGSERIAL PRIMARY KEY,title TEXT NOT NULL UNIQUE,description TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TABLE IF NOT EXISTS admin_users (telegram_id BIGINT PRIMARY KEY, username TEXT NOT NULL, added_by BIGINT, created_at TIMESTAMPTZ DEFAULT NOW());
     ALTER TABLE series ADD COLUMN IF NOT EXISTS catalog_id BIGINT REFERENCES catalogs(id) ON DELETE SET NULL;
+    ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS badge_label TEXT DEFAULT '';
+    ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS badge_color TEXT DEFAULT 'gold';
     INSERT INTO catalogs(title,description) VALUES('Основной каталог','Основная коллекция Yupikx') ON CONFLICT(title) DO NOTHING;
     UPDATE series SET catalog_id=(SELECT id FROM catalogs WHERE title='Основной каталог') WHERE catalog_id IS NULL;
     CREATE TABLE IF NOT EXISTS seasons (
@@ -384,7 +386,7 @@ app.get('/api/catalog', async (req, res) => {
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');
   if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});
   if(webUser?.id){await saveUser(webUser);if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}}
-  const catalogs = await pool.query('SELECT id,title,description FROM catalogs ORDER BY title');
+  const catalogs = await pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs ORDER BY title');
   const { rows } = await pool.query(`SELECT s.*, c.title AS catalog_title,
     COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
     FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
@@ -680,6 +682,16 @@ app.get('/api/admin/catalogs', adminAuth, async (_req,res) => {
  const q=await pool.query(`SELECT c.id,c.title,c.description,c.created_at,COUNT(s.id)::int AS series_count FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.title`);
  res.json({catalogs:q.rows});
 });
+app.patch('/api/admin/catalogs/:id', adminAuth, async (req,res) => {
+  const label=String(req.body?.badge_label||'').trim();
+  const color=String(req.body?.badge_color||'gold');
+  const allowedLabels=['','Новинка','Популярное','Выбор редакции','Скоро','Обновление'];
+  const allowedColors=['gold','green','red','blue'];
+  if(!allowedLabels.includes(label)||!allowedColors.includes(color))return res.status(400).json({error:'Выберите допустимую метку и цвет.'});
+  const q=await pool.query('UPDATE catalogs SET badge_label=$1,badge_color=$2 WHERE id=$3 RETURNING id,title,badge_label,badge_color',[label,label?color:'gold',req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Каталог не найден.'});
+  res.json({catalog:q.rows[0]});
+});
 app.post('/api/admin/catalogs', adminAuth, async (req,res) => {
  const title=String(req.body?.title||'').trim(); if(!title)return res.status(400).json({error:'Укажите название каталога.'});
  try{const q=await pool.query('INSERT INTO catalogs(title,description) VALUES($1,$2) RETURNING *',[title,String(req.body?.description||'').trim()]);res.status(201).json({catalog:q.rows[0]});}
@@ -785,7 +797,7 @@ app.delete('/api/admin/episodes/:id', adminAuth, async (req,res) => {
   res.json({ok:true});
 });
 app.get('/api/admin/series', adminAuth, async (_req, res) => {
-  const q = await pool.query('SELECT s.*,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id ORDER BY s.updated_at DESC');
+  const q = await pool.query('SELECT s.*,c.title AS catalog_title,c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id ORDER BY s.updated_at DESC');
   res.json({ series: q.rows });
 });
 app.patch('/api/admin/series/:id', adminAuth, async (req,res) => {
