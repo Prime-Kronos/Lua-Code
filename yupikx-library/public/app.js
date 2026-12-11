@@ -87,11 +87,11 @@ async function openSeries(id){
     currentSeries=d;showView('detail');
     const x=d.series, episodes=d.episodes||[], seasons=d.seasons||[];
     const hero='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / КОЛЛЕКЦИЯ</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'')+'</p><div class="detail-genres">'+escapeHtml((x.genres||[]).join(' · '))+(x.year?' · '+x.year:'')+'</div></div>';
-    const intro=episodes.length?'<div class="episode-delivery-note"><b>Смотреть в Telegram</b><p>Нажмите «Получить видео» — Yupikx отправит серию прямо в этот чат с ботом. Видео одноразовое и автоматически удалится через 30 минут.</p></div>':'';
+    const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Кнопка серии откроет страницу правообладателя. Доступность и русский дубляж зависят от региона и настроек сервиса.</p></div>':'<div class="episode-delivery-note"><b>Смотреть в Telegram</b><p>Нажмите «Получить видео» — Yupikx отправит серию прямо в этот чат с ботом. Видео одноразовое и автоматически удалится через 30 минут.</p></div>'):'';
     const seasonHtml=[...seasons].sort((a,b)=>Number(b.season_number)-Number(a.season_number)).map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
       return '<details class="season-block season-accordion"><summary><span>'+escapeHtml(se.title||('Сезон '+se.season_number))+'</span><span class="season-count">'+items.length+' сер.</span><span class="season-chevron">⌄</span></summary><div class="season-episodes">'+
-        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">Получить видео</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div></details>';
+        (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-external="'+(ep.source_url&&!ep.telegram_file_id?'true':'false')+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">'+(ep.source_url&&!ep.telegram_file_id?'Смотреть на Disney+':'Получить видео')+'</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div></details>';
     }).join('');
     $('#detailContent').innerHTML=hero+intro+(seasons.length?seasonHtml:'<div class="empty-state">Серии пока не добавлены.</div>');
     if(episodeCountdownInterval)clearInterval(episodeCountdownInterval);
@@ -99,7 +99,7 @@ async function openSeries(id){
       const label=btn.querySelector('.episode-button-label');if(!label||btn.dataset.locked==='sent')return;
       const left=(btn.dataset.releaseAt?new Date(btn.dataset.releaseAt).getTime():0)-Date.now();
       if(left>0){btn.disabled=true;const t=Math.ceil(left/1000),d=Math.floor(t/86400),h=Math.floor(t%86400/3600),m=Math.floor(t%3600/60),s=t%60;label.textContent='Через '+(d?d+'д ':'')+(h?h+'ч ':'')+(m?m+'м ':'')+s+'с';}
-      else{btn.disabled=false;label.textContent='Получить видео';}
+      else{btn.disabled=false;label.textContent=btn.dataset.external==='true'?'Смотреть на Disney+':'Получить видео';}
     });
     updateEpisodeTimers();episodeCountdownInterval=setInterval(updateEpisodeTimers,1000);
     document.querySelectorAll('[data-request-episode]').forEach(b=>b.addEventListener('click',async()=>{
@@ -108,8 +108,7 @@ async function openSeries(id){
       b.disabled=true;const original=b.innerHTML;b.textContent='Отправляем…';
       try{
         const result=await api('/api/episodes/'+encodeURIComponent(b.dataset.requestEpisode)+'/request',{method:'POST'});
-        toast(result.message||'Проверьте чат с Yupikx');
-        b.dataset.locked='sent';b.disabled=true;const label=b.querySelector('.episode-button-label');if(label)label.textContent=result.already_sent?'Уже отправлено':'Отправлено в бот';
+        if(result.external&&result.url){if(tg?.openLink)tg.openLink(result.url);else window.open(result.url,'_blank','noopener');toast('Открываем официальный просмотр Disney+');b.disabled=false;const label=b.querySelector('.episode-button-label');if(label)label.textContent='Смотреть на Disney+';}else{toast(result.message||'Проверьте чат с Yupikx');b.dataset.locked='sent';b.disabled=true;const label=b.querySelector('.episode-button-label');if(label)label.textContent=result.already_sent?'Уже отправлено':'Отправлено в бот';}
       }catch(e){toast(e.message);b.innerHTML=original;b.disabled=false}
     }));
   }catch(e){toast(e.message);console.error('Yupikx series load failed:',e)}
