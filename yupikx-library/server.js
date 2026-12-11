@@ -332,14 +332,6 @@ if (bot) {
       return sendStart(() => ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}}));
     }
     const startArg=String(ctx.match||'').trim();
-    if(startArg.startsWith('watch_')){
-      const invite=startArg.slice(6);
-      const room=await pool.query("SELECT id FROM watch_rooms WHERE invite_hash=$1 AND status IN ('waiting','playing','paused') AND expires_at>NOW()",[crypto.createHash('sha256').update(invite).digest('hex')]);
-      if(!room.rowCount)return sendStart(()=>ctx.reply('Эта Watch Party-комната уже закрыта или ссылка недействительна.'));
-      const watchUrl=new URL('/watch-party.html',APP_URL||'https://yupikx-library.onrender.com');watchUrl.searchParams.set('invite',invite);
-      const inviteKb=new InlineKeyboard().webApp('🍿 Войти в Watch Party',watchUrl.toString());
-      return sendStart(()=>ctx.reply('🦉 <b>Yupikx Watch Party</b>\n\nВас пригласили смотреть серию вместе. Нажмите кнопку ниже, чтобы присоединиться к комнате.',{reply_markup:inviteKb,parse_mode:'HTML'}));
-    }
     const kb=new InlineKeyboard();
     if(APP_URL)kb.webApp('🦉 Открыть библиотеку',APP_URL);
     kb.url('💬 Чат Yupikx','https://t.me/c/1481416214/419965').row().url('📢 Официальный канал','https://t.me/Yupikex_tg');
