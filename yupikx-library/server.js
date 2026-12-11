@@ -387,7 +387,7 @@ app.get('/api/catalog', async (req, res) => {
   if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});
   if(webUser?.id){await saveUser(webUser);if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}}
   const catalogs = await pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs ORDER BY title');
-  const { rows } = await pool.query(`SELECT s.*, c.title AS catalog_title,
+  const { rows } = await pool.query(`SELECT s.*, c.title AS catalog_title,c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
     COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
     FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
     FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN seasons se ON se.series_id=s.id
