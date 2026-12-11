@@ -1,5 +1,7 @@
 const express = require('express');
 const path = require('path');
+const http = require('http');
+const { WebSocketServer, WebSocket } = require('ws');
 const crypto = require('crypto');
 const { Pool } = require('pg');
 const { Bot, InlineKeyboard, webhookCallback } = require('grammy');
@@ -7,6 +9,9 @@ const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteO
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 const app = express();
+const httpServer = http.createServer(app);
+const watchWss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
+const watchSockets = new Map();
 const PORT = process.env.PORT || 10000;
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const APP_URL = process.env.APP_URL || '';
@@ -71,6 +76,36 @@ async function initDb() {
       uploaded_by BIGINT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS watch_rooms (
+      id BIGSERIAL PRIMARY KEY,
+      host_id BIGINT NOT NULL,
+      episode_id BIGINT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+      invite_hash TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'waiting',
+      playback_status TEXT NOT NULL DEFAULT 'paused',
+      position_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+      host_disconnected_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW()+INTERVAL '6 hours'
+    );
+    CREATE INDEX IF NOT EXISTS watch_rooms_status_idx ON watch_rooms(status,expires_at);
+    CREATE TABLE IF NOT EXISTS watch_participants (
+      room_id BIGINT NOT NULL REFERENCES watch_rooms(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL,
+      joined_at TIMESTAMPTZ DEFAULT NOW(),
+      last_seen_at TIMESTAMPTZ DEFAULT NOW(),
+      connected BOOLEAN NOT NULL DEFAULT FALSE,
+      PRIMARY KEY(room_id,user_id)
+    );
+    CREATE TABLE IF NOT EXISTS watch_messages (
+      id BIGSERIAL PRIMARY KEY,
+      room_id BIGINT NOT NULL REFERENCES watch_rooms(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS watch_messages_room_idx ON watch_messages(room_id,id DESC);
     CREATE TABLE IF NOT EXISTS media_imports (
       id BIGSERIAL PRIMARY KEY, source_type TEXT NOT NULL, source_chat TEXT,
       source_message_id BIGINT, caption TEXT DEFAULT '', telegram_file_id TEXT,
@@ -174,6 +209,47 @@ async function adminAuth(req, res, next) {
     next();
   } catch (e) { console.error('Admin auth error:', e); res.status(500).json({ error: 'Ошибка проверки доступа.' }); }
 }
+function watchInviteHash(token){return crypto.createHash('sha256').update(String(token)).digest('hex');}
+function makeWatchTicket(roomId,userId){
+  const payload=Buffer.from(JSON.stringify({roomId:Number(roomId),userId:String(userId),exp:Date.now()+90000})).toString('base64url');
+  const sig=crypto.createHmac('sha256',BOT_TOKEN||'yupikx-watch-ticket').update(payload).digest('base64url');
+  return payload+'.'+sig;
+}
+function readWatchTicket(ticket){
+  try{
+    const [payload,sig]=String(ticket||'').split('.');
+    if(!payload||!sig)return null;
+    const expected=crypto.createHmac('sha256',BOT_TOKEN||'yupikx-watch-ticket').update(payload).digest();
+    const actual=Buffer.from(sig,'base64url');
+    if(expected.length!==actual.length||!crypto.timingSafeEqual(expected,actual))return null;
+    const data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8'));
+    if(!data.roomId||!data.userId||data.exp<Date.now())return null;
+    return data;
+  }catch{return null;}
+}
+async function watchRoomDetails(roomId){
+  const q=await pool.query(`SELECT r.id,r.host_id,r.episode_id,r.status,r.playback_status,r.position_seconds,r.updated_at,
+    e.episode_number,e.title AS episode_title,se.season_number,s.title AS series_title
+    FROM watch_rooms r JOIN episodes e ON e.id=r.episode_id JOIN seasons se ON se.id=e.season_id
+    JOIN series s ON s.id=se.series_id WHERE r.id=$1`,[roomId]);
+  if(!q.rowCount)return null;
+  const p=await pool.query(`SELECT p.user_id,p.connected,u.username,u.first_name,u.last_name
+    FROM watch_participants p LEFT JOIN users u ON u.telegram_id=p.user_id
+    WHERE p.room_id=$1 ORDER BY p.joined_at`,[roomId]);
+  return {...q.rows[0],participants:p.rows.map(x=>({id:String(x.user_id),name:[x.first_name,x.last_name].filter(Boolean).join(' ')||x.username||'Участник',username:x.username||'',connected:x.connected}))};
+}
+async function broadcastWatchRoom(roomId){
+  const state=await watchRoomDetails(roomId);const sockets=watchSockets.get(Number(roomId));
+  if(!sockets||!state)return;
+  const data=JSON.stringify({type:'room_state',room:state});
+  for(const ws of sockets)if(ws.readyState===WebSocket.OPEN)ws.send(data);
+}
+async function signedWatchMediaUrl(episodeId){
+  if(!watchStorage||!WATCH_BUCKET)throw new Error('Watch Party storage is unavailable');
+  const q=await pool.query('SELECT object_key,content_type FROM watch_media_assets WHERE episode_id=$1',[episodeId]);
+  if(!q.rowCount)throw new Error('Для этой серии ещё не загружено видео Watch Party.');
+  return {url:await getSignedUrl(watchStorage,new GetObjectCommand({Bucket:WATCH_BUCKET,Key:q.rows[0].object_key}),{expiresIn:3600}),content_type:q.rows[0].content_type};
+}
 async function saveUser(user) {
   await pool.query(`INSERT INTO users(telegram_id, username, first_name, last_name, photo_url, last_seen_at)
     VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(telegram_id) DO UPDATE SET
@@ -242,6 +318,15 @@ if (bot) {
 
 Бот нужен для запуска библиотеки, получения запрошенных серий и уведомлений.`;
       return sendStart(() => ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}}));
+    }
+    const startArg=String(ctx.match||'').trim();
+    if(startArg.startsWith('watch_')){
+      const invite=startArg.slice(6);
+      const room=await pool.query("SELECT id FROM watch_rooms WHERE invite_hash=$1 AND status IN ('waiting','playing','paused') AND expires_at>NOW()",[crypto.createHash('sha256').update(invite).digest('hex')]);
+      if(!room.rowCount)return sendStart(()=>ctx.reply('Эта Watch Party-комната уже закрыта или ссылка недействительна.'));
+      const watchUrl=new URL('/watch-party.html',APP_URL||'https://yupikx-library.onrender.com');watchUrl.searchParams.set('invite',invite);
+      const inviteKb=new InlineKeyboard().webApp('🍿 Войти в Watch Party',watchUrl.toString());
+      return sendStart(()=>ctx.reply('🦉 <b>Yupikx Watch Party</b>\n\nВас пригласили смотреть серию вместе. Нажмите кнопку ниже, чтобы присоединиться к комнате.',{reply_markup:inviteKb,parse_mode:'HTML'}));
     }
     const kb=new InlineKeyboard();
     if(APP_URL)kb.webApp('🦉 Открыть библиотеку',APP_URL);
@@ -421,6 +506,82 @@ app.get('/api/favorites', telegramAuth, async (req, res) => {
   await saveUser(req.telegramUser);
   const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id WHERE f.user_id=$1 ORDER BY f.created_at DESC`, [req.telegramUser.id]);
   res.json({ series: q.rows });
+});
+app.get('/api/watch/catalog',telegramAuth,async(req,res)=>{
+  await saveUser(req.telegramUser);
+  const q=await pool.query(`SELECT e.id,e.episode_number,e.title,se.season_number,s.title AS series_title
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    JOIN watch_media_assets w ON w.episode_id=e.id
+    WHERE e.published=true ORDER BY s.title,se.season_number,e.episode_number`);
+  res.json({episodes:q.rows});
+});
+app.post('/api/watch/rooms',telegramAuth,async(req,res)=>{
+  const episodeId=Number(req.body?.episode_id);
+  if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Выберите серию.'});
+  const ep=await pool.query(`SELECT e.id FROM episodes e JOIN watch_media_assets w ON w.episode_id=e.id
+    WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW())`,[episodeId]);
+  if(!ep.rowCount)return res.status(404).json({error:'Для выбранной серии нет доступного видео Watch Party.'});
+  await saveUser(req.telegramUser);
+  const token=crypto.randomBytes(24).toString('base64url');
+  const c=await pool.connect();
+  try{
+    await c.query('BEGIN');
+    const active=await c.query("SELECT id FROM watch_rooms WHERE host_id=$1 AND status IN ('waiting','playing','paused') AND expires_at>NOW() LIMIT 1",[req.telegramUser.id]);
+    if(active.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'У вас уже есть активная комната. Сначала завершите её.'});}
+    const r=await c.query("INSERT INTO watch_rooms(host_id,episode_id,invite_hash,status) VALUES($1,$2,$3,'waiting') RETURNING id",[req.telegramUser.id,episodeId,watchInviteHash(token)]);
+    await c.query('INSERT INTO watch_participants(room_id,user_id,connected) VALUES($1,$2,false)',[r.rows[0].id,req.telegramUser.id]);
+    await c.query('COMMIT');
+    res.status(201).json({room_id:r.rows[0].id,invite:token,invite_link:'https://t.me/YupikxLibary_bot?start=watch_'+token});
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error('Watch room create failed:',e);res.status(500).json({error:'Не удалось создать комнату.'});}finally{c.release();}
+});
+app.post('/api/watch/rooms/:invite/join',telegramAuth,async(req,res)=>{
+  const token=String(req.params.invite||'');
+  if(!/^[A-Za-z0-9_-]{24,64}$/.test(token))return res.status(404).json({error:'Пригласительная ссылка недействительна.'});
+  await saveUser(req.telegramUser);
+  const c=await pool.connect();
+  try{
+    await c.query('BEGIN');
+    const r=await c.query("SELECT * FROM watch_rooms WHERE invite_hash=$1 AND status IN ('waiting','playing','paused') AND expires_at>NOW() FOR UPDATE",[watchInviteHash(token)]);
+    if(!r.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Комната закрыта или ссылка недействительна.'});}
+    const room=r.rows[0];
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['watch-room:'+room.id]);
+    const exists=await c.query('SELECT 1 FROM watch_participants WHERE room_id=$1 AND user_id=$2',[room.id,req.telegramUser.id]);
+    if(!exists.rowCount){
+      const count=await c.query("SELECT COUNT(*)::int AS n FROM watch_participants WHERE room_id=$1 AND last_seen_at>NOW()-INTERVAL '10 minutes'",[room.id]);
+      if(Number(count.rows[0].n)>=8){await c.query('ROLLBACK');return res.status(409).json({error:'Комната заполнена. Максимум — 8 участников.'});}
+      await c.query('INSERT INTO watch_participants(room_id,user_id,connected) VALUES($1,$2,false)',[room.id,req.telegramUser.id]);
+    }else{
+      await c.query('UPDATE watch_participants SET last_seen_at=NOW() WHERE room_id=$1 AND user_id=$2',[room.id,req.telegramUser.id]);
+    }
+    const media=await c.query('SELECT object_key,content_type FROM watch_media_assets WHERE episode_id=$1',[room.episode_id]);
+    if(!media.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Видео этой серии недоступно.'});}
+    await c.query('COMMIT');
+    const signed=await signedWatchMediaUrl(room.episode_id);
+    const details=await watchRoomDetails(room.id);
+    const messages=await pool.query(`SELECT m.id,m.user_id,m.message,m.created_at,u.username,u.first_name
+      FROM (SELECT * FROM watch_messages WHERE room_id=$1 ORDER BY id DESC LIMIT 40) m
+      LEFT JOIN users u ON u.telegram_id=m.user_id ORDER BY m.id ASC`,[room.id]);
+    res.json({room:details,media_url:signed.url,media_type:signed.content_type,messages:messages.rows.map(m=>({id:m.id,user_id:String(m.user_id),name:m.first_name||m.username||'Участник',message:m.message,created_at:m.created_at})),is_host:String(room.host_id)===String(req.telegramUser.id)});
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error('Watch room join failed:',e);res.status(500).json({error:'Не удалось войти в комнату.'});}finally{c.release();}
+});
+app.post('/api/watch/rooms/:invite/ticket',telegramAuth,async(req,res)=>{
+  const room=await pool.query("SELECT r.id FROM watch_rooms r JOIN watch_participants p ON p.room_id=r.id WHERE r.invite_hash=$1 AND p.user_id=$2 AND r.status IN ('waiting','playing','paused') AND r.expires_at>NOW()",[watchInviteHash(req.params.invite),req.telegramUser.id]);
+  if(!room.rowCount)return res.status(403).json({error:'Сначала войдите в комнату.'});
+  const ticket=makeWatchTicket(room.rows[0].id,req.telegramUser.id);
+  const proto=String(req.headers['x-forwarded-proto']||req.protocol).split(',')[0];
+  res.json({ws_url:(proto==='https'?'wss://':'ws://')+req.get('host')+'/ws/watch?ticket='+encodeURIComponent(ticket)});
+});
+app.post('/api/watch/rooms/:invite/leave',telegramAuth,async(req,res)=>{
+  const q=await pool.query("SELECT id,host_id FROM watch_rooms WHERE invite_hash=$1 AND status IN ('waiting','playing','paused')",[watchInviteHash(req.params.invite)]);
+  if(!q.rowCount)return res.json({ok:true});
+  const room=q.rows[0];
+  if(String(room.host_id)===String(req.telegramUser.id)){
+    await pool.query("UPDATE watch_rooms SET status='closed',playback_status='paused',updated_at=NOW() WHERE id=$1",[room.id]);
+  }else{
+    await pool.query('DELETE FROM watch_participants WHERE room_id=$1 AND user_id=$2',[room.id,req.telegramUser.id]);
+  }
+  await broadcastWatchRoom(room.id);
+  res.json({ok:true});
 });
 app.get('/api/admin/admins', adminAuth, async (_req,res) => {
   const q=await pool.query('SELECT a.telegram_id,a.username,a.created_at,u.first_name,u.last_name FROM admin_users a LEFT JOIN users u ON u.telegram_id=a.telegram_id ORDER BY a.created_at');
@@ -637,6 +798,85 @@ app.get('*', (req, res, next) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+watchWss.on('connection',async(ws,req,auth)=>{
+  const roomId=Number(auth.roomId),userId=String(auth.userId);
+  if(!watchSockets.has(roomId))watchSockets.set(roomId,new Set());
+  watchSockets.get(roomId).add(ws);
+  await pool.query('UPDATE watch_participants SET connected=true,last_seen_at=NOW() WHERE room_id=$1 AND user_id=$2',[roomId,userId]);
+  if(String((await pool.query('SELECT host_id FROM watch_rooms WHERE id=$1',[roomId])).rows[0]?.host_id)===userId){
+    await pool.query('UPDATE watch_rooms SET host_disconnected_at=NULL WHERE id=$1',[roomId]);
+  }
+  const state=await watchRoomDetails(roomId);
+  if(state)ws.send(JSON.stringify({type:'room_state',room:state}));
+  ws.on('message',async raw=>{
+    try{
+      const msg=JSON.parse(raw.toString());
+      const roomQ=await pool.query("SELECT host_id,status FROM watch_rooms WHERE id=$1 AND status IN ('waiting','playing','paused') AND expires_at>NOW()",[roomId]);
+      if(!roomQ.rowCount){ws.send(JSON.stringify({type:'error',message:'Комната закрыта.'}));ws.close(1008,'Room closed');return;}
+      const isHost=String(roomQ.rows[0].host_id)===userId;
+      if(msg.type==='ping'){
+        await pool.query('UPDATE watch_participants SET last_seen_at=NOW(),connected=true WHERE room_id=$1 AND user_id=$2',[roomId,userId]);
+        if(isHost)await pool.query('UPDATE watch_rooms SET host_disconnected_at=NULL WHERE id=$1',[roomId]);
+        ws.send(JSON.stringify({type:'pong',at:Date.now()}));return;
+      }
+      if(msg.type==='chat'){
+        const message=String(msg.message||'').trim().slice(0,500);
+        if(!message)return;
+        const q=await pool.query('INSERT INTO watch_messages(room_id,user_id,message) VALUES($1,$2,$3) RETURNING id,user_id,message,created_at',[roomId,userId,message]);
+        const u=await pool.query('SELECT username,first_name FROM users WHERE telegram_id=$1',[userId]);
+        const payload=JSON.stringify({type:'chat',item:{...q.rows[0],user_id:userId,name:u.rows[0]?.first_name||u.rows[0]?.username||'Участник'}});
+        for(const peer of watchSockets.get(roomId)||[])if(peer.readyState===WebSocket.OPEN)peer.send(payload);
+        return;
+      }
+      if(msg.type==='leave'){
+        if(isHost)await pool.query("UPDATE watch_rooms SET status='closed',playback_status='paused',updated_at=NOW() WHERE id=$1",[roomId]);
+        else await pool.query('DELETE FROM watch_participants WHERE room_id=$1 AND user_id=$2',[roomId,userId]);
+        await broadcastWatchRoom(roomId);return;
+      }
+      if(msg.type==='control'||msg.type==='position'){
+        if(!isHost){ws.send(JSON.stringify({type:'error',message:'Управлять воспроизведением может только создатель комнаты.'}));return;}
+        if(msg.type==='position'){
+          const pos=Math.max(0,Math.min(86400,Number(msg.position)||0));
+          await pool.query('UPDATE watch_rooms SET position_seconds=$2,updated_at=NOW() WHERE id=$1',[roomId,pos]);
+          await broadcastWatchRoom(roomId);return;
+        }
+        const action=String(msg.action||'');
+        if(!['play','pause','seek','close'].includes(action))return;
+        if(action==='close'){
+          await pool.query("UPDATE watch_rooms SET status='closed',playback_status='paused',updated_at=NOW() WHERE id=$1",[roomId]);
+        }else{
+          const pos=Math.max(0,Math.min(86400,Number(msg.position)||0));
+          await pool.query('UPDATE watch_rooms SET position_seconds=$2,playback_status=$3,status=$4,updated_at=NOW() WHERE id=$1',
+            [roomId,pos,action==='play'?'playing':'paused',action==='play'?'playing':'paused']);
+        }
+        await broadcastWatchRoom(roomId);return;
+      }
+    }catch(e){console.error('Watch Party socket message failed:',e);ws.send(JSON.stringify({type:'error',message:'Не удалось обработать событие.'}));}
+  });
+  ws.on('close',async()=>{
+    const set=watchSockets.get(roomId);if(set){set.delete(ws);if(!set.size)watchSockets.delete(roomId);}
+    await pool.query('UPDATE watch_participants SET connected=false,last_seen_at=NOW() WHERE room_id=$1 AND user_id=$2',[roomId,userId]).catch(()=>{});
+    const q=await pool.query('SELECT host_id FROM watch_rooms WHERE id=$1',[roomId]).catch(()=>({rows:[]}));
+    if(String(q.rows[0]?.host_id)===userId&&!(watchSockets.get(roomId)||new Set()).size){
+      await pool.query('UPDATE watch_rooms SET host_disconnected_at=NOW(),playback_status=\'paused\',status=\'paused\',updated_at=NOW() WHERE id=$1 AND status<>'closed'',[roomId]).catch(()=>{});
+    }
+    await broadcastWatchRoom(roomId).catch(()=>{});
+  });
+});
+httpServer.on('upgrade',async(req,socket,head)=>{
+  try{
+    const url=new URL(req.url,'http://localhost');
+    if(url.pathname!=='/ws/watch'){socket.destroy();return;}
+    const origin=req.headers.origin;
+    const allowedOrigin=new URL(APP_URL||'https://yupikx-library.onrender.com').origin;
+    if(origin&&origin!==allowedOrigin){socket.destroy();return;}
+    const auth=readWatchTicket(url.searchParams.get('ticket'));
+    if(!auth){socket.destroy();return;}
+    const valid=await pool.query("SELECT 1 FROM watch_rooms r JOIN watch_participants p ON p.room_id=r.id WHERE r.id=$1 AND p.user_id=$2 AND r.status IN ('waiting','playing','paused') AND r.expires_at>NOW()",[auth.roomId,auth.userId]);
+    if(!valid.rowCount){socket.destroy();return;}
+    watchWss.handleUpgrade(req,socket,head,ws=>watchWss.emit('connection',ws,req,auth));
+  }catch(e){console.error('Watch Party websocket upgrade failed:',e);socket.destroy();}
+});
 initDb().then(async () => {
   syncYupikxLadybugSeason6().then(x=>console.log('Yupikx catalog sync',x)).catch(e=>console.error('Yupikx catalog sync failed',e.message));
   setInterval(()=>syncYupikxLadybugSeason6().catch(e=>console.error('Yupikx catalog sync failed',e.message)),43200000).unref();
@@ -665,7 +905,8 @@ initDb().then(async () => {
     setInterval(cleanupEpisodeMessages, 15000).unref();
     cleanupEpisodeMessages();
   }
-  app.listen(PORT, async () => {
+  setInterval(async()=>{try{const q=await pool.query(\"UPDATE watch_rooms SET status='closed',playback_status='paused',updated_at=NOW() WHERE status IN ('waiting','playing','paused') AND (expires_at<=NOW() OR host_disconnected_at<NOW()-INTERVAL '2 minutes') RETURNING id\");for(const r of q.rows)await broadcastWatchRoom(r.id);}catch(e){console.error('Watch Party room cleanup failed:',e);}},15000).unref();
+  httpServer.listen(PORT, async () => {
     console.log('Yupikx Library listening on ' + PORT);
     if (bot) {
       try {
