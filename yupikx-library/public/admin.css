@@ -142,3 +142,13 @@ html,body.admin-body{width:100%;max-width:100%;min-width:0;margin:0;overflow-x:h
 .subscription-hint{margin-top:18px;padding:15px;border:1px solid var(--line);border-radius:12px;font-size:11px}.subscription-hint a{color:var(--accent);overflow-wrap:anywhere}
 #broadcastForm label{font-size:11px;color:var(--muted)}
 @media(max-width:650px){.quality-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quality-stat{padding:13px}.quality-stat b{font-size:22px}.broadcast-card{flex-direction:column}.broadcast-card button{width:100%}}
+
+/* Catalog editorial labels */
+.catalog-admin-item{display:grid;grid-template-columns:minmax(130px,1fr) minmax(260px,1.5fr) auto;align-items:center;gap:14px;padding:14px;border:1px solid rgba(247,241,236,.13);margin:9px 0;background:#1e1819}
+.catalog-admin-info b,.catalog-admin-info small{display:block}.catalog-admin-info small{color:#b9aaa5;margin-top:4px}
+.catalog-preview-tag{display:inline-flex;margin-top:8px;padding:4px 7px;font-size:9px;font-weight:800;letter-spacing:.5px;border:1px solid currentColor}
+.catalog-preview-tag.tag-gold{color:#ffcf5a}.catalog-preview-tag.tag-green{color:#65d69a}.catalog-preview-tag.tag-red{color:#ff6256}.catalog-preview-tag.tag-blue{color:#79baff}
+.catalog-badge-form{display:grid;grid-template-columns:1fr 1fr auto;gap:7px;align-items:center}
+.catalog-badge-form select{min-width:0;background:#100d0e;color:#fff8f3;border:1px solid rgba(247,241,236,.24);padding:10px;border-radius:8px}
+.catalog-badge-form .compact-btn{padding:10px}
+@media(max-width:760px){.catalog-admin-item{grid-template-columns:1fr}.catalog-badge-form{grid-template-columns:1fr 1fr}.catalog-badge-form button{grid-column:1/-1}}
