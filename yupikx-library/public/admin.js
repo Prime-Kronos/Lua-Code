@@ -9,8 +9,8 @@ function showDashboard(){if(!initData){$('#accessMessage').textContent='Откр
 $('#refreshBtn').addEventListener('click',()=>refresh());
 $('#addCatalogBtn').addEventListener('click',()=>document.querySelector('[data-tab="add"]').click());
 $('#logoutBtn').addEventListener('click',()=>{tg?.close();});
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['imports','series','add','admins','stats','broadcast','settings'].forEach(t=>$('#'+t+'Tab').classList.toggle('hidden',t!==b.dataset.tab))}));
-async function refresh(){try{const d=await api('/api/admin/overview');$('#stats').innerHTML=[['Каталоги',d.catalogs??0],['Сериалы',d.series],['Эпизоды',d.episodes],['Черновики',d.drafts]].map(([a,b])=>'<div class="stat"><b>'+b+'</b><span>'+a+'</span></div>').join('');await Promise.all([loadImports(),loadCatalogs(),loadSeries(),loadSeasons(),loadEpisodes(),loadAdmins(),loadBroadcasts(),loadSettings()]);renderQualityStats(d)}catch(e){$('#accessMessage').textContent=e.message;$('#loginPanel').classList.remove('hidden');$('#dashboard').classList.add('hidden')}}
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['imports','series','add','admins','stats','broadcast','watch','settings'].forEach(t=>$('#'+t+'Tab').classList.toggle('hidden',t!==b.dataset.tab))}));
+async function refresh(){try{const d=await api('/api/admin/overview');$('#stats').innerHTML=[['Каталоги',d.catalogs??0],['Сериалы',d.series],['Эпизоды',d.episodes],['Черновики',d.drafts]].map(([a,b])=>'<div class="stat"><b>'+b+'</b><span>'+a+'</span></div>').join('');await Promise.all([loadImports(),loadCatalogs(),loadSeries(),loadSeasons(),loadEpisodes(),loadAdmins(),loadBroadcasts(),loadSettings(),loadWatchEpisodes()]);renderQualityStats(d)}catch(e){$('#accessMessage').textContent=e.message;$('#loginPanel').classList.remove('hidden');$('#dashboard').classList.add('hidden')}}
 async function loadImports(){const d=await api('/api/admin/imports');importsCache=d.imports;$('#importsList').innerHTML=d.imports.map(x=>'<article class="import-card"><div><b>'+esc(x.caption||('Telegram · '+x.media_kind))+'</b><p>'+esc(x.source_chat||'Неизвестный источник')+' · '+new Date(x.created_at).toLocaleString('ru-RU')+'</p><small>'+esc(x.source_type)+' · '+esc(x.media_kind)+' · '+esc(x.status)+'</small><p>ID файла: '+esc(x.telegram_file_id||'—')+'</p></div><div class="import-actions"><button data-status="'+x.id+'" data-value="reviewed">Проверено</button><button data-copy="'+x.id+'">Копировать ID</button><button data-status="'+x.id+'" data-value="archived">В архив</button></div></article>').join('')||'<div class="empty-state">Пока нет входящих файлов. Отправьте видео боту в личные сообщения.</div>';$('#episodeImport').innerHTML='<option value="">Выберите видео, отправленное боту</option>'+d.imports.filter(x=>x.telegram_file_id&&['video','animation','document'].includes(x.media_kind)).map(x=>'<option value="'+x.id+'">'+esc(x.caption||x.media_kind+' · '+x.id)+' · '+esc(x.media_kind)+'</option>').join('');$('#posterImport').innerHTML='<option value="">Постер: выберите загруженное фото</option>'+d.imports.filter(x=>x.telegram_file_id&&x.media_kind==='photo').map(x=>'<option value="'+x.id+'">'+esc(x.caption||'Фото · '+x.id)+'</option>').join('');document.querySelectorAll('[data-status]').forEach(b=>b.onclick=async()=>{await api('/api/admin/imports/'+b.dataset.status,{method:'PATCH',body:JSON.stringify({status:b.dataset.value})});toast('Статус обновлён');loadImports()});document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const x=d.imports.find(i=>String(i.id)===b.dataset.copy);navigator.clipboard?.writeText(x.telegram_file_id||'');toast('ID файла скопирован')})}
 $('#posterImport').addEventListener('change',()=>{if($('#posterImport').value)$('#posterUrl').value='/api/media/'+$('#posterImport').value});
 $('#episodeImport').addEventListener('change',()=>{const x=importsCache.find(i=>String(i.id)===$('#episodeImport').value);if(x){$('#episodeFileId').value=x.telegram_file_id||'';$('#episodeSourceKey').value='';$('#episodeVideoFile').value=''}});
@@ -53,3 +53,31 @@ $('#broadcastForm').addEventListener('submit',async e=>{e.preventDefault();const
 
 function esc(v=''){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 showDashboard();
+
+async function loadWatchEpisodes(){
+  const d=await api('/api/admin/watch/episodes');
+  const select=$('#watchEpisodeSelect'),list=$('#watchAssetList');
+  const selected=select.value;
+  select.innerHTML='<option value="">Выберите опубликованную серию</option>'+d.episodes.map(x=>'<option value="'+x.id+'">'+esc(x.series_title)+' · сезон '+x.season_number+' · серия '+x.episode_number+' — '+esc(x.title)+'</option>').join('');
+  if(selected)select.value=selected;
+  list.innerHTML=d.episodes.filter(x=>x.object_key).map(x=>'<div class="manage-row"><div><b>'+esc(x.series_title)+' · S'+x.season_number+'E'+x.episode_number+'</b><small>'+esc(x.title)+' · '+(Number(x.file_size||0)/1024/1024).toFixed(1)+' МБ · приватное хранилище</small></div><span class="admin-pill">ГОТОВО</span></div>').join('')||'<p class="muted">Пока нет загруженных видео для Watch Party.</p>';
+}
+$('#watchAssetForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const file=$('#watchVideoFile').files?.[0],episodeId=Number($('#watchEpisodeSelect').value);
+  if(!file||!episodeId)return;
+  if(file.size>2*1024*1024*1024){toast('Максимальный размер — 2 ГБ');return;}
+  const status=$('#watchUploadStatus'),button=$('#watchUploadButton');
+  button.disabled=true;status.textContent='Подготавливаем безопасную загрузку…';
+  try{
+    const sign=await api('/api/admin/watch-assets/upload-url',{method:'POST',body:JSON.stringify({episode_id:episodeId,filename:file.name,content_type:file.type||'application/octet-stream',size:file.size})});
+    status.textContent='Загрузка '+file.name+' в приватное хранилище…';
+    const put=await fetch(sign.upload_url,{method:'PUT',headers:{'Content-Type':sign.content_type},body:file});
+    if(!put.ok)throw new Error('Хранилище отклонило загрузку: HTTP '+put.status);
+    status.textContent='Проверяем загруженный файл…';
+    await api('/api/admin/watch-assets/complete',{method:'POST',body:JSON.stringify({episode_id:episodeId,object_key:sign.object_key})});
+    status.textContent='✓ Видео подключено к Watch Party. Обычная выдача через Telegram не изменена.';
+    $('#watchVideoFile').value='';toast('Видео загружено для Watch Party');await loadWatchEpisodes();
+  }catch(err){status.textContent='Ошибка: '+err.message;toast(err.message)}
+  finally{button.disabled=false}
+});
