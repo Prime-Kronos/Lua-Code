@@ -116,7 +116,6 @@ async function openSeries(id){
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goto)));
 $('#exploreBtn').addEventListener('click',()=>showView('catalog'));
-$('#watchPartyBtn')?.addEventListener('click',()=>{location.href='/watch-party.html'});
 $('#backBtn').addEventListener('click',()=>showView('catalog'));
 function syncThemeIcon(){const name=document.documentElement.dataset.theme==='dark'?'sun':'moon';document.querySelectorAll('#themeToggle [data-icon],#themeToggleMobile [data-icon]').forEach(el=>el.innerHTML=icon(name))}
 function toggleTheme(){const html=document.documentElement;html.dataset.theme=html.dataset.theme==='dark'?'light':'dark';localStorage.setItem('yupikx-theme-v2',html.dataset.theme);syncThemeIcon()}
