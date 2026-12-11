@@ -126,6 +126,7 @@ async function initDb() {
     );
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS source_key TEXT;
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS release_at TIMESTAMPTZ;
+    ALTER TABLE episodes ADD COLUMN IF NOT EXISTS message_ttl_minutes INTEGER;
     ALTER TABLE media_imports ADD COLUMN IF NOT EXISTS file_size BIGINT;
     CREATE INDEX IF NOT EXISTS episodes_season_idx ON episodes(season_id);
     CREATE INDEX IF NOT EXISTS imports_status_idx ON media_imports(status, created_at DESC);
@@ -425,7 +426,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(user.id) + ':' + episodeId]);
-    const found = await client.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.source_url,s.title AS series_title
+    const found = await client.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.source_url,e.message_ttl_minutes,s.title AS series_title
       FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
       WHERE e.id=$1 AND e.published=true`, [episodeId]);
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
@@ -441,8 +442,9 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
       await client.query('COMMIT');
       return res.json({ ok: true, already_sent: true, message: 'Видео уже отправлено в чат с ботом. Откройте переписку с Yupikx.' });
     }
-    const ttlMinutes = Math.max(5, Math.min(1440, Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
-    const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' +
+    const ttlMinutes = Math.max(5, Math.min(1440, Number(ep.message_ttl_minutes) || Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
+    const deliveryLabel = ep.series_title === 'Твоё имя' ? 'Фильм' : 'Серия ' + ep.episode_number;
+    const caption = '🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' +
       ep.title + '\n\n⏳ Одноразовая выдача. Сообщение автоматически удалится через ' + ttlMinutes + ' мин.';
     const shareText = [
       '🦉 Нашёл Yupikx Library!',
