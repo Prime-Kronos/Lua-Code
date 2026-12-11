@@ -3,7 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
 const { Bot, InlineKeyboard, webhookCallback } = require('grammy');
-const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand, PutBucketCorsCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 const app = express();
@@ -95,6 +95,24 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS episodes_season_idx ON episodes(season_id);
     CREATE INDEX IF NOT EXISTS imports_status_idx ON media_imports(status, created_at DESC);
   `);
+  if (watchStorage && WATCH_BUCKET) {
+    try {
+      const appOrigin = new URL(APP_URL || 'https://yupikx-library.onrender.com').origin;
+      await watchStorage.send(new PutBucketCorsCommand({
+        Bucket: WATCH_BUCKET,
+        CORSConfiguration: { CORSRules: [{
+          AllowedOrigins: [...new Set([appOrigin, 'https://yupikx-library.onrender.com'])],
+          AllowedMethods: ['GET', 'PUT', 'HEAD'],
+          AllowedHeaders: ['*'],
+          ExposeHeaders: ['ETag', 'Content-Length', 'Content-Range', 'Accept-Ranges'],
+          MaxAgeSeconds: 3600
+        }] }
+      }));
+      console.log('Yupikx Watch Party storage CORS configured.');
+    } catch (e) {
+      console.error('Watch Party storage CORS setup failed:', e.message);
+    }
+  }
 }
 
 
