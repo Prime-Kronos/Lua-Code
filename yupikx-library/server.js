@@ -863,7 +863,7 @@ watchWss.on('connection',async(ws,req,auth)=>{
     const q=await pool.query('SELECT host_id FROM watch_rooms WHERE id=$1',[roomId]).catch(()=>({rows:[]}));
     const hostStillConnected=[...(watchSockets.get(roomId)||[])].some(peer=>peer.watchUserId===userId&&peer.readyState===WebSocket.OPEN);
     if(String(q.rows[0]?.host_id)===userId&&!hostStillConnected){
-      await pool.query('UPDATE watch_rooms SET host_disconnected_at=NOW(),playback_status=\'paused\',status=\'paused\',updated_at=NOW() WHERE id=$1 AND status<>'closed'',[roomId]).catch(()=>{});
+      await pool.query("UPDATE watch_rooms SET host_disconnected_at=NOW(),playback_status='paused',status='paused',updated_at=NOW() WHERE id=$1 AND status<>'closed'",[roomId]).catch(()=>{});
     }
     await broadcastWatchRoom(roomId).catch(()=>{});
   });
