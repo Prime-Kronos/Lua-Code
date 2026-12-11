@@ -848,8 +848,10 @@ watchWss.on('connection',async(ws,req,auth)=>{
           await pool.query("UPDATE watch_rooms SET status='closed',playback_status='paused',updated_at=NOW() WHERE id=$1",[roomId]);
         }else{
           const pos=Math.max(0,Math.min(86400,Number(msg.position)||0));
+          const nextStatus=action==='play'?'playing':action==='pause'?'paused':roomQ.rows[0].status;
+          const nextPlayback=action==='play'?'playing':action==='pause'?'paused':(roomQ.rows[0].status==='playing'?'playing':'paused');
           await pool.query('UPDATE watch_rooms SET position_seconds=$2,playback_status=$3,status=$4,updated_at=NOW() WHERE id=$1',
-            [roomId,pos,action==='play'?'playing':'paused',action==='play'?'playing':'paused']);
+            [roomId,pos,nextPlayback,nextStatus]);
         }
         await broadcastWatchRoom(roomId);return;
       }
