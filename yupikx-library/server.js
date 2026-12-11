@@ -21,6 +21,9 @@ const B2_ENDPOINT = process.env.B2_ENDPOINT || (B2_REGION ? `https://s3.${B2_REG
 const b2 = B2_ENDPOINT && B2_REGION && process.env.B2_KEY_ID && process.env.B2_APPLICATION_KEY
   ? new S3Client({ region: B2_REGION, endpoint: B2_ENDPOINT, forcePathStyle: true, credentials: { accessKeyId: process.env.B2_KEY_ID, secretAccessKey: process.env.B2_APPLICATION_KEY } }) : null;
 const B2_PUBLIC_BASE_URL = (process.env.B2_PUBLIC_BASE_URL || '').replace(/\/$/, '');
+const WATCH_BUCKET = process.env.YUPIKX_STORAGE_BUCKET || '';
+const watchStorage = process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_ENDPOINT_URL_S3 && process.env.AWS_REGION
+  ? new S3Client({ region: process.env.AWS_REGION, endpoint: process.env.AWS_ENDPOINT_URL_S3, forcePathStyle: true, credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY } }) : null;
 
 app.use(express.json({ limit: '3mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -58,6 +61,15 @@ async function initDb() {
       duration TEXT DEFAULT '', telegram_file_id TEXT, source_url TEXT, source_key TEXT,
       source_type TEXT DEFAULT 'manual', published BOOLEAN DEFAULT FALSE,
       created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(season_id, episode_number)
+    );
+    CREATE TABLE IF NOT EXISTS watch_media_assets (
+      episode_id BIGINT PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
+      bucket_name TEXT NOT NULL,
+      object_key TEXT NOT NULL UNIQUE,
+      content_type TEXT NOT NULL DEFAULT 'video/mp4',
+      file_size BIGINT NOT NULL DEFAULT 0,
+      uploaded_by BIGINT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS media_imports (
       id BIGSERIAL PRIMARY KEY, source_type TEXT NOT NULL, source_chat TEXT,
@@ -433,6 +445,48 @@ app.post('/api/admin/broadcasts',adminAuth,async(req,res)=>{
  const q=await pool.query('INSERT INTO broadcasts(message,scheduled_at,created_by) VALUES($1,$2,$3) RETURNING id,status,scheduled_at',[message,when,req.telegramUser.id]);res.status(201).json({broadcast:q.rows[0]});
 });
 app.post('/api/admin/broadcasts/:id/cancel',adminAuth,async(req,res)=>{const q=await pool.query("UPDATE broadcasts SET status='cancelled' WHERE id=$1 AND status IN ('scheduled','sending') RETURNING id",[req.params.id]);if(!q.rowCount)return res.status(409).json({error:'Рассылку уже нельзя отменить.'});res.json({ok:true});});
+app.get('/api/admin/watch/episodes', adminAuth, async (_req,res) => {
+  const q = await pool.query(`SELECT e.id,e.episode_number,e.title,se.season_number,s.title AS series_title,
+    w.object_key,w.content_type,w.file_size,w.created_at AS uploaded_at
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    LEFT JOIN watch_media_assets w ON w.episode_id=e.id
+    WHERE e.published=true ORDER BY s.title,se.season_number,e.episode_number`);
+  res.json({episodes:q.rows});
+});
+app.post('/api/admin/watch-assets/upload-url', adminAuth, async (req,res) => {
+  if (!watchStorage || !WATCH_BUCKET) return res.status(503).json({error:'Приватное хранилище Watch Party пока не настроено.'});
+  const episodeId=Number(req.body?.episode_id),size=Number(req.body?.size||0);
+  if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Выберите эпизод.'});
+  if(!Number.isFinite(size)||size<1||size>2*1024*1024*1024)return res.status(400).json({error:'Размер видео должен быть от 1 байта до 2 ГБ.'});
+  const episode=await pool.query('SELECT id FROM episodes WHERE id=$1 AND published=true',[episodeId]);
+  if(!episode.rowCount)return res.status(404).json({error:'Опубликованный эпизод не найден.'});
+  const contentType=String(req.body?.content_type||'application/octet-stream').toLowerCase();
+  if(!contentType.startsWith('video/')&&contentType!=='application/octet-stream')return res.status(400).json({error:'Можно загружать только видеофайлы.'});
+  const filename=String(req.body?.filename||'video.mp4').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-100)||'video.mp4';
+  const objectKey='watch/episodes/'+episodeId+'/'+Date.now()+'-'+crypto.randomBytes(12).toString('hex')+'-'+filename;
+  try{
+    const uploadUrl=await getSignedUrl(watchStorage,new PutObjectCommand({Bucket:WATCH_BUCKET,Key:objectKey,ContentType:contentType}),{expiresIn:900});
+    res.json({upload_url:uploadUrl,object_key:objectKey,content_type:contentType,expires_in:900});
+  }catch(e){console.error('Watch Party upload signing failed:',e);res.status(500).json({error:'Не удалось подготовить загрузку в хранилище.'});}
+});
+app.post('/api/admin/watch-assets/complete', adminAuth, async (req,res) => {
+  if (!watchStorage || !WATCH_BUCKET) return res.status(503).json({error:'Приватное хранилище Watch Party пока не настроено.'});
+  const episodeId=Number(req.body?.episode_id),objectKey=String(req.body?.object_key||'');
+  if(!Number.isSafeInteger(episodeId)||episodeId<1||!objectKey.startsWith('watch/episodes/'+episodeId+'/'))return res.status(400).json({error:'Некорректный эпизод или ключ видео.'});
+  try{
+    const head=await watchStorage.send(new HeadObjectCommand({Bucket:WATCH_BUCKET,Key:objectKey}));
+    const contentType=String(head.ContentType||'application/octet-stream').toLowerCase(),size=Number(head.ContentLength||0);
+    if(!contentType.startsWith('video/')&&contentType!=='application/octet-stream')return res.status(400).json({error:'В хранилище найден файл, который не распознан как видео.'});
+    if(size<1||size>2*1024*1024*1024)return res.status(400).json({error:'Размер загруженного видео не подходит.'});
+    const q=await pool.query(`INSERT INTO watch_media_assets(episode_id,bucket_name,object_key,content_type,file_size,uploaded_by)
+      VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT(episode_id) DO UPDATE SET bucket_name=EXCLUDED.bucket_name,object_key=EXCLUDED.object_key,
+      content_type=EXCLUDED.content_type,file_size=EXCLUDED.file_size,uploaded_by=EXCLUDED.uploaded_by,created_at=NOW()
+      RETURNING episode_id,object_key,content_type,file_size,created_at`,
+      [episodeId,WATCH_BUCKET,objectKey,contentType,size,req.telegramUser.id]);
+    res.json({ok:true,asset:q.rows[0]});
+  }catch(e){console.error('Watch Party upload verification failed:',e);res.status(400).json({error:'Не удалось подтвердить загрузку. Проверьте, что файл полностью загружен.'});}
+});
 app.get('/api/admin/imports', adminAuth, async (_req, res) => {
   const q = await pool.query('SELECT * FROM media_imports ORDER BY created_at DESC LIMIT 100');
   res.json({ imports: q.rows });
