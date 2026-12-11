@@ -44,5 +44,7 @@ $('#shareInviteBtn').addEventListener('click',()=>{const link=$('#shareInviteBtn
 $('#leaveRoomBtn').addEventListener('click',async()=>{if(!invite)return;closed=true;clearTimeout(reconnectTimer);sendSocket({type:'leave'});try{await api('/api/watch/rooms/'+encodeURIComponent(invite)+'/leave',{method:'POST',body:'{}'})}catch{}location.href='/'});
 $('#chatForm').addEventListener('submit',e=>{e.preventDefault();const input=$('#chatInput'),message=input.value.trim();if(!message)return;sendSocket({type:'chat',message});input.value=''});
 tg?.ready();tg?.expand();
+const termsAccepted=(()=>{try{return localStorage.getItem('yupikx-terms-version')==='2026-12-08-v3'}catch{return false}})();
 if(!initData){setView('blockedView');$('#blockedView p').textContent='Эта функция работает внутри Telegram Mini App. Откройте приглашение через бота Yupikx.';if(invite)$('#openTelegramBtn').href='https://t.me/YupikxLibary_bot?start=watch_'+encodeURIComponent(invite)}
+else if(!termsAccepted){setView('blockedView');$('#blockedView h1').textContent='Сначала открой библиотеку';$('#blockedView p').textContent='Для Watch Party сначала откройте Yupikx Library и подтвердите условия доступа. Затем вернитесь по пригласительной ссылке.';$('#openTelegramBtn').href='/';$('#openTelegramBtn').textContent='Открыть библиотеку ↗'}
 else if(invite)enterRoom(invite);else{setView('createView');loadEpisodes()}
