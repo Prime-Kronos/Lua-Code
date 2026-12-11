@@ -809,6 +809,7 @@ watchWss.on('connection',async(ws,req,auth)=>{
   }
   const state=await watchRoomDetails(roomId);
   if(state)ws.send(JSON.stringify({type:'room_state',room:state}));
+  await broadcastWatchRoom(roomId);
   ws.on('message',async raw=>{
     try{
       const msg=JSON.parse(raw.toString());
