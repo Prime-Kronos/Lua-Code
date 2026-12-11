@@ -250,6 +250,18 @@ async function signedWatchMediaUrl(episodeId){
   if(!q.rowCount)throw new Error('Для этой серии ещё не загружено видео Watch Party.');
   return {url:await getSignedUrl(watchStorage,new GetObjectCommand({Bucket:WATCH_BUCKET,Key:q.rows[0].object_key}),{expiresIn:3600}),content_type:q.rows[0].content_type};
 }
+async function watchSubscriptionAuth(req,res,next){
+  try{
+    const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
+    const channel=String(cfg.rows[0]?.required_channel||'').replace(/^@/,'').trim();
+    if(!channel)return next();
+    if(!bot)return res.status(503).json({error:'Проверка подписки временно недоступна.'});
+    const member=await bot.api.getChatMember('@'+channel,req.telegramUser.id);
+    const ok=['creator','administrator','member'].includes(member.status)||(member.status==='restricted'&&member.is_member);
+    if(!ok)return res.status(403).json({error:'Для доступа к Watch Party подпишитесь на канал @'+channel+'.'});
+    return next();
+  }catch(e){console.warn('Watch Party subscription check failed:',e.description||e.message);return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}
+}
 async function saveUser(user) {
   await pool.query(`INSERT INTO users(telegram_id, username, first_name, last_name, photo_url, last_seen_at)
     VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(telegram_id) DO UPDATE SET
@@ -507,7 +519,7 @@ app.get('/api/favorites', telegramAuth, async (req, res) => {
   const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id WHERE f.user_id=$1 ORDER BY f.created_at DESC`, [req.telegramUser.id]);
   res.json({ series: q.rows });
 });
-app.get('/api/watch/catalog',telegramAuth,async(req,res)=>{
+app.get('/api/watch/catalog',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
   await saveUser(req.telegramUser);
   const q=await pool.query(`SELECT e.id,e.episode_number,e.title,se.season_number,s.title AS series_title
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
@@ -515,7 +527,7 @@ app.get('/api/watch/catalog',telegramAuth,async(req,res)=>{
     WHERE e.published=true ORDER BY s.title,se.season_number,e.episode_number`);
   res.json({episodes:q.rows});
 });
-app.post('/api/watch/rooms',telegramAuth,async(req,res)=>{
+app.post('/api/watch/rooms',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
   const episodeId=Number(req.body?.episode_id);
   if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Выберите серию.'});
   const ep=await pool.query(`SELECT e.id FROM episodes e JOIN watch_media_assets w ON w.episode_id=e.id
@@ -534,7 +546,7 @@ app.post('/api/watch/rooms',telegramAuth,async(req,res)=>{
     res.status(201).json({room_id:r.rows[0].id,invite:token,invite_link:'https://t.me/YupikxLibary_bot?start=watch_'+token});
   }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error('Watch room create failed:',e);res.status(500).json({error:'Не удалось создать комнату.'});}finally{c.release();}
 });
-app.post('/api/watch/rooms/:invite/join',telegramAuth,async(req,res)=>{
+app.post('/api/watch/rooms/:invite/join',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
   const token=String(req.params.invite||'');
   if(!/^[A-Za-z0-9_-]{24,64}$/.test(token))return res.status(404).json({error:'Пригласительная ссылка недействительна.'});
   await saveUser(req.telegramUser);
@@ -564,14 +576,14 @@ app.post('/api/watch/rooms/:invite/join',telegramAuth,async(req,res)=>{
     res.json({room:details,media_url:signed.url,media_type:signed.content_type,messages:messages.rows.map(m=>({id:m.id,user_id:String(m.user_id),name:m.first_name||m.username||'Участник',message:m.message,created_at:m.created_at})),is_host:String(room.host_id)===String(req.telegramUser.id)});
   }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error('Watch room join failed:',e);res.status(500).json({error:'Не удалось войти в комнату.'});}finally{c.release();}
 });
-app.post('/api/watch/rooms/:invite/ticket',telegramAuth,async(req,res)=>{
+app.post('/api/watch/rooms/:invite/ticket',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
   const room=await pool.query("SELECT r.id FROM watch_rooms r JOIN watch_participants p ON p.room_id=r.id WHERE r.invite_hash=$1 AND p.user_id=$2 AND r.status IN ('waiting','playing','paused') AND r.expires_at>NOW()",[watchInviteHash(req.params.invite),req.telegramUser.id]);
   if(!room.rowCount)return res.status(403).json({error:'Сначала войдите в комнату.'});
   const ticket=makeWatchTicket(room.rows[0].id,req.telegramUser.id);
   const proto=String(req.headers['x-forwarded-proto']||req.protocol).split(',')[0];
   res.json({ws_url:(proto==='https'?'wss://':'ws://')+req.get('host')+'/ws/watch?ticket='+encodeURIComponent(ticket)});
 });
-app.post('/api/watch/rooms/:invite/leave',telegramAuth,async(req,res)=>{
+app.post('/api/watch/rooms/:invite/leave',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
   const q=await pool.query("SELECT id,host_id FROM watch_rooms WHERE invite_hash=$1 AND status IN ('waiting','playing','paused')",[watchInviteHash(req.params.invite)]);
   if(!q.rowCount)return res.json({ok:true});
   const room=q.rows[0];
