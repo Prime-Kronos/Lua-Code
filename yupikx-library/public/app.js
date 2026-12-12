@@ -43,7 +43,6 @@ const acceptYupikxTerms=()=>{
   button.style.opacity='.82';
   try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
   setTimeout(()=>{
-    setLibraryLocked(false);
     showView('home');
     playYupikxCrackTransition();
   },180);
@@ -58,26 +57,64 @@ document.addEventListener('pointerup',e=>{
 },true);
 
 function playYupikxCrackTransition(){
-  const card=$('#yxTerms .yx-terms-card');
-  if(!card)return;
+  const overlay=$('#yxTerms');
+  const card=overlay?.querySelector('.yx-terms-card');
+  if(!overlay||!card){
+    setLibraryLocked(false);
+    overlay?.remove();
+    return;
+  }
+  // Keep the real agreement visible until the split animation has finished.
+  overlay.classList.remove('is-hidden');
+  overlay.style.display='grid';
+  overlay.style.zIndex='100010';
   const transition=document.createElement('div');
   transition.className='yx-crack-transition';
-  transition.setAttribute('aria-hidden','true');
-  const left=document.createElement('div'),right=document.createElement('div');
-  left.className='yx-crack-half yx-crack-left';
-  right.className='yx-crack-half yx-crack-right';
-  const leftCard=card.cloneNode(true),rightCard=card.cloneNode(true);
-  leftCard.removeAttribute('id');rightCard.removeAttribute('id');
-  left.appendChild(leftCard);right.appendChild(rightCard);
+  Object.assign(transition.style,{position:'fixed',inset:'0',zIndex:'100011',pointerEvents:'none',overflow:'hidden'});
+  const makeHalf=(side)=>{
+    const half=document.createElement('div');
+    Object.assign(half.style,{position:'absolute',inset:'0',display:'grid',placeItems:'center',overflow:'hidden'});
+    half.style.clipPath=side==='left'?'inset(0 50% 0 0)':'inset(0 0 0 50%)';
+    const copy=card.cloneNode(true);
+    copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+    copy.removeAttribute('id');
+    Object.assign(copy.style,{width:'min(620px, calc(100vw - 16px))',maxHeight:'94dvh',transform:'none'});
+    half.appendChild(copy);
+    return half;
+  };
+  const left=makeHalf('left'),right=makeHalf('right');
+  left.style.transform='translate3d(0,0,0)';
+  right.style.transform='translate3d(0,0,0)';
+  transition.append(left,right);
   const crack=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  crack.setAttribute('viewBox','0 0 100 1000');crack.setAttribute('preserveAspectRatio','none');
-  crack.classList.add('yx-crack-line');
+  crack.setAttribute('viewBox','0 0 100 1000');
+  crack.setAttribute('preserveAspectRatio','none');
+  Object.assign(crack.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'4',overflow:'visible'});
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
   path.setAttribute('d','M58 0 L43 72 L61 133 L35 205 L57 275 L39 345 L65 420 L37 492 L59 562 L34 635 L62 708 L40 778 L60 850 L38 925 L54 1000');
-  path.setAttribute('vector-effect','non-scaling-stroke');crack.appendChild(path);
-  transition.append(left,right,crack);document.body.appendChild(transition);
-  requestAnimationFrame(()=>transition.classList.add('is-breaking'));
-  setTimeout(()=>{ $('#yxTerms')?.remove();transition.remove();document.body.classList.remove('yx-terms-open'); },1050);
+  path.setAttribute('fill','none');path.setAttribute('stroke','#ff9a72');path.setAttribute('stroke-width','4');
+  path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');
+  path.style.filter='drop-shadow(0 0 7px rgba(255,100,75,.8))';
+  path.style.strokeDasharray='1500';path.style.strokeDashoffset='1500';
+  crack.appendChild(path);transition.appendChild(crack);
+  document.body.appendChild(transition);
+  requestAnimationFrame(()=>{
+    path.style.transition='stroke-dashoffset .35s ease-out';
+    path.style.strokeDashoffset='0';
+    setTimeout(()=>{
+      left.style.transition='transform .72s cubic-bezier(.65,0,.85,.35),opacity .72s ease';
+      right.style.transition='transform .72s cubic-bezier(.65,0,.85,.35),opacity .72s ease';
+      left.style.transform='translate3d(-110vw,-2vh,0) rotate(-8deg)';
+      right.style.transform='translate3d(110vw,2vh,0) rotate(8deg)';
+      left.style.opacity='0';right.style.opacity='0';
+      crack.style.transition='opacity .4s ease';crack.style.opacity='0';
+    },360);
+  });
+  setTimeout(()=>{
+    transition.remove();
+    overlay.remove();
+    setLibraryLocked(false);
+  },1160);
 }
 
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
