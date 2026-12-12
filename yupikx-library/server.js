@@ -341,9 +341,7 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
     WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW())`, [episodeId]);
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
-  const ttlMinutes = Math.max(5, Math.min(1440, Number(ep.message_ttl_minutes) || Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
-  const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' +
-    ep.title + '\n\n⏳ Видео автоматически удалится через ' + ttlMinutes + ' мин.';
+  const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' + ep.title;
   const sent = await bot.api.sendVideo(chatId, ep.telegram_file_id, {
     caption, protect_content: true, supports_streaming: true,
     reply_markup: await buildEpisodeKeyboard(episodeId)
@@ -353,9 +351,7 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
     catch (e) { console.warn('Previous episode message could not be deleted:', e.description || e.message); }
     await pool.query('UPDATE episode_deliveries SET deleted_at=NOW() WHERE chat_id=$1 AND message_id=$2 AND deleted_at IS NULL', [chatId, oldMessageId]);
   }
-  await pool.query(`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
-    VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))`,
-    [userId, episodeId, chatId, sent.message_id, ttlMinutes]);
+
   return sent;
 }
 async function captureTelegramPost(ctx, sourceType = 'channel') {
@@ -588,28 +584,16 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
     if (!ep.telegram_file_id && ep.source_url) { await client.query('COMMIT'); return res.json({ok:true,external:true,url:ep.source_url,message:'Открываем официальный просмотр на Yupikx.'}); }
     if (!ep.telegram_file_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Для этой серии не привязан Telegram-видеофайл. Администратору нужно добавить видео из Telegram.' }); }
-    const active = await client.query(`SELECT id FROM episode_deliveries
-      WHERE user_id=$1 AND episode_id=$2 AND deleted_at IS NULL AND delete_at>NOW()
-      ORDER BY created_at DESC LIMIT 1`, [user.id, episodeId]);
-    if (active.rowCount) {
-      await client.query('COMMIT');
-      return res.json({ ok: true, already_sent: true, message: 'Видео уже отправлено в чат с ботом. Откройте переписку с Yupikx.' });
-    }
-    const ttlMinutes = Math.max(5, Math.min(1440, Number(ep.message_ttl_minutes) || Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
     const deliveryLabel = ep.series_title === 'Твоё имя' ? 'Фильм' : 'Серия ' + ep.episode_number;
-    const caption = '🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' +
-      ep.title + '\n\n⏳ Одноразовая выдача. Сообщение автоматически удалится через ' + ttlMinutes + ' мин.';
+    const caption = '🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' + ep.title;
     const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, {
       caption,
       protect_content: true,
       supports_streaming: true,
       reply_markup: await buildEpisodeKeyboard(episodeId)
     });
-    await client.query(`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
-      VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))`,
-      [user.id, episodeId, user.id, sent.message_id, ttlMinutes]);
     await client.query('COMMIT');
-    return res.json({ ok: true, already_sent: false, message: 'Видео отправлено в чат с Yupikx. Оно автоматически удалится через ' + ttlMinutes + ' мин.' });
+    return res.json({ ok: true, already_sent: false, message: 'Видео отправлено в чат с Yupikx.' });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('One-time episode delivery error:', e);
@@ -1054,18 +1038,7 @@ initDb().then(async () => {
       await pool.query('UPDATE broadcasts SET cursor_id=$2,sent_count=sent_count+$3,failed_count=failed_count+$4 WHERE id=$1',[job.id,cursor,sent,failed]);await new Promise(r=>setTimeout(r,1000));
     }catch(e){console.error('Broadcast worker:',e);}};
     setInterval(runBroadcasts,1500).unref();runBroadcasts();
-    const cleanupEpisodeMessages = async () => {
-      try {
-        const due = await pool.query(`SELECT id,chat_id,message_id FROM episode_deliveries
-          WHERE deleted_at IS NULL AND delete_at<=NOW() ORDER BY delete_at LIMIT 30`);
-        for (const item of due.rows) {
-          try { await bot.api.deleteMessage(item.chat_id, Number(item.message_id)); }
-          catch (e) { console.warn('Episode message deletion:', e.description || e.message); }
-          await pool.query('UPDATE episode_deliveries SET deleted_at=NOW() WHERE id=$1 AND deleted_at IS NULL', [item.id]);
-        }
-      } catch (e) { console.error('Episode message cleanup failed:', e); }
-    };
-    setInterval(cleanupEpisodeMessages, 15000).unref();
+    // Automatic deletion of delivered episode messages is disabled globally.
     cleanupEpisodeMessages();
   }
   setInterval(async()=>{try{const q=await pool.query("UPDATE watch_rooms SET status='closed',playback_status='paused',updated_at=NOW() WHERE status IN ('waiting','playing','paused') AND (expires_at<=NOW() OR host_disconnected_at<NOW()-INTERVAL '2 minutes') RETURNING id");for(const r of q.rows)await broadcastWatchRoom(r.id);}catch(e){console.error('Watch Party room cleanup failed:',e);}},15000).unref();
