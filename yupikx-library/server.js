@@ -660,7 +660,7 @@ app.get('/api/watch/catalog',telegramAuth,watchSubscriptionAuth,async(req,res)=>
 app.post('/api/watch/rooms',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
   const episodeId=Number(req.body?.episode_id);
   if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Выберите серию.'});
-  const ep=await pool.query(`SELECT e.id FROM episodes e JOIN watch_media_assets w ON w.episode_id=e.id
+  const ep=await pool.query(`SELECT e.id FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id JOIN watch_media_assets w ON w.episode_id=e.id
     WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[]) AND (e.release_at IS NULL OR e.release_at<=NOW())`,[episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if(!ep.rowCount)return res.status(404).json({error:'Для выбранной серии нет доступного видео Watch Party.'});
   await saveUser(req.telegramUser);
