@@ -32,25 +32,31 @@ function setLibraryLocked(locked){
 }
 setLibraryLocked(!termsAccepted);
 if(termsAccepted&&termsOverlay)termsOverlay.remove();
-if(termsSwipe){
-  let accepted=false;
-  const accept=()=>{
-    if(accepted)return;
-    accepted=true;
-    termsSwipe.disabled=true;
-    termsSwipe.innerHTML='<span>Согласие принято ✓</span>';
-    termsSwipe.style.opacity='.82';
-    try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
-    setTimeout(()=>{
-      setLibraryLocked(false);
-      termsOverlay?.remove();
-      showView('home');
-      playYupikxIntro();
-    },180);
-  };
-  termsSwipe.addEventListener('click',accept);
-  termsSwipe.addEventListener('pointerup',e=>{if(e.pointerType==='touch')accept()});
-}
+let yupikxConsentHandled=false;
+const acceptYupikxTerms=()=>{
+  if(yupikxConsentHandled)return;
+  const button=$('#yxTermsSwipe');
+  if(!button)return;
+  yupikxConsentHandled=true;
+  button.disabled=true;
+  button.innerHTML='<span>Согласие принято ✓</span>';
+  button.style.opacity='.82';
+  try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
+  setTimeout(()=>{
+    setLibraryLocked(false);
+    termsOverlay?.remove();
+    showView('home');
+    playYupikxIntro();
+  },180);
+};
+document.addEventListener('click',e=>{
+  const button=e.target?.closest?.('#yxTermsSwipe');
+  if(button){e.preventDefault();e.stopPropagation();acceptYupikxTerms();}
+},true);
+document.addEventListener('pointerup',e=>{
+  const button=e.target?.closest?.('#yxTermsSwipe');
+  if(button&&e.pointerType==='touch')acceptYupikxTerms();
+},true);
 
 function playYupikxIntro(){
   const screen=$('#yxIntro');
