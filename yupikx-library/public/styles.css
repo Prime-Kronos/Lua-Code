@@ -672,3 +672,18 @@ body:after{
 
 /* Ensure mobile browsers do not steal horizontal swipe gestures */
 .yx-terms-footer,.yx-swipe-track{pointer-events:auto!important}.yx-swipe-track{touch-action:none!important;-webkit-user-select:none;user-select:none}
+
+
+/* Yupikx fingerprint press-and-hold confirmation */
+.yx-hold-control{position:relative;width:82px;height:82px;margin:8px auto 5px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:radial-gradient(circle at 35% 25%,#39242a,#1d151b 72%);color:#fff;box-shadow:0 8px 28px rgba(228,72,60,.16),inset 0 0 0 1px rgba(255,255,255,.12);touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;cursor:pointer;outline:none}
+.yx-hold-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible;pointer-events:none}
+.yx-hold-ring-bg,.yx-hold-ring-progress{fill:none;stroke-width:3.5}
+.yx-hold-ring-bg{stroke:rgba(255,255,255,.13)}
+.yx-hold-ring-progress{stroke:#ff6258;stroke-linecap:round;stroke-dasharray:201;stroke-dashoffset:201;filter:drop-shadow(0 0 5px rgba(255,80,70,.65))}
+.yx-hold-fingerprint{position:relative;width:32px;height:32px;fill:none;stroke:#f7e9e9;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;transition:transform .18s ease,color .18s ease}
+.yx-hold-control.is-holding{transform:scale(.96);background:radial-gradient(circle,#6d292d,#25171d 75%);box-shadow:0 0 30px rgba(228,72,60,.24),inset 0 0 0 1px rgba(255,255,255,.17)}
+.yx-hold-control.is-holding .yx-hold-fingerprint{transform:scale(1.08);stroke:#fff}
+.yx-hold-control.is-accepted{background:radial-gradient(circle,#245a43,#14251e 75%);box-shadow:0 0 25px rgba(60,190,125,.2)}
+.yx-hold-control.is-accepted .yx-hold-ring-progress{stroke:#4ed69a}
+.yx-hold-hint{min-height:14px;text-align:center;color:#d8cbd1;font-size:8px;font-weight:800;letter-spacing:.12em}
+.yx-hold-control:focus-visible{outline:2px solid #ff8b82;outline-offset:4px}
