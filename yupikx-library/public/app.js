@@ -37,7 +37,7 @@ if(termsSwipe){
   const thumb=termsSwipe.querySelector('.yx-swipe-thumb');
   const progress=termsSwipe.querySelector('.yx-swipe-progress');
   const label=termsSwipe.querySelector('.yx-swipe-text');
-  const max=()=>Math.max(0,termsSwipe.getBoundingClientRect().width-thumb.getBoundingClientRect().width-18);
+  const max=()=>Math.max(0,termsSwipe.clientWidth-thumb.offsetWidth-10);
   const reset=()=>{
     dragging=false;dragX=0;termsSwipe.classList.remove('is-dragging');
     thumb.style.transform='translate3d(0,0,0)';progress.style.width='0%';
@@ -56,11 +56,11 @@ if(termsSwipe){
     },360);
   };
   termsSwipe.addEventListener('pointerdown',e=>{
-    if(accepted||e.button!==0)return;
+    if(accepted||(e.pointerType==='mouse'&&e.button!==0))return;
     e.preventDefault();
     dragging=true;startX=e.clientX;dragX=0;
     termsSwipe.classList.add('is-dragging');
-    try{termsSwipe.setPointerCapture(e.pointerId)}catch{}
+    try{termsSwipe.setPointerCapture(e.pointerId)}catch(error){console.debug('Pointer capture unavailable',error)}
   });
   termsSwipe.addEventListener('pointermove',e=>{
     if(!dragging||accepted)return;
