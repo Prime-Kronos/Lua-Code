@@ -38,24 +38,27 @@ if(termsSwipe){
     if(accepted)return;
     accepted=true;
     termsSwipe.disabled=true;
-    termsSwipe.style.opacity='.82';
     termsSwipe.innerHTML='<span>Согласие принято ✓</span>';
+    termsSwipe.style.opacity='.82';
     try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
     setTimeout(()=>{
       setLibraryLocked(false);
       termsOverlay?.remove();
+      showView('home');
       playYupikxIntro();
-    },220);
+    },180);
   };
   termsSwipe.addEventListener('click',accept);
-  termsSwipe.addEventListener('keydown',e=>{
-    if((e.key==='Enter'||e.key===' ')&&!accepted){e.preventDefault();accept();}
-  });
+  termsSwipe.addEventListener('pointerup',e=>{if(e.pointerType==='touch')accept()});
 }
 
 function playYupikxIntro(){
   const screen=$('#yxIntro');
-  if(!screen || window.matchMedia('(prefers-reduced-motion: reduce)').matches){screen?.remove();return}
+  if(!screen)return;
+  screen.style.display='flex';
+  screen.style.visibility='visible';
+  screen.style.opacity='1';
+  screen.style.pointerEvents='auto';
   const owl=screen.querySelector('.yx-intro-owl');
   const letters=screen.querySelectorAll('.yx-intro-word span');
   const dot=screen.querySelector('.yx-intro-word i');
