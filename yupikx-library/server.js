@@ -18,7 +18,17 @@ const APP_URL = process.env.APP_URL || '';
 const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'Yupikex_tg').replace(/^@/, '').toLowerCase();
 const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const OWNER_USERNAME = 'elvarqceo';
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined });
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined,
+  max: 5,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 7000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000
+});
+pool.on('error', error => console.error('Neon pool idle client error:', error.message));
+let catalogCache = { expiresAt: 0, payload: null };
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
 const B2_BUCKET = process.env.B2_BUCKET_NAME || '';
 const B2_REGION = process.env.B2_REGION || '';
@@ -31,7 +41,14 @@ const watchStorage = process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACC
   ? new S3Client({ region: process.env.AWS_REGION, endpoint: process.env.AWS_ENDPOINT_URL_S3, forcePathStyle: true, credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY } }) : null;
 
 app.use(express.json({ limit: '3mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), {
+  maxAge: '1h',
+  etag: true,
+  lastModified: true,
+  setHeaders(res) {
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+  }
+}));
 
 async function initDb() {
   await pool.query(`
@@ -139,6 +156,8 @@ async function initDb() {
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS release_at TIMESTAMPTZ;
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS message_ttl_minutes INTEGER;
     ALTER TABLE media_imports ADD COLUMN IF NOT EXISTS file_size BIGINT;
+    CREATE INDEX IF NOT EXISTS seasons_series_order_idx ON seasons(series_id, season_number);
+    CREATE INDEX IF NOT EXISTS series_catalog_updated_idx ON series(catalog_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS episodes_season_idx ON episodes(season_id);
     CREATE INDEX IF NOT EXISTS imports_status_idx ON media_imports(status, created_at DESC);
   `);
@@ -278,7 +297,13 @@ async function saveUser(user) {
   await pool.query(`INSERT INTO users(telegram_id, username, first_name, last_name, photo_url, last_seen_at)
     VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(telegram_id) DO UPDATE SET
     username=EXCLUDED.username, first_name=EXCLUDED.first_name, last_name=EXCLUDED.last_name,
-    photo_url=EXCLUDED.photo_url, last_seen_at=NOW()`,
+    photo_url=EXCLUDED.photo_url,
+    last_seen_at=CASE WHEN users.last_seen_at < NOW()-INTERVAL '2 minutes' THEN NOW() ELSE users.last_seen_at END
+    WHERE users.username IS DISTINCT FROM EXCLUDED.username
+       OR users.first_name IS DISTINCT FROM EXCLUDED.first_name
+       OR users.last_name IS DISTINCT FROM EXCLUDED.last_name
+       OR users.photo_url IS DISTINCT FROM EXCLUDED.photo_url
+       OR users.last_seen_at < NOW()-INTERVAL '2 minutes'`,
     [user.id, user.username || null, user.first_name || '', user.last_name || '', user.photo_url || null]);
 }
 async function buildEpisodeKeyboard(episodeId) {
@@ -473,17 +498,52 @@ app.get('/api/health', async (_req, res) => {
   catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
 });
 app.get('/api/catalog', async (req, res) => {
-  const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
-  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');
-  if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});
-  if(webUser?.id){await saveUser(webUser);if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}}
-  const catalogs = await pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs ORDER BY title');
-  const { rows } = await pool.query(`SELECT s.*, c.title AS catalog_title,c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
-    COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
-    FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
-    FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN seasons se ON se.series_id=s.id
-    GROUP BY s.id,c.id ORDER BY s.featured DESC, s.updated_at DESC`);
-  res.json({ series: rows, catalogs: catalogs.rows });
+  const webUser = verifyTelegramInitData(req.headers['x-telegram-init-data']);
+  const cfg = await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
+  const requiredChannel = String(cfg.rows[0]?.required_channel || '');
+  if (requiredChannel && !webUser?.id) {
+    return res.status(401).json({ error: 'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.' });
+  }
+  if (webUser?.id) {
+    await saveUser(webUser);
+    if (requiredChannel) {
+      try {
+        const member = await bot.api.getChatMember('@' + requiredChannel, webUser.id);
+        const subscribed = ['creator', 'administrator', 'member'].includes(member.status) ||
+          (member.status === 'restricted' && member.is_member);
+        if (!subscribed) return res.status(403).json({
+          error: 'Для доступа к библиотеке подпишитесь на канал @' + requiredChannel + '.',
+          required_channel: requiredChannel
+        });
+      } catch {
+        return res.status(503).json({ error: 'Не удалось проверить подписку. Попробуйте позже.' });
+      }
+    }
+  }
+
+  if (catalogCache.payload && catalogCache.expiresAt > Date.now()) {
+    res.setHeader('X-Yupikx-Cache', 'HIT');
+    return res.json(catalogCache.payload);
+  }
+
+  const [catalogs, series] = await Promise.all([
+    pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs ORDER BY title'),
+    pool.query(`SELECT s.*, c.title AS catalog_title,
+      c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
+      COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
+        FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
+      FROM series s
+      LEFT JOIN catalogs c ON c.id=s.catalog_id
+      LEFT JOIN seasons se ON se.series_id=s.id
+      GROUP BY s.id,c.id
+      ORDER BY s.featured DESC,s.updated_at DESC`)
+  ]);
+  catalogCache = {
+    expiresAt: Date.now() + 20000,
+    payload: { series: series.rows, catalogs: catalogs.rows }
+  };
+  res.setHeader('X-Yupikx-Cache', 'MISS');
+  return res.json(catalogCache.payload);
 });
 app.get('/api/series/:slug', async (req, res) => {
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.'});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
