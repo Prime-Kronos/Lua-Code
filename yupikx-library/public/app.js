@@ -33,62 +33,24 @@ function setLibraryLocked(locked){
 setLibraryLocked(!termsAccepted);
 if(termsAccepted&&termsOverlay)termsOverlay.remove();
 if(termsSwipe){
-  let holding=false,accepted=false,holdTimer=null;
-  const ring=termsSwipe.querySelector('.yx-hold-ring-progress');
-  const hint=$('#yxHoldHint');
-  const HOLD_MS=1100;
-  const reset=()=>{
-    if(!holding||accepted)return;
-    holding=false;
-    if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
-    termsSwipe.classList.remove('is-holding');
-    if(ring){ring.style.transition='stroke-dashoffset .16s ease-out';ring.style.strokeDashoffset='283';}
-    if(hint)hint.textContent='Нажмите и удерживайте';
-  };
+  let accepted=false;
   const accept=()=>{
     if(accepted)return;
-    accepted=true;holding=false;
-    if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
-    termsSwipe.classList.remove('is-holding');
-    termsSwipe.classList.add('is-accepted');
-    if(ring){ring.style.transition='stroke-dashoffset .12s linear';ring.style.strokeDashoffset='0';}
-    if(hint)hint.textContent='Готово! Доступ открыт';
+    accepted=true;
+    termsSwipe.disabled=true;
+    termsSwipe.style.opacity='.82';
+    termsSwipe.innerHTML='<span>Согласие принято ✓</span>';
     try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
     setTimeout(()=>{
       setLibraryLocked(false);
       termsOverlay?.remove();
       playYupikxIntro();
-    },300);
+    },220);
   };
-  const begin=e=>{
-    if(accepted||holding)return;
-    if(e && e.cancelable)e.preventDefault();
-    holding=true;
-    termsSwipe.classList.add('is-holding');
-    if(ring){ring.style.transition='stroke-dashoffset '+HOLD_MS+'ms linear';ring.style.strokeDashoffset='0';}
-    if(hint)hint.textContent='Удерживайте…';
-    holdTimer=setTimeout(accept,HOLD_MS);
-  };
-  // Telegram Android WebView: handle both Pointer Events and native Touch Events.
-  termsSwipe.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='mouse'&&e.button!==0)return;
-    begin(e);
-  });
-  termsSwipe.addEventListener('pointerup',reset);
-  termsSwipe.addEventListener('pointercancel',reset);
-  termsSwipe.addEventListener('touchstart',e=>{
-    if(e.touches&&e.touches.length===1)begin(e);
-  },{passive:false});
-  termsSwipe.addEventListener('touchend',reset,{passive:true});
-  termsSwipe.addEventListener('touchcancel',reset,{passive:true});
-  termsSwipe.addEventListener('contextmenu',e=>e.preventDefault());
+  termsSwipe.addEventListener('click',accept);
   termsSwipe.addEventListener('keydown',e=>{
-    if((e.key===' '||e.key==='Enter')&&!e.repeat){begin(e);e.preventDefault();}
+    if((e.key==='Enter'||e.key===' ')&&!accepted){e.preventDefault();accept();}
   });
-  termsSwipe.addEventListener('keyup',e=>{
-    if(e.key===' '||e.key==='Enter'){reset();e.preventDefault();}
-  });
-  window.addEventListener('blur',reset);
 }
 
 function playYupikxIntro(){
