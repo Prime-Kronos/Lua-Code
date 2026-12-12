@@ -45,7 +45,7 @@ if(termsSwipe){
     termsSwipe.classList.toggle('is-near-complete',dragX>=distance*.72);
   };
   const reset=()=>{
-    dragging=false;dragX=0;wasDragged=false;
+    dragging=false;dragX=0;
     termsSwipe.classList.remove('is-dragging','is-near-complete');
     thumb.style.transform='translate3d(0,0,0)';
     progress.style.width='0%';
