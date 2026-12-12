@@ -89,7 +89,28 @@ async function openSeries(id){
     currentSeries=d;showView('detail');
     const x=d.series, episodes=d.episodes||[], seasons=d.seasons||[];
     const hero='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / КОЛЛЕКЦИЯ</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'')+'</p><div class="detail-genres">'+escapeHtml((x.genres||[]).join(' · '))+(x.year?' · '+x.year:'')+'</div></div>';
-    const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Кнопка серии откроет страницу правообладателя. Доступность и русский дубляж зависят от региона и настроек сервиса.</p></div>':'<div class="episode-delivery-note"><b>Смотреть в Telegram</b><p>Нажмите «Получить видео» — Yupikx отправит серию прямо в этот чат с ботом. Видео одноразовое и автоматически удалится через 30 минут.</p></div>'):'';
+    if(x.slug==='jujutsu-kaisen-manga'){
+       const readerUrl='https://mangaplus.shueisha.co.jp/titles/100034';
+       $('#detailContent').innerHTML=
+         '<div class="manga-detail-shell">'+
+           '<div class="manga-cover-panel"><img src="'+escapeHtml(x.poster_url||'')+'" alt="Обложка Магическая битва" loading="lazy"><span class="manga-cover-glow"></span></div>'+
+           '<div class="manga-info-panel"><div class="manga-kicker"><span></span> YUPIKX / MANGA ORIGINAL</div>'+
+             '<div class="manga-status-pill">ЗАВЕРШЕНА <i>•</i> 2018—2024</div>'+
+             '<h1>'+escapeHtml(x.title)+'</h1>'+
+             '<p>'+escapeHtml(x.description||'')+'</p>'+
+             '<div class="manga-meta"><span>ГЭГЭ АКУТАМИ</span><span>271 ГЛАВА</span><span>30 ТОМОВ</span></div>'+
+             '<button class="manga-read-btn" id="openOfficialManga">'+icon('book')+' <span>Читать мангу</span><b>↗</b></button>'+
+             '<div class="manga-reader-note">Откроется официальный ридер издателя. Там можно выбрать главу с самого начала и перелистывать страницы.</div>'+
+           '</div>'+
+         '</div>'+
+         '<div class="manga-chapter-panel"><div><div class="eyebrow muted">ПОЛНАЯ ИСТОРИЯ</div><h2>От первой <em>до последней главы.</em></h2><p>Глава 1 — начало истории · Глава 271 — финал.</p></div><div class="manga-chapter-range"><span>01</span><div></div><span>271</span></div><button class="manga-outline-btn" id="openMangaChapters">Открыть список глав <b>↗</b></button></div>'+
+         '<div class="manga-rights-note">Страницы и переводы предоставляются правообладателем. Yupikx не копирует и не хранит страницы манги.</div>';
+       const openReader=()=>{if(tg?.openLink)tg.openLink(readerUrl);else window.open(readerUrl,'_blank','noopener,noreferrer')};
+       $('#openOfficialManga')?.addEventListener('click',openReader);
+       $('#openMangaChapters')?.addEventListener('click',openReader);
+       return;
+     }
+     const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Кнопка серии откроет страницу правообладателя. Доступность и русский дубляж зависят от региона и настроек сервиса.</p></div>':'<div class="episode-delivery-note"><b>Смотреть в Telegram</b><p>Нажмите «Получить видео» — Yupikx отправит серию прямо в этот чат с ботом. Видео одноразовое и автоматически удалится через 30 минут.</p></div>'):'';
     const seasonHtml=[...seasons].sort((a,b)=>Number(a.season_number)-Number(b.season_number)).map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
       return '<details class="season-block season-accordion"><summary><span>'+escapeHtml(se.title||('Сезон '+se.season_number))+'</span><span class="season-count">'+items.length+' сер.</span><span class="season-chevron">⌄</span></summary><div class="season-episodes">'+
