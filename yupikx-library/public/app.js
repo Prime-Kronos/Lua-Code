@@ -102,7 +102,7 @@ if(termsSwipe){
   termsSwipe.addEventListener('touchend',finish,{passive:true});
   termsSwipe.addEventListener('touchcancel',reset,{passive:true});
   // Accessible fallback: the clearly labelled control can also be activated by tap.
-  termsSwipe.addEventListener('click',()=>{if(!accepted&&!wasDragged)accept();});
+  termsSwipe.addEventListener('click',()=>{if(!accepted)accept();});
   termsSwipe.addEventListener('keydown',e=>{
     if((e.key==='Enter'||e.key===' ')&&!accepted){e.preventDefault();accept()}
   });
