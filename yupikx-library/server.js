@@ -1039,7 +1039,6 @@ initDb().then(async () => {
     }catch(e){console.error('Broadcast worker:',e);}};
     setInterval(runBroadcasts,1500).unref();runBroadcasts();
     // Automatic deletion of delivered episode messages is disabled globally.
-    cleanupEpisodeMessages();
   }
   setInterval(async()=>{try{const q=await pool.query("UPDATE watch_rooms SET status='closed',playback_status='paused',updated_at=NOW() WHERE status IN ('waiting','playing','paused') AND (expires_at<=NOW() OR host_disconnected_at<NOW()-INTERVAL '2 minutes') RETURNING id");for(const r of q.rows)await broadcastWatchRoom(r.id);}catch(e){console.error('Watch Party room cleanup failed:',e);}},15000).unref();
   httpServer.listen(PORT, async () => {
