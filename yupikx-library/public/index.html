@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261212-miniapp-manga-refresh">
+  <link rel="stylesheet" href="/styles.css?v=20261212-library-cleanup-v1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261212-miniapp-manga-refresh"></script>
+  <script defer src="/app.js?v=20261212-library-cleanup-v1"></script>
 </head>
 <body>
   <div class="yx-terms-overlay" id="yxTerms" role="dialog" aria-modal="true" aria-labelledby="yxTermsTitle">
@@ -91,8 +91,6 @@
       <button class="nav-item" data-view="catalog"><span class="ico" data-icon="grid"></span>Каталог</button>
       <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>Избранное</button>
       <div class="side-bottom">
-        <div class="side-label">ОТДЕЛЬНЫЙ РАЗДЕЛ</div>
-        <button class="nav-item manga-nav-item" data-view="manga"><span class="ico" data-icon="book"></span>Манга <span class="manga-nav-mark">NEW</span></button>
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
 
@@ -161,11 +159,6 @@
         <div class="series-grid" id="catalogGrid"></div>
       </section>
 
-      <section id="mangaView" class="view hidden">
-        <div class="page-intro"><div class="eyebrow muted">YUPIKX / MANGA</div><h1>Манга <em>коллекция</em></h1><p>Графические истории и манга в отдельном разделе.</p></div>
-        <div class="series-grid" id="mangaGrid"><div class="empty-state">Загружаем мангу…</div></div>
-      </section>
-
       <section id="favoritesView" class="view hidden">
         <div class="page-intro"><div class="eyebrow muted">YOUR PERSONAL LIST</div><h1>Моё <em>избранное</em></h1><p>Сохраняй любимые истории, чтобы быстро находить их снова.</p></div>
         <div class="series-grid" id="favoritesGrid"></div>
@@ -175,7 +168,7 @@
       <footer class="footer"><span>ЮПИКС<span>.</span> LIBRARY</span><span>СОБРАНО ДЛЯ ЛЮБИТЕЛЕЙ ИСТОРИЙ <b>✦</b></span></footer>
     </main>
   </div>
-  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="manga"><span data-icon="book"></span>Манга</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button></nav>
+  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button></nav>
   <div class="toast" id="toast"></div>
 </body>
 </html>
