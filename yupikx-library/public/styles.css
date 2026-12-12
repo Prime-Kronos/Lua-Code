@@ -687,3 +687,9 @@ body:after{
 .yx-hold-control.is-accepted .yx-hold-ring-progress{stroke:#4ed69a}
 .yx-hold-hint{min-height:14px;text-align:center;color:#d8cbd1;font-size:8px;font-weight:800;letter-spacing:.12em}
 .yx-hold-control:focus-visible{outline:2px solid #ff8b82;outline-offset:4px}
+
+/* Final centered fingerprint control layout */
+.yx-terms-footer .yx-hold-control{display:grid!important;place-items:center!important;align-self:center!important;width:104px!important;height:104px!important;min-width:104px!important;min-height:104px!important;margin:2px auto!important;padding:0!important;border-radius:50%!important;font-size:0!important;line-height:0!important;overflow:visible!important}
+.yx-terms-footer .yx-hold-hint{display:block!important;width:100%!important;font-size:12px!important;line-height:1.4!important;letter-spacing:0!important;text-align:center!important}
+.yx-terms-footer .yx-hold-control.is-holding{transform:scale(.96)!important;background:radial-gradient(circle,#713039,#25171d 75%)!important}
+.yx-terms-footer .yx-hold-control.is-accepted{background:radial-gradient(circle,#245a43,#14251e 75%)!important}
