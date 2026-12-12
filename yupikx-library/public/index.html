@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261212-fingerprint-touch-v7">
+  <link rel="stylesheet" href="/styles.css?v=20261212-consent-button-v8">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261212-fingerprint-touch-v7"></script>
+  <script defer src="/app.js?v=20261212-consent-button-v8"></script>
 </head>
 <body>
   <div class="yx-intro-screen" id="yxIntro" aria-hidden="true">
@@ -73,16 +73,10 @@
           <b style="font-size:15px;line-height:1.3;color:#f7f1ec;font-weight:750">Подтверждение возраста</b>
           <small style="font-size:12px;line-height:1.45;color:#a99da5">Нажмите и удерживайте отпечаток, чтобы продолжить</small>
         </div>
-        <button id="yxTermsSwipe" type="button" aria-label="Нажмите и удерживайте отпечаток, чтобы подтвердить возраст 16+ и принять условия" style="appearance:none;-webkit-appearance:none;position:relative;display:grid;place-items:center;align-self:center;width:104px;height:104px;min-width:104px;min-height:104px;margin:2px auto;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:50%;background:radial-gradient(circle at 35% 28%,#45252b,#21171e 72%);box-shadow:0 10px 32px rgba(228,72,60,.2),inset 0 0 0 5px rgba(255,255,255,.025);color:#fff;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none">
-          <svg class="yx-hold-ring" viewBox="0 0 104 104" aria-hidden="true" style="position:absolute;inset:0;width:104px;height:104px;transform:rotate(-90deg);pointer-events:none">
-            <circle cx="52" cy="52" r="45" fill="none" stroke="rgba(255,255,255,.13)" stroke-width="3"/>
-            <circle class="yx-hold-ring-progress" cx="52" cy="52" r="45" fill="none" stroke="#ff6258" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283" style="filter:drop-shadow(0 0 5px rgba(255,80,70,.65))"/>
-          </svg>
-          <svg class="yx-hold-fingerprint" viewBox="0 0 32 32" aria-hidden="true" style="position:relative;width:40px;height:40px;display:block;fill:none;stroke:#fff;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;pointer-events:none">
-            <path d="M7 14.5a9 9 0 0 1 18 0c0 5.4-1 9.2-3 12M11 15a5 5 0 0 1 10 0c0 4.1-.5 7.1-1.6 9.6M15 15.5c0 5-.2 8.1-1.2 10.4M4 17.5c.1 4.1-.4 6.9-1.5 9M28 17c-.1 2.5-.4 4.7-1.1 6.8M16 3.5a11 11 0 0 1 11 11"/>
-          </svg>
+        <button <button id="yxTermsSwipe" type="button" aria-label="Принимаю согласие и подтверждаю возраст 16+" style="appearance:none;-webkit-appearance:none;display:flex;align-items:center;justify-content:center;gap:11px;width:100%;min-height:58px;margin:10px 0 4px;padding:0 22px;border:0;border-radius:16px;background:linear-gradient(110deg,#f05248,#c72e39);color:#fff;font-family:inherit;font-size:15px;font-weight:800;letter-spacing:.01em;box-shadow:0 9px 24px rgba(220,62,66,.24);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">
+          <svg viewBox="0 0 24 24" aria-hidden="true" style="width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round"><path d="m5 12 4.2 4.2L19 6.8"/></svg>
+          <span>Принимаю согласие</span>
         </button>
-        <div class="yx-hold-hint" id="yxHoldHint" style="min-height:18px;color:#e8dfe3;font-size:12px;font-weight:650;letter-spacing:0;text-align:center">Нажмите и удерживайте</div>
         <div class="yx-terms-footer-note" style="width:100%;display:flex;justify-content:space-between;gap:8px;margin-top:5px;color:#756a72;font-size:9px;letter-spacing:.06em"><span>YUPIKX LIBRARY · 16+</span><span>ДОСТУП ПОСЛЕ ПОДТВЕРЖДЕНИЯ</span></div>
       </footer>
     </section>
