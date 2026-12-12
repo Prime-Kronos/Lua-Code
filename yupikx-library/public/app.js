@@ -46,7 +46,7 @@ const acceptYupikxTerms=()=>{
     setLibraryLocked(false);
     termsOverlay?.remove();
     showView('home');
-    playYupikxIntro();
+    playYupikxCrackTransition();
   },180);
 };
 document.addEventListener('click',e=>{
@@ -58,33 +58,27 @@ document.addEventListener('pointerup',e=>{
   if(button&&e.pointerType==='touch')acceptYupikxTerms();
 },true);
 
-function playYupikxIntro(){
-  const screen=$('#yxIntro');
-  if(!screen)return;
-  screen.style.display='flex';
-  screen.style.visibility='visible';
-  screen.style.opacity='1';
-  screen.style.pointerEvents='auto';
-  const owl=screen.querySelector('.yx-intro-owl');
-  const letters=screen.querySelectorAll('.yx-intro-word span');
-  const dot=screen.querySelector('.yx-intro-word i');
-  const caption=screen.querySelector('.yx-intro-caption');
-  const bar=screen.querySelector('.yx-intro-line');
-  let finished=false;
-  const finish=()=>{if(finished)return;finished=true;screen.classList.add('is-leaving');screen.style.transition='opacity .35s ease';screen.style.opacity='0';setTimeout(()=>screen.remove(),380)};
-  setTimeout(finish,3200);
-  if(window.gsap){
-    const tl=gsap.timeline({defaults:{ease:'power3.out'},onComplete:()=>setTimeout(finish,260)});
-    tl.to(bar,{opacity:1,duration:.2},0)
-      .to(owl,{x:0,y:0,rotation:0,scale:1,opacity:1,duration:1.05,ease:'back.out(1.35)'},.12)
-      .to(letters,{y:0,rotationX:0,opacity:1,duration:.48,stagger:.085,ease:'back.out(1.8)'},.72)
-      .to(dot,{scale:1,opacity:1,duration:.35,ease:'back.out(2)'},1.28)
-      .to(caption,{y:0,opacity:1,duration:.45},1.35)
-      .to(bar.querySelector('span'),{scaleX:1,duration:.9,ease:'power2.inOut'},.5);
-  }else{
-    screen.classList.add('yx-intro-fallback');
-    setTimeout(finish,2900);
-  }
+function playYupikxCrackTransition(){
+  const card=$('#yxTerms .yx-terms-card');
+  if(!card)return;
+  const transition=document.createElement('div');
+  transition.className='yx-crack-transition';
+  transition.setAttribute('aria-hidden','true');
+  const left=document.createElement('div'),right=document.createElement('div');
+  left.className='yx-crack-half yx-crack-left';
+  right.className='yx-crack-half yx-crack-right';
+  const leftCard=card.cloneNode(true),rightCard=card.cloneNode(true);
+  leftCard.removeAttribute('id');rightCard.removeAttribute('id');
+  left.appendChild(leftCard);right.appendChild(rightCard);
+  const crack=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  crack.setAttribute('viewBox','0 0 100 1000');crack.setAttribute('preserveAspectRatio','none');
+  crack.classList.add('yx-crack-line');
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d','M58 0 L43 72 L61 133 L35 205 L57 275 L39 345 L65 420 L37 492 L59 562 L34 635 L62 708 L40 778 L60 850 L38 925 L54 1000');
+  path.setAttribute('vector-effect','non-scaling-stroke');crack.appendChild(path);
+  transition.append(left,right,crack);document.body.appendChild(transition);
+  requestAnimationFrame(()=>transition.classList.add('is-breaking'));
+  setTimeout(()=>{ $('#yxTerms')?.remove();transition.remove();document.body.classList.remove('yx-terms-open'); },1050);
 }
 
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
