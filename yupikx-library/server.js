@@ -585,7 +585,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(user.id) + ':' + episodeId]);
     const found = await client.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.source_url,e.message_ttl_minutes,s.title AS series_title
       FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-      WHERE e.id=$1 AND e.published=true`, [episodeId]);
+      WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
     const ep = found.rows[0];
     const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
@@ -609,7 +609,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
   } finally { client.release(); }
 });
 app.get('/api/episodes/:id/stream', async (req, res) => {
-  const q = await pool.query('SELECT telegram_file_id,source_url,source_key FROM episodes WHERE id=$1 AND published=true', [req.params.id]);
+  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).end('Not found');
   const row = q.rows[0];
   if (row.source_key && b2 && B2_BUCKET) {
