@@ -43,8 +43,8 @@ if(termsSwipe){
     clearTimeout(holdTimer);holdTimer=null;
     termsSwipe.classList.remove('is-holding');
     ring.style.transition='stroke-dashoffset .18s ease-out';
-    ring.style.strokeDashoffset='201';
-    if(hint)hint.textContent='НАЖМИТЕ И УДЕРЖИВАЙТЕ';
+    ring.style.strokeDashoffset='283';
+    if(hint)hint.textContent='Нажмите и удерживайте';
   };
   const accept=()=>{
     if(accepted)return;
@@ -53,7 +53,7 @@ if(termsSwipe){
     termsSwipe.classList.add('is-accepted');
     ring.style.transition='stroke-dashoffset .15s ease';
     ring.style.strokeDashoffset='0';
-    if(hint)hint.textContent='ПОДТВЕРЖДЕНО ✓';
+    if(hint)hint.textContent='Подтверждено ✓';
     try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
     setTimeout(()=>{
       setLibraryLocked(false);
@@ -68,7 +68,7 @@ if(termsSwipe){
     termsSwipe.classList.add('is-holding');
     ring.style.transition='stroke-dashoffset '+HOLD_MS+'ms linear';
     ring.style.strokeDashoffset='0';
-    if(hint)hint.textContent='УДЕРЖИВАЙТЕ…';
+    if(hint)hint.textContent='Удерживайте…';
     holdTimer=setTimeout(accept,HOLD_MS);
   };
   termsSwipe.addEventListener('pointerdown',e=>{
