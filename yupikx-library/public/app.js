@@ -33,29 +33,27 @@ function setLibraryLocked(locked){
 setLibraryLocked(!termsAccepted);
 if(termsAccepted&&termsOverlay)termsOverlay.remove();
 if(termsSwipe){
-  let startX=0,dragX=0,dragging=false,accepted=false,wasDragged=false;
-  const thumb=termsSwipe.querySelector('.yx-swipe-thumb');
-  const progress=termsSwipe.querySelector('.yx-swipe-progress');
-  const label=termsSwipe.querySelector('.yx-swipe-text');
-  const max=()=>Math.max(0,termsSwipe.getBoundingClientRect().width-thumb.getBoundingClientRect().width-10);
-  const paint=()=>{
-    const distance=max();
-    thumb.style.transform='translate3d('+dragX+'px,0,0)';
-    progress.style.width=Math.min(100,(dragX+thumb.offsetWidth+10)/termsSwipe.clientWidth*100)+'%';
-    termsSwipe.classList.toggle('is-near-complete',dragX>=distance*.72);
-  };
+  let holding=false,accepted=false,holdTimer=null;
+  const ring=termsSwipe.querySelector('.yx-hold-ring-progress');
+  const hint=$('#yxHoldHint');
+  const HOLD_MS=1400;
   const reset=()=>{
-    dragging=false;dragX=0;
-    termsSwipe.classList.remove('is-dragging','is-near-complete');
-    thumb.style.transform='translate3d(0,0,0)';
-    progress.style.width='0%';
+    if(!holding)return;
+    holding=false;
+    clearTimeout(holdTimer);holdTimer=null;
+    termsSwipe.classList.remove('is-holding');
+    ring.style.transition='stroke-dashoffset .18s ease-out';
+    ring.style.strokeDashoffset='201';
+    if(hint)hint.textContent='НАЖМИТЕ И УДЕРЖИВАЙТЕ';
   };
   const accept=()=>{
     if(accepted)return;
-    accepted=true;termsSwipe.classList.add('is-accepted');
-    label.textContent='ПРАВИЛА ПРИНЯТЫ ✓';
-    thumb.style.transform='translate3d('+max()+'px,0,0)';
-    progress.style.width='100%';
+    accepted=true;holding=false;clearTimeout(holdTimer);
+    termsSwipe.classList.remove('is-holding');
+    termsSwipe.classList.add('is-accepted');
+    ring.style.transition='stroke-dashoffset .15s ease';
+    ring.style.strokeDashoffset='0';
+    if(hint)hint.textContent='ПОДТВЕРЖДЕНО ✓';
     try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
     setTimeout(()=>{
       setLibraryLocked(false);
@@ -63,49 +61,32 @@ if(termsSwipe){
       playYupikxIntro();
     },360);
   };
-  const begin=(x)=>{
-    if(accepted||dragging)return;
-    dragging=true;wasDragged=false;startX=x;dragX=0;
-    termsSwipe.classList.add('is-dragging');
+  const begin=e=>{
+    if(accepted||holding)return;
+    e?.preventDefault?.();
+    holding=true;
+    termsSwipe.classList.add('is-holding');
+    ring.style.transition='stroke-dashoffset '+HOLD_MS+'ms linear';
+    ring.style.strokeDashoffset='0';
+    if(hint)hint.textContent='УДЕРЖИВАЙТЕ…';
+    holdTimer=setTimeout(accept,HOLD_MS);
   };
-  const move=(x,ev)=>{
-    if(!dragging||accepted)return;
-    ev?.preventDefault?.();
-    const delta=x-startX;
-    if(Math.abs(delta)>8)wasDragged=true;
-    dragX=Math.max(0,Math.min(max(),delta));
-    paint();
-  };
-  const finish=()=>{
-    if(!dragging)return;
-    dragging=false;
-    termsSwipe.classList.remove('is-dragging','is-near-complete');
-    if(dragX>=max()*.72)accept();else reset();
-  };
-  // Pointer events cover modern Android WebViews and desktop browsers.
   termsSwipe.addEventListener('pointerdown',e=>{
     if(e.pointerType==='mouse'&&e.button!==0)return;
-    e.preventDefault();begin(e.clientX);
+    begin(e);
     try{termsSwipe.setPointerCapture(e.pointerId)}catch{}
   });
-  termsSwipe.addEventListener('pointermove',e=>move(e.clientX,e));
-  termsSwipe.addEventListener('pointerup',finish);
+  termsSwipe.addEventListener('pointerup',reset);
   termsSwipe.addEventListener('pointercancel',reset);
-  termsSwipe.addEventListener('lostpointercapture',()=>{if(dragging)reset()});
-  // Touch fallback for Telegram/Android WebViews with inconsistent pointer delivery.
-  termsSwipe.addEventListener('touchstart',e=>{
-    if(!dragging&&e.touches.length===1)begin(e.touches[0].clientX);
-  },{passive:true});
-  termsSwipe.addEventListener('touchmove',e=>{
-    if(dragging&&e.touches.length===1)move(e.touches[0].clientX,e);
-  },{passive:false});
-  termsSwipe.addEventListener('touchend',finish,{passive:true});
-  termsSwipe.addEventListener('touchcancel',reset,{passive:true});
-  // Accessible fallback: the clearly labelled control can also be activated by tap.
-  termsSwipe.addEventListener('click',()=>{if(!accepted)accept();});
+  termsSwipe.addEventListener('lostpointercapture',reset);
+  termsSwipe.addEventListener('contextmenu',e=>e.preventDefault());
   termsSwipe.addEventListener('keydown',e=>{
-    if((e.key==='Enter'||e.key===' ')&&!accepted){e.preventDefault();accept()}
+    if((e.key===' '||e.key==='Enter')&&!e.repeat){begin(e);e.preventDefault()}
   });
+  termsSwipe.addEventListener('keyup',e=>{
+    if(e.key===' '||e.key==='Enter'){reset();e.preventDefault()}
+  });
+  window.addEventListener('blur',reset);
 }
 
 function playYupikxIntro(){
