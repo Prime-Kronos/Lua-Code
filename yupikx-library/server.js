@@ -120,6 +120,15 @@ async function initDb() {
       delete_at TIMESTAMPTZ NOT NULL, deleted_at TIMESTAMPTZ
     );
     CREATE INDEX IF NOT EXISTS episode_deliveries_due_idx ON episode_deliveries(delete_at) WHERE deleted_at IS NULL;
+    CREATE TABLE IF NOT EXISTS episode_reactions (
+      user_id BIGINT NOT NULL,
+      episode_id BIGINT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+      reaction SMALLINT NOT NULL CHECK (reaction IN (-1,1)),
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY(user_id,episode_id)
+    );
+    CREATE INDEX IF NOT EXISTS episode_reactions_episode_idx ON episode_reactions(episode_id);
     CREATE TABLE IF NOT EXISTS bot_start_messages (user_id BIGINT PRIMARY KEY, chat_id BIGINT NOT NULL, message_id BIGINT NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TABLE IF NOT EXISTS favorites (
       user_id BIGINT REFERENCES users(telegram_id) ON DELETE CASCADE,
@@ -272,6 +281,58 @@ async function saveUser(user) {
     photo_url=EXCLUDED.photo_url, last_seen_at=NOW()`,
     [user.id, user.username || null, user.first_name || '', user.last_name || '', user.photo_url || null]);
 }
+async function buildEpisodeKeyboard(episodeId) {
+  const current = await pool.query(\`SELECT e.id,e.episode_number,se.season_number,s.id AS series_id
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    WHERE e.id=$1 AND e.published=true\`, [episodeId]);
+  if (!current.rowCount) return new InlineKeyboard();
+  const list = await pool.query(\`SELECT e.id FROM episodes e
+    JOIN seasons se ON se.id=e.season_id
+    WHERE se.series_id=$1 AND e.published=true
+      AND (e.release_at IS NULL OR e.release_at<=NOW())
+    ORDER BY se.season_number,e.episode_number\`, [current.rows[0].series_id]);
+  const index = list.rows.findIndex(x => Number(x.id) === Number(episodeId));
+  const kb = new InlineKeyboard();
+  if (index > 0) kb.text('⬅️ Предыдущий', 'yxnav:' + list.rows[index - 1].id + ':open');
+  if (index >= 0 && index < list.rows.length - 1) kb.text('Следующий ➡️', 'yxnav:' + list.rows[index + 1].id + ':open');
+  if (index > 0 || index >= 0 && index < list.rows.length - 1) kb.row();
+  kb.text('👍 Лайк', 'yxreact:' + episodeId + ':1')
+    .text('👎 Дизлайк', 'yxreact:' + episodeId + ':-1')
+    .row();
+  const shareText = [
+    '🦉 Загляни в Yupikx Library!',
+    '',
+    '🍿 В боте @YupikxLibary_bot собраны фильмы, сериалы, аниме и мультфильмы.',
+    'Выбирай интересную историю и открывай библиотеку прямо в Telegram!'
+  ].join('\n');
+  const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/YupikxLibary_bot') + '&text=' + encodeURIComponent(shareText);
+  kb.url('↗️ Поделиться', shareUrl);
+  return kb;
+}
+async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null) {
+  const q = await pool.query(\`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.message_ttl_minutes,
+      s.title AS series_title
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW())\`, [episodeId]);
+  if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
+  const ep = q.rows[0];
+  const ttlMinutes = Math.max(5, Math.min(1440, Number(ep.message_ttl_minutes) || Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
+  const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' +
+    ep.title + '\n\n⏳ Видео автоматически удалится через ' + ttlMinutes + ' мин.';
+  const sent = await bot.api.sendVideo(chatId, ep.telegram_file_id, {
+    caption, protect_content: true, supports_streaming: true,
+    reply_markup: await buildEpisodeKeyboard(episodeId)
+  });
+  if (oldMessageId) {
+    try { await bot.api.deleteMessage(chatId, Number(oldMessageId)); }
+    catch (e) { console.warn('Previous episode message could not be deleted:', e.description || e.message); }
+    await pool.query('UPDATE episode_deliveries SET deleted_at=NOW() WHERE chat_id=$1 AND message_id=$2 AND deleted_at IS NULL', [chatId, oldMessageId]);
+  }
+  await pool.query(\`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
+    VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))\`,
+    [userId, episodeId, chatId, sent.message_id, ttlMinutes]);
+  return sent;
+}
 async function captureTelegramPost(ctx, sourceType = 'channel') {
   const m = ctx.message || ctx.channelPost;
   if (!m) return;
@@ -359,6 +420,36 @@ if (bot) {
     return sendStart(() => ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}}));
   });
   bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp('🦉 Открыть Yupikx Library',APP_URL);kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
+  bot.callbackQuery(/^yxnav:(\d+):open$/, async ctx => {
+    const targetId = Number(ctx.match[1]);
+    const oldMessageId = ctx.callbackQuery.message?.message_id;
+    const chatId = ctx.callbackQuery.message?.chat?.id;
+    if (!chatId) return ctx.answerCallbackQuery({ text: 'Не удалось определить чат.', show_alert: true });
+    try {
+      await sendEpisodeToChat(chatId, ctx.from.id, targetId, oldMessageId);
+      await ctx.answerCallbackQuery({ text: 'Серия переключена.' });
+    } catch (e) {
+      await ctx.answerCallbackQuery({ text: e.message || 'Не удалось открыть серию.', show_alert: true });
+    }
+  });
+  bot.callbackQuery(/^yxreact:(\d+):(-?1)$/, async ctx => {
+    const episodeId = Number(ctx.match[1]), reaction = Number(ctx.match[2]);
+    try {
+      const existing = await pool.query('SELECT reaction FROM episode_reactions WHERE user_id=$1 AND episode_id=$2', [ctx.from.id, episodeId]);
+      if (existing.rowCount && Number(existing.rows[0].reaction) === reaction) {
+        await pool.query('DELETE FROM episode_reactions WHERE user_id=$1 AND episode_id=$2', [ctx.from.id, episodeId]);
+        await ctx.answerCallbackQuery({ text: 'Оценка отменена.' });
+      } else {
+        await pool.query(\`INSERT INTO episode_reactions(user_id,episode_id,reaction)
+          VALUES($1,$2,$3) ON CONFLICT(user_id,episode_id)
+          DO UPDATE SET reaction=EXCLUDED.reaction,updated_at=NOW()\`, [ctx.from.id, episodeId, reaction]);
+        await ctx.answerCallbackQuery({ text: reaction === 1 ? 'Спасибо за лайк!' : 'Оценка учтена.' });
+      }
+    } catch (e) {
+      console.error('Episode reaction failed:', e);
+      await ctx.answerCallbackQuery({ text: 'Не удалось сохранить оценку.', show_alert: true });
+    }
+  });
   bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
   bot.command('addcatalog',async ctx=>{if(!isBotAdmin(ctx))return;const title=ctx.match?.trim();if(!title)return ctx.reply('Формат: /addcatalog Название каталога');try{await pool.query('INSERT INTO catalogs(title) VALUES($1)',[title]);await ctx.reply('✅ Каталог «'+title+'» создан.');}catch(e){await ctx.reply(e.code==='23505'?'Такой каталог уже существует.':'Не удалось создать каталог.');}});
   bot.command('addseries',async ctx=>{if(!isBotAdmin(ctx))return;const p=(ctx.match||'').split('|').map(x=>x.trim());if(p.length<2||!p[0]||!p[1])return ctx.reply('Формат:\n/addseries ID каталога | Название | Год | Жанры через запятую');const id=Number(p[0]),title=p[1],year=Number(p[2])||null,genres=(p[3]||'').split(',').map(x=>x.trim()).filter(Boolean);if(!Number.isInteger(id)||id<1)return ctx.reply('ID каталога должен быть числом. Список: /catalogs');try{const c=await pool.query('SELECT id FROM catalogs WHERE id=$1',[id]);if(!c.rowCount)return ctx.reply('Каталог не найден. Проверьте /catalogs');await pool.query('INSERT INTO series(title,slug,year,genres,catalog_id) VALUES($1,$2,$3,$4,$5)',[title,safeSlug(title)+'-'+Date.now().toString(36),year,genres,id]);await ctx.reply('✅ Сериал «'+title+'» добавлен в каталог #'+id+'.');}catch(e){console.error(e);await ctx.reply('Не удалось добавить сериал.');}});
@@ -448,25 +539,14 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     const deliveryLabel = ep.series_title === 'Твоё имя' ? 'Фильм' : 'Серия ' + ep.episode_number;
     const caption = '🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' +
       ep.title + '\n\n⏳ Одноразовая выдача. Сообщение автоматически удалится через ' + ttlMinutes + ' мин.';
-    const shareText = [
-      '🦉 Нашёл Yupikx Library!',
-      '',
-      '✨ Хочешь посмотреть «Леди Баг и Супер-Кот», заглянуть в 7-й сезон и открыть для себя другие сериалы?',
-      'В Yupikx Library собраны сериалы и доступные серии — каталог можно открыть прямо в Telegram.',
-      '',
-      '🍿 Заходи, выбирай историю и смотри вместе с нами!',
-      '👉 @YupikxLibary_bot'
-    ].join('\n');
-    const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/YupikxLibary_bot') + '&text=' + encodeURIComponent(shareText);
-    const shareKeyboard = new InlineKeyboard().url('↗️ Поделиться с другом', shareUrl);
     const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, {
       caption,
       protect_content: true,
       supports_streaming: true,
-      reply_markup: shareKeyboard
+      reply_markup: await buildEpisodeKeyboard(episodeId)
     });
-    await client.query(`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
-      VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))`,
+    await client.query(\`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
+      VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))\`,
       [user.id, episodeId, user.id, sent.message_id, ttlMinutes]);
     await client.query('COMMIT');
     return res.json({ ok: true, already_sent: false, message: 'Видео отправлено в чат с Yupikx. Оно автоматически удалится через ' + ttlMinutes + ' мин.' });
