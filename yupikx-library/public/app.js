@@ -20,8 +20,8 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 tg?.ready(); tg?.expand();
 
 /* Mandatory first-visit agreement gate */
-const TERMS_VERSION='2026-12-08-v3';
-const termsOverlay=$('#yxTerms'),termsCheck=$('#yxAgeConfirm'),termsAccept=$('#yxTermsAccept');
+const TERMS_VERSION='2026-12-12-age16-v1';
+const termsOverlay=$('#yxTerms'),termsSwipe=$('#yxTermsSwipe');
 const lockedSurfaces=[document.querySelector('.app-shell'),document.querySelector('.mobile-nav')].filter(Boolean);
 let termsAccepted=false;
 try{termsAccepted=localStorage.getItem('yupikx-terms-version')===TERMS_VERSION}catch{}
@@ -32,14 +32,29 @@ function setLibraryLocked(locked){
 }
 setLibraryLocked(!termsAccepted);
 if(termsAccepted&&termsOverlay)termsOverlay.remove();
-termsCheck?.addEventListener('change',()=>{termsAccept.disabled=!termsCheck.checked});
-termsAccept?.addEventListener('click',()=>{
-  if(!termsCheck?.checked)return;
-  try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
-  setLibraryLocked(false);
-  termsOverlay?.remove();
-  document.querySelector('.app-shell')?.focus?.();
-});
+if(termsSwipe){
+  let startX=0,dragX=0,dragging=false,accepted=false;
+  const thumb=termsSwipe.querySelector('.yx-swipe-thumb');
+  const progress=termsSwipe.querySelector('.yx-swipe-progress');
+  const reset=()=>{dragging=false;dragX=0;termsSwipe.classList.remove('is-dragging');thumb.style.transform='translateX(0)';progress.style.width='0%'};
+  const accept=()=>{
+    if(accepted)return;accepted=true;termsSwipe.classList.add('is-accepted');
+    termsSwipe.querySelector('.yx-swipe-text').textContent='УСЛОВИЯ ПРИНЯТЫ';
+    try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
+    setTimeout(()=>{setLibraryLocked(false);termsOverlay?.remove();document.querySelector('.app-shell')?.focus?.()},420);
+  };
+  const max=()=>Math.max(0,termsSwipe.clientWidth-thumb.offsetWidth-10);
+  termsSwipe.addEventListener('pointerdown',e=>{
+    if(accepted)return;dragging=true;startX=e.clientX;dragX=0;termsSwipe.classList.add('is-dragging');termsSwipe.setPointerCapture?.(e.pointerId);
+  });
+  termsSwipe.addEventListener('pointermove',e=>{
+    if(!dragging||accepted)return;dragX=Math.max(0,Math.min(max(),e.clientX-startX));
+    thumb.style.transform='translateX('+dragX+'px)';progress.style.width=(dragX+thumb.offsetWidth+10)+'px';
+  });
+  const finish=()=>{if(!dragging)return;dragging=false;termsSwipe.classList.remove('is-dragging');if(dragX>=max()*.78)accept();else reset()};
+  termsSwipe.addEventListener('pointerup',finish);termsSwipe.addEventListener('pointercancel',reset);
+  termsSwipe.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!accepted){e.preventDefault();accept()}});
+}
 
 playYupikxIntro();
 
