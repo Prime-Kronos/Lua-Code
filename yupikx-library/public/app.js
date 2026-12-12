@@ -4,7 +4,7 @@ const initData = tg?.initData || '';
 let allSeries = [], allCatalogs = [], currentSeries = null, currentView = 'home', favorites = new Set(), selectedCatalog = 'all', episodeCountdownInterval=null;
 const icons = {
 home:'<path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-7v6h-4A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-7h6v7"/>',
-grid:'<rect x="3" y="3" width="8" height="8" rx=".8"/><rect x="13" y="3" width="8" height="8" rx=".8"/><rect x="3" y="13" width="8" height="8" rx=".8"/><rect x="13" y="13" width="8" height="8" rx=".8"/><path d="M6 6h2m8 0h2m-12 8h2m8 0h2"/>,
+grid:'<rect x="3" y="3" width="8" height="8" rx=".8"/><rect x="13" y="3" width="8" height="8" rx=".8"/><rect x="3" y="13" width="8" height="8" rx=".8"/><rect x="13" y="13" width="8" height="8" rx=".8"/><path d="M6 6h2m8 0h2m-12 8h2m8 0h2"/>',
 book:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v15.2M8 7h8m-8 4h8"/>',
 heart:'<path d="M20.6 8.8c0 5.1-8.6 10.1-8.6 10.1S3.4 13.9 3.4 8.8A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.6 2.6Z"/><path d="m18.5 3 .7 1.7 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
 sun:'<circle cx="12" cy="12" r="3.8"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/>',
