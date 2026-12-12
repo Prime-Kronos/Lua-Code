@@ -44,7 +44,6 @@ const acceptYupikxTerms=()=>{
   try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
   setTimeout(()=>{
     setLibraryLocked(false);
-    termsOverlay?.remove();
     showView('home');
     playYupikxCrackTransition();
   },180);
