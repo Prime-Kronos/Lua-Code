@@ -18,6 +18,13 @@ const APP_URL = process.env.APP_URL || '';
 const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'Yupikex_tg').replace(/^@/, '').toLowerCase();
 const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const OWNER_USERNAME = 'elvarqceo';
+const AGE_16_ALLOWED_SLUGS = new Set([
+  'ledi-bag-i-super-kot','gravity-falls','your-name-2016','a-silent-voice-2016',
+  'jujutsu-kaisen','death-note-2006','solo-leveling','horimiya',
+  'tsukimichi-moonlit-fantasy','tonikaku-kawaii','tonikaku-kawaii-high-school-days',
+  'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph'
+]);
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined,
@@ -309,7 +316,7 @@ async function saveUser(user) {
 async function buildEpisodeKeyboard(episodeId) {
   const current = await pool.query(`SELECT e.id,e.episode_number,se.season_number,s.id AS series_id
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-    WHERE e.id=$1 AND e.published=true`, [episodeId]);
+    WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if (!current.rowCount) return new InlineKeyboard();
   const list = await pool.query(`SELECT e.id FROM episodes e
     JOIN seasons se ON se.id=e.season_id
@@ -531,8 +538,9 @@ app.get('/api/catalog', async (req, res) => {
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
+      WHERE s.slug=ANY($1::text[])
       GROUP BY s.id,c.id
-      ORDER BY s.featured DESC,s.updated_at DESC`)
+      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS]])
   ]);
   catalogCache = {
     expiresAt: Date.now() + 20000,
@@ -543,7 +551,7 @@ app.get('/api/catalog', async (req, res) => {
 });
 app.get('/api/series/:slug', async (req, res) => {
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.'});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
-  const q = await pool.query('SELECT * FROM series WHERE slug=$1', [req.params.slug]);
+  const q = await pool.query('SELECT * FROM series WHERE slug=$1 AND slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
   const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
@@ -629,6 +637,8 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
 app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
   const u = req.telegramUser; await saveUser(u);
   const id = Number(req.params.seriesId);
+  const allowed = await pool.query('SELECT 1 FROM series WHERE id=$1 AND slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
+  if(!allowed.rowCount)return res.status(403).json({error:'Этот материал недоступен в режиме 16+.'});
   const exists = await pool.query('SELECT 1 FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   if (exists.rowCount) await pool.query('DELETE FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   else await pool.query('INSERT INTO favorites(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [u.id, id]);
@@ -636,7 +646,7 @@ app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
 });
 app.get('/api/favorites', telegramAuth, async (req, res) => {
   await saveUser(req.telegramUser);
-  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id WHERE f.user_id=$1 ORDER BY f.created_at DESC`, [req.telegramUser.id]);
+  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id WHERE f.user_id=$1 AND s.slug=ANY($2::text[]) ORDER BY f.created_at DESC`, [req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS]]);
   res.json({ series: q.rows });
 });
 app.get('/api/watch/catalog',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
@@ -644,14 +654,14 @@ app.get('/api/watch/catalog',telegramAuth,watchSubscriptionAuth,async(req,res)=>
   const q=await pool.query(`SELECT e.id,e.episode_number,e.title,se.season_number,s.title AS series_title
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
     JOIN watch_media_assets w ON w.episode_id=e.id
-    WHERE e.published=true ORDER BY s.title,se.season_number,e.episode_number`);
+    WHERE e.published=true AND s.slug=ANY($1::text[]) ORDER BY s.title,se.season_number,e.episode_number`,[[...AGE_16_ALLOWED_SLUGS]]);
   res.json({episodes:q.rows});
 });
 app.post('/api/watch/rooms',telegramAuth,watchSubscriptionAuth,async(req,res)=>{
   const episodeId=Number(req.body?.episode_id);
   if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Выберите серию.'});
   const ep=await pool.query(`SELECT e.id FROM episodes e JOIN watch_media_assets w ON w.episode_id=e.id
-    WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW())`,[episodeId]);
+    WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[]) AND (e.release_at IS NULL OR e.release_at<=NOW())`,[episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if(!ep.rowCount)return res.status(404).json({error:'Для выбранной серии нет доступного видео Watch Party.'});
   await saveUser(req.telegramUser);
   const token=crypto.randomBytes(24).toString('base64url');
@@ -676,6 +686,8 @@ app.post('/api/watch/rooms/:invite/join',telegramAuth,watchSubscriptionAuth,asyn
     const r=await c.query("SELECT * FROM watch_rooms WHERE invite_hash=$1 AND status IN ('waiting','playing','paused') AND expires_at>NOW() FOR UPDATE",[watchInviteHash(token)]);
     if(!r.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Комната закрыта или ссылка недействительна.'});}
     const room=r.rows[0];
+    const ageGate=await c.query('SELECT 1 FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id WHERE e.id=$1 AND s.slug=ANY($2::text[])',[room.episode_id,[...AGE_16_ALLOWED_SLUGS]]);
+    if(!ageGate.rowCount){await c.query('ROLLBACK');return res.status(403).json({error:'Этот материал недоступен в режиме 16+.'});}
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['watch-room:'+room.id]);
     const exists=await c.query('SELECT 1 FROM watch_participants WHERE room_id=$1 AND user_id=$2',[room.id,req.telegramUser.id]);
     if(!exists.rowCount){
