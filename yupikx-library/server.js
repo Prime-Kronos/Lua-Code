@@ -282,15 +282,15 @@ async function saveUser(user) {
     [user.id, user.username || null, user.first_name || '', user.last_name || '', user.photo_url || null]);
 }
 async function buildEpisodeKeyboard(episodeId) {
-  const current = await pool.query(\`SELECT e.id,e.episode_number,se.season_number,s.id AS series_id
+  const current = await pool.query(`SELECT e.id,e.episode_number,se.season_number,s.id AS series_id
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-    WHERE e.id=$1 AND e.published=true\`, [episodeId]);
+    WHERE e.id=$1 AND e.published=true`, [episodeId]);
   if (!current.rowCount) return new InlineKeyboard();
-  const list = await pool.query(\`SELECT e.id FROM episodes e
+  const list = await pool.query(`SELECT e.id FROM episodes e
     JOIN seasons se ON se.id=e.season_id
     WHERE se.series_id=$1 AND e.published=true
       AND (e.release_at IS NULL OR e.release_at<=NOW())
-    ORDER BY se.season_number,e.episode_number\`, [current.rows[0].series_id]);
+    ORDER BY se.season_number,e.episode_number`, [current.rows[0].series_id]);
   const index = list.rows.findIndex(x => Number(x.id) === Number(episodeId));
   const kb = new InlineKeyboard();
   if (index > 0) kb.text('⬅️ Предыдущий', 'yxnav:' + list.rows[index - 1].id + ':open');
@@ -310,10 +310,10 @@ async function buildEpisodeKeyboard(episodeId) {
   return kb;
 }
 async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null) {
-  const q = await pool.query(\`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.message_ttl_minutes,
+  const q = await pool.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.message_ttl_minutes,
       s.title AS series_title
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-    WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW())\`, [episodeId]);
+    WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW())`, [episodeId]);
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
   const ttlMinutes = Math.max(5, Math.min(1440, Number(ep.message_ttl_minutes) || Number(process.env.EPISODE_MESSAGE_TTL_MINUTES) || 30));
@@ -328,8 +328,8 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
     catch (e) { console.warn('Previous episode message could not be deleted:', e.description || e.message); }
     await pool.query('UPDATE episode_deliveries SET deleted_at=NOW() WHERE chat_id=$1 AND message_id=$2 AND deleted_at IS NULL', [chatId, oldMessageId]);
   }
-  await pool.query(\`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
-    VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))\`,
+  await pool.query(`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
+    VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))`,
     [userId, episodeId, chatId, sent.message_id, ttlMinutes]);
   return sent;
 }
@@ -440,9 +440,9 @@ if (bot) {
         await pool.query('DELETE FROM episode_reactions WHERE user_id=$1 AND episode_id=$2', [ctx.from.id, episodeId]);
         await ctx.answerCallbackQuery({ text: 'Оценка отменена.' });
       } else {
-        await pool.query(\`INSERT INTO episode_reactions(user_id,episode_id,reaction)
+        await pool.query(`INSERT INTO episode_reactions(user_id,episode_id,reaction)
           VALUES($1,$2,$3) ON CONFLICT(user_id,episode_id)
-          DO UPDATE SET reaction=EXCLUDED.reaction,updated_at=NOW()\`, [ctx.from.id, episodeId, reaction]);
+          DO UPDATE SET reaction=EXCLUDED.reaction,updated_at=NOW()`, [ctx.from.id, episodeId, reaction]);
         await ctx.answerCallbackQuery({ text: reaction === 1 ? 'Спасибо за лайк!' : 'Оценка учтена.' });
       }
     } catch (e) {
@@ -545,8 +545,8 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
       supports_streaming: true,
       reply_markup: await buildEpisodeKeyboard(episodeId)
     });
-    await client.query(\`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
-      VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))\`,
+    await client.query(`INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at)
+      VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))`,
       [user.id, episodeId, user.id, sent.message_id, ttlMinutes]);
     await client.query('COMMIT');
     return res.json({ ok: true, already_sent: false, message: 'Видео отправлено в чат с Yupikx. Оно автоматически удалится через ' + ttlMinutes + ' мин.' });
