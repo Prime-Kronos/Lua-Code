@@ -693,3 +693,21 @@ body:after{
 .yx-terms-footer .yx-hold-hint{display:block!important;width:100%!important;font-size:12px!important;line-height:1.4!important;letter-spacing:0!important;text-align:center!important}
 .yx-terms-footer .yx-hold-control.is-holding{transform:scale(.96)!important;background:radial-gradient(circle,#713039,#25171d 75%)!important}
 .yx-terms-footer .yx-hold-control.is-accepted{background:radial-gradient(circle,#245a43,#14251e 75%)!important}
+
+
+/* Yupikx agreement shatter transition — split the actual agreement card and reveal home */
+.yx-crack-transition{position:fixed;inset:0;z-index:100010;pointer-events:none;overflow:hidden;background:transparent}
+.yx-crack-half{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;will-change:transform,opacity}
+.yx-crack-half>.yx-terms-card{width:min(590px,calc(100vw - 16px));max-height:96dvh}
+.yx-crack-left{clip-path:inset(0 50% 0 0)}
+.yx-crack-right{clip-path:inset(0 0 0 50%)}
+.yx-crack-line{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:3}
+.yx-crack-line path{fill:none;stroke:#ff9a72;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 7px rgba(255,100,75,.75));stroke-dasharray:1500;stroke-dashoffset:1500;animation:yxCrackDraw .32s ease-out forwards}
+.yx-crack-transition.is-breaking .yx-crack-left{animation:yxCrackLeft .72s cubic-bezier(.65,0,.85,.35) .22s forwards}
+.yx-crack-transition.is-breaking .yx-crack-right{animation:yxCrackRight .72s cubic-bezier(.65,0,.85,.35) .22s forwards}
+.yx-crack-transition.is-breaking .yx-crack-line{animation:yxCrackFlash .45s ease-out .18s forwards}
+@keyframes yxCrackDraw{to{stroke-dashoffset:0}}
+@keyframes yxCrackLeft{to{transform:translate3d(-110vw,-2vh,0) rotate(-8deg);opacity:0}}
+@keyframes yxCrackRight{to{transform:translate3d(110vw,2vh,0) rotate(8deg);opacity:0}}
+@keyframes yxCrackFlash{0%{opacity:1}65%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.yx-crack-transition.is-breaking .yx-crack-left,.yx-crack-transition.is-breaking .yx-crack-right{animation-duration:.25s}.yx-crack-line path{animation-duration:.12s}}
