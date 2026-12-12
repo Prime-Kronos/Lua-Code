@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261212-jjkreader">
+  <link rel="stylesheet" href="/styles.css?v=20261212-manga-standalone">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261212-jjkreader"></script>
+  <script defer src="/app.js?v=20261212-manga-standalone"></script>
 </head>
 <body>
   <div class="yx-terms-overlay" id="yxTerms" role="dialog" aria-modal="true" aria-labelledby="yxTermsTitle">
@@ -89,9 +89,10 @@
       <div class="side-label">НАВИГАЦИЯ</div>
       <button class="nav-item active" data-view="home"><span class="ico" data-icon="home"></span>Главная</button>
       <button class="nav-item" data-view="catalog"><span class="ico" data-icon="grid"></span>Каталог</button>
-      <button class="nav-item" data-view="manga"><span class="ico" data-icon="book"></span>Манга</button>
       <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>Избранное</button>
       <div class="side-bottom">
+        <div class="side-label">ОТДЕЛЬНЫЙ РАЗДЕЛ</div>
+        <button class="nav-item manga-nav-item" data-view="manga"><span class="ico" data-icon="book"></span>Манга <span class="manga-nav-mark">NEW</span></button>
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
 
