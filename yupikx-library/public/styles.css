@@ -632,10 +632,6 @@ body:after{
   body:before,body:after,.winter-snowflake,.hero-art:after{animation:none!important}
 }
 
-/* Watch Party call-to-action in the main hero */
-.hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}@media(max-width:760px){.hero-actions{gap:8px}}
-
-
 
 
 /* Yupikx 16+ agreement swipe interaction */
