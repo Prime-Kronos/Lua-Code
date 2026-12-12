@@ -668,7 +668,7 @@ body:after{
 .yx-swipe-track.is-dragging .yx-swipe-thumb{transition:none}
 .yx-swipe-track.is-near-complete .yx-swipe-text{color:#fff}
 .yx-swipe-thumb{transition:transform .08s linear,background .2s ease}
-@media(prefers-reduced-motion:reduce){.yx-intro-screen{display:none!important}.yx-swipe-thumb{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.yx-swipe-thumb{transition:none!important}}
 
 /* Ensure mobile browsers do not steal horizontal swipe gestures */
 .yx-terms-footer,.yx-swipe-track{pointer-events:auto!important}.yx-swipe-track{touch-action:none!important;-webkit-user-select:none;user-select:none}
