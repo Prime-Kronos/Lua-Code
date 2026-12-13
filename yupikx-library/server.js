@@ -725,8 +725,9 @@ app.get('/api/admin/series', adminAuth, async (_req, res) => {
 app.patch('/api/admin/series/:id', adminAuth, async (req,res) => {
   const b=req.body||{},title=String(b.title||'').trim();
   if(!title)return res.status(400).json({error:'Название сериала не может быть пустым.'});
-  const minAge=Math.max(0,Math.min(21,Number(b.min_age)||0));
-  const q=await pool.query('UPDATE series SET title=$1,description=$2,slug=$3,min_age=$4,updated_at=NOW() WHERE id=$5 RETURNING *',[title,String(b.description||'').trim(),safeSlug(b.slug||title),minAge,req.params.id]);
+  const hasMinAge=Object.prototype.hasOwnProperty.call(b,'min_age');
+  const minAge=hasMinAge?Math.max(0,Math.min(21,Number(b.min_age)||0)):null;
+  const q=await pool.query('UPDATE series SET title=$1,description=$2,slug=$3,min_age=COALESCE($4,min_age),updated_at=NOW() WHERE id=$5 RETURNING *',[title,String(b.description||'').trim(),safeSlug(b.slug||title),minAge,req.params.id]);
   if(!q.rowCount)return res.status(404).json({error:'Сериал не найден.'});
   res.json({series:q.rows[0]});
 });
