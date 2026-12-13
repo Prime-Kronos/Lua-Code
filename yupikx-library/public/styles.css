@@ -711,3 +711,12 @@ body:after{
 @keyframes yxCrackRight{to{transform:translate3d(110vw,2vh,0) rotate(8deg);opacity:0}}
 @keyframes yxCrackFlash{0%{opacity:1}65%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.yx-crack-transition.is-breaking .yx-crack-left,.yx-crack-transition.is-breaking .yx-crack-right{animation-duration:.25s}.yx-crack-line path{animation-duration:.12s}}
+
+
+/* Age-restricted catalog metadata card: visible, never playable in the 16+ Mini App */
+.catalog-card-tag{position:absolute;left:10px;bottom:10px;z-index:2;padding:6px 9px;font-size:9px;line-height:1;font-weight:900;letter-spacing:.08em;border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(8px);background:rgba(20,16,19,.88);color:#f7f1ec}
+.catalog-card-tag.tag-red{background:rgba(139,24,31,.94);border-color:rgba(255,110,110,.55);color:#fff}
+.age-lock-mark{position:absolute;right:10px;top:10px;width:34px;height:34px;display:grid;place-items:center;border:1px solid rgba(255,110,110,.5);background:rgba(20,16,19,.88);color:#fff;border-radius:50%;font-size:15px;backdrop-filter:blur(8px)}
+.series-card.age-restricted{cursor:not-allowed}
+.series-card.age-restricted:hover{transform:none}
+.series-card.age-restricted .poster img{filter:saturate(.68) brightness(.72)}
