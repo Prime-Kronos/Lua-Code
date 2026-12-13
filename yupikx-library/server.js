@@ -91,6 +91,7 @@ async function initDb() {
     ALTER TABLE series ADD COLUMN IF NOT EXISTS catalog_id BIGINT REFERENCES catalogs(id) ON DELETE SET NULL;
     ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS badge_label TEXT DEFAULT '';
     ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS badge_color TEXT DEFAULT 'gold';
+    ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS min_age INTEGER NOT NULL DEFAULT 0;
     INSERT INTO catalogs(title,description) VALUES('Основной каталог','Основная коллекция Yupikx') ON CONFLICT(title) DO NOTHING;
     UPDATE series SET catalog_id=(SELECT id FROM catalogs WHERE title='Основной каталог') WHERE catalog_id IS NULL;
     CREATE TABLE IF NOT EXISTS seasons (
@@ -246,7 +247,7 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
   const q = await pool.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.message_ttl_minutes,
       s.title AS series_title
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-    WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW())`, [episodeId]);
+    WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW()) AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
   const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' + ep.title;
@@ -431,7 +432,7 @@ app.get('/api/catalog', async (req, res) => {
   }
 
   const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs ORDER BY title'),
+    pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs WHERE min_age < 18 ORDER BY title'),
     pool.query(`SELECT s.*, c.title AS catalog_title,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
       COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
