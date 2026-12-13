@@ -432,16 +432,15 @@ app.get('/api/catalog', async (req, res) => {
   }
 
   const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs ORDER BY title'),
+    pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs WHERE min_age < 18 ORDER BY title'),
     pool.query(`SELECT s.*, c.title AS catalog_title,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
       COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
-        FILTER (WHERE se.id IS NOT NULL AND COALESCE(c.min_age,0)<18), '[]') AS seasons,
-      COALESCE(c.min_age,0) AS min_age
+        FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
-      WHERE s.slug=ANY($1::text[]) OR COALESCE(c.min_age,0)>=18
+      WHERE s.slug=ANY($1::text[])
       GROUP BY s.id,c.id
       ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS]])
   ]);
