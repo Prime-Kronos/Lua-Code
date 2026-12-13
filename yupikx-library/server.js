@@ -20,7 +20,7 @@ const AGE_16_ALLOWED_SLUGS = new Set([
   'jujutsu-kaisen','death-note-2006','solo-leveling','horimiya',
   'tsukimichi-moonlit-fantasy','tonikaku-kawaii','tonikaku-kawaii-high-school-days',
   'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph',
-  'frieren-beyond-journeys-end'
+  'frieren-beyond-journeys-end','classroom-of-the-elite'
 ]);
 
 const pool = new Pool({
