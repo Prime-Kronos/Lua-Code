@@ -19,7 +19,8 @@ const AGE_16_ALLOWED_SLUGS = new Set([
   'ledi-bag-i-super-kot','gravity-falls','your-name-2016','a-silent-voice-2016',
   'jujutsu-kaisen','death-note-2006','solo-leveling','horimiya',
   'tsukimichi-moonlit-fantasy','tonikaku-kawaii','tonikaku-kawaii-high-school-days',
-  'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph'
+  'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph',
+  'frieren-beyond-journeys-end'
 ]);
 
 const pool = new Pool({
