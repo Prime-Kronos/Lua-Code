@@ -391,7 +391,7 @@ if (bot) {
     const u=ctx.from;if(!u)return;await saveUser(u);
     if(String(u.username||'').toLowerCase()===OWNER_USERNAME) await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.id,u.username||OWNER_USERNAME]);
     const allowed=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[u.id]);if(!allowed.rowCount)return;
-    if(ctx.message.photo && /^\/setwelcome(?:@\\w+)?$/i.test(ctx.message.caption || '')){
+    if(ctx.message.photo && /^\/setwelcome(?:@\w+)?$/i.test(ctx.message.caption || '')){
       const photo = ctx.message.photo[ctx.message.photo.length - 1];
       await pool.query('UPDATE app_settings SET welcome_photo_file_id=$1 WHERE id=1',[photo.file_id]);
       await ctx.reply('✅ Фото приветствия Yupikx Library сохранено. Теперь оно будет показываться вместе с текстом при /start.');
