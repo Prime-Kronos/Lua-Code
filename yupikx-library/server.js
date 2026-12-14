@@ -71,6 +71,7 @@ async function initDb() {
   await pool.query('DROP TABLE IF EXISTS watch_messages, watch_participants, watch_rooms, watch_media_assets CASCADE');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS app_settings (id INTEGER PRIMARY KEY DEFAULT 1 CHECK(id=1), required_channel TEXT DEFAULT '', updated_at TIMESTAMPTZ DEFAULT NOW());
+    ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS welcome_photo_file_id TEXT;
     INSERT INTO app_settings(id,required_channel) VALUES(1,'') ON CONFLICT(id) DO NOTHING;
     CREATE TABLE IF NOT EXISTS broadcasts (id BIGSERIAL PRIMARY KEY, message TEXT NOT NULL, scheduled_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL DEFAULT 'scheduled', cursor_id BIGINT DEFAULT 0, sent_count INTEGER DEFAULT 0, failed_count INTEGER DEFAULT 0, created_by BIGINT, created_at TIMESTAMPTZ DEFAULT NOW(), started_at TIMESTAMPTZ, completed_at TIMESTAMPTZ);
     CREATE INDEX IF NOT EXISTS broadcasts_due_idx ON broadcasts(scheduled_at) WHERE status IN ('scheduled','sending');
@@ -309,6 +310,11 @@ if (bot) {
       return sent;
     };
     const sub=await subscriptionState(ctx.from.id);
+    const welcomeCfg = await pool.query('SELECT welcome_photo_file_id FROM app_settings WHERE id=1');
+    const welcomePhoto = welcomeCfg.rows[0]?.welcome_photo_file_id || process.env.WELCOME_PHOTO_URL || '';
+    const sendWelcome = (caption, options) => welcomePhoto
+      ? ctx.replyWithPhoto(welcomePhoto, { caption, ...options, parse_mode: 'HTML' })
+      : ctx.reply(caption, { ...options, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
     if(sub.required&&!sub.subscribed){
       const kb=new InlineKeyboard()
         .url('📢 Подписаться на канал','https://t.me/'+sub.channel)
@@ -323,7 +329,7 @@ if (bot) {
 Чтобы открыть библиотеку, подпишитесь на <b>@${sub.channel}</b>, затем нажмите «Проверить подписку».
 
 Бот нужен для запуска библиотеки, получения запрошенных серий и уведомлений.`;
-      return sendStart(() => ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}}));
+      return sendStart(() => sendWelcome(message,{reply_markup:kb}));
     }
     const startArg=String(ctx.match||'').trim();
     const kb=new InlineKeyboard();
@@ -344,10 +350,7 @@ if (bot) {
 Через него открывается библиотека, приходят запрошенные серии и важные уведомления.
 
 Новости и обновления публикуются в <a href="https://t.me/Yupikex_tg">официальном канале Yupikx</a>.`;
-    if(process.env.WELCOME_PHOTO_URL){
-      return sendStart(() => ctx.replyWithPhoto(process.env.WELCOME_PHOTO_URL,{caption:message,reply_markup:kb,parse_mode:'HTML'}));
-    }
-    return sendStart(() => ctx.reply(message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}}));
+    return sendStart(() => sendWelcome(message,{reply_markup:kb}));
   });
   bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp('🦉 Открыть Yupikx Library',APP_URL);kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
   bot.callbackQuery(/^yxnav:(\d+):open$/, async ctx => {
@@ -388,6 +391,12 @@ if (bot) {
     const u=ctx.from;if(!u)return;await saveUser(u);
     if(String(u.username||'').toLowerCase()===OWNER_USERNAME) await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.id,u.username||OWNER_USERNAME]);
     const allowed=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[u.id]);if(!allowed.rowCount)return;
+    if(ctx.message.photo && /^\/setwelcome(?:@\\w+)?$/i.test(ctx.message.caption || '')){
+      const photo = ctx.message.photo[ctx.message.photo.length - 1];
+      await pool.query('UPDATE app_settings SET welcome_photo_file_id=$1 WHERE id=1',[photo.file_id]);
+      await ctx.reply('✅ Фото приветствия Yupikx Library сохранено. Теперь оно будет показываться вместе с текстом при /start.');
+      return;
+    }
     await captureTelegramPost(ctx, 'admin').catch(console.error);
     await ctx.reply('✅ Видео получено и добавлено во входящие материалы. Его можно привязать к серии в админ-панели по file_id — скачивать файл на Render не требуется.');
   });
