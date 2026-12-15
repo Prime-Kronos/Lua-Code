@@ -36,31 +36,43 @@ document.addEventListener('submit',async e=>{
 });
 
 $('#bulkUploadBtn').addEventListener('click',async()=>{
- const files=[...($('#bulkVideoFiles').files||[])],seasonId=Number($('#bulkSeason').value),start=Math.max(1,Number($('#bulkStartNumber').value)||1);
+ const seasonId=Number($('#bulkSeason').value),startNo=Math.max(1,Number($('#bulkStartNumber').value)||1);
+ const raw=($('#bulkFileIds').value||'').split(/\\r?\\n/);
+ const rows=raw.map((line,index)=>({line:index+1,raw:line.trim()})).filter(x=>x.raw).map(x=>{
+  const split=x.raw.indexOf('|');
+  const fileId=(split<0?x.raw:x.raw.slice(0,split)).trim();
+  const title=split<0?'':x.raw.slice(split+1).trim();
+  return {...x,fileId,title};
+ });
  if(!seasonId){toast('Сначала выберите сезон');return}
- if(!files.length){toast('Выберите видеофайлы');return}
- if(files.some(f=>f.size>2*1024*1024*1024)){toast('Каждый файл должен быть не больше 2 ГБ');return}
+ if(!rows.length){toast('Вставьте хотя бы один Telegram file_id');return}
+ const seen=new Set(),invalid=[];
+ for(const row of rows){
+  if(!row.fileId||/\\s/.test(row.fileId))invalid.push('Строка '+row.line+': некорректный file_id');
+  else if(seen.has(row.fileId))invalid.push('Строка '+row.line+': повторяющийся file_id');
+  else seen.add(row.fileId);
+ }
+ if(invalid.length){$('#bulkUploadStatus').textContent=invalid.join(' · ');toast('Проверьте список file_id');return}
  const btn=$('#bulkUploadBtn');btn.disabled=true;let done=0,failed=[];
  try{
-  for(let i=0;i<files.length;i++){
-   const file=files[i],episodeNo=start+i;
-   $('#bulkUploadStatus').textContent='Загрузка '+(i+1)+'/'+files.length+': '+file.name;
+  for(let i=0;i<rows.length;i++){
+   const row=rows[i],episodeNo=startNo+i;
+   const title=row.title||('Серия '+episodeNo);
+   $('#bulkUploadStatus').textContent='Создание серии '+(i+1)+'/'+rows.length+'…';
    try{
-    const type=file.type||'application/octet-stream';
-    const sign=await api('/api/admin/b2/upload-url',{method:'POST',body:JSON.stringify({filename:file.name,content_type:type,size:file.size})});
-    const put=await fetch(sign.upload_url,{method:'PUT',headers:{'Content-Type':type},body:file});
-    if(!put.ok)throw new Error('Хранилище вернуло HTTP '+put.status);
-    const title=file.name.replace(/\.[^.]+$/,'').replace(/[._]+/g,' ').trim()||('Серия '+episodeNo);
-    await api('/api/admin/episodes',{method:'POST',body:JSON.stringify({season_id:seasonId,episode_number:episodeNo,title,source_key:sign.source_key,published:$('#bulkPublish').checked,release_delay_seconds:0})});
+    await api('/api/admin/episodes',{method:'POST',body:JSON.stringify({
+     season_id:seasonId,episode_number:episodeNo,title,
+     telegram_file_id:row.fileId,published:$('#bulkPublish').checked,
+     release_delay_seconds:0
+    })});
     done++;
-   }catch(err){failed.push(file.name+': '+err.message)}
-   $('#bulkUploadStatus').textContent='Готово '+done+' из '+files.length+'. '+(failed.length?'Ошибок: '+failed.length:'');
+   }catch(err){failed.push('Строка '+row.line+': '+err.message)}
+   $('#bulkUploadStatus').textContent='Создано '+done+' из '+rows.length+'. '+(failed.length?'Ошибок: '+failed.length:'');
   }
-  $('#bulkVideoFiles').value='';
-  toast('Загружено серий: '+done+(failed.length?', ошибок: '+failed.length:''));
+  toast('Создано серий: '+done+(failed.length?', ошибок: '+failed.length:''));
   await refresh();
   if(failed.length)$('#bulkUploadStatus').textContent='Успешно: '+done+'. Не удалось: '+failed.join(' | ');
-  else $('#bulkUploadStatus').textContent='✓ Все '+done+' серий загружены и добавлены.';
+  else {$('#bulkFileIds').value='';$('#bulkUploadStatus').textContent='✓ Все '+done+' серий созданы и добавлены.'}
  }finally{btn.disabled=false}
 });
 
