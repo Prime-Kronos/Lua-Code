@@ -651,12 +651,14 @@ app.post('/api/admin/catalogs', adminAuth, async (req,res) => {
 app.post('/api/admin/series', adminAuth, async (req, res) => {
   const b = req.body || {};
   if (!b.title?.trim()) return res.status(400).json({ error: 'Series title is required.' });
-  const slug = safeSlug(b.slug || b.title);
+  const baseSlug = safeSlug(b.slug || b.title);
+  let slug = baseSlug, suffix = 2;
+  while ((await pool.query('SELECT 1 FROM series WHERE slug=$1', [slug])).rowCount) slug = baseSlug + '-' + suffix++;
+  const catalogId = b.catalog_id ? Number(b.catalog_id) : (await pool.query("SELECT id FROM catalogs WHERE title='Основной каталог'")).rows[0]?.id || null;
   const q = await pool.query(`INSERT INTO series(title,slug,description,poster_url,banner_url,genres,year,status,featured,catalog_id)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
     [b.title.trim(), slug, b.description || '', b.poster_url || '', b.banner_url || '',
-     Array.isArray(b.genres) ? b.genres : [], b.year || null, b.status || 'ongoing', !!b.featured,
-     b.catalog_id ? Number(b.catalog_id) : (await pool.query("SELECT id FROM catalogs WHERE title='Основной каталог'")).rows[0]?.id || null]);
+     Array.isArray(b.genres) ? b.genres : [], b.year || null, b.status || 'ongoing', !!b.featured, catalogId]);
   res.status(201).json({ series: q.rows[0] });
 });
 app.get('/api/admin/seasons', adminAuth, async (_req, res) => {
