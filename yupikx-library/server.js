@@ -231,7 +231,7 @@ async function getBotContent(key) {
   return result.rows[0]?.setting_value ?? BOT_CONTENT_DEFAULTS[key] ?? '';
 }
 function fillBotContent(template, values = {}) {
-  return String(template).replace(/\\{(series|number|title|channel|name)\\}/g, (_, key) => String(values[key] ?? ''));
+  return String(template).replace(/\{(series|number|title|channel|name)\}/g, (_, key) => String(values[key] ?? ''));
 }
 async function buildEpisodeKeyboard(episodeId) {
   const current = await pool.query(`SELECT e.id,e.episode_number,se.season_number,s.id AS series_id
@@ -335,7 +335,7 @@ if (bot) {
   bot.command('cancel', async ctx => { pendingBotEdits.delete(String(ctx.from?.id)); return ctx.reply('Изменение отменено.'); });
   bot.on('message:text', async (ctx, next) => {
     const pending = pendingBotEdits.get(String(ctx.from?.id));
-    if (!pending || /^\\//.test(ctx.message.text.trim())) return next();
+    if (!pending || /^\//.test(ctx.message.text.trim())) return next();
     if (!await ensureBotEditor(ctx)) { pendingBotEdits.delete(String(ctx.from?.id)); return; }
     const value = ctx.message.text.trim();
     if (!value) return ctx.reply('Текст пустой. Отправьте новый вариант или /cancel.');
