@@ -89,6 +89,7 @@ async function initDb() {
     );
     CREATE TABLE IF NOT EXISTS catalogs (id BIGSERIAL PRIMARY KEY,title TEXT NOT NULL UNIQUE,description TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TABLE IF NOT EXISTS admin_users (telegram_id BIGINT PRIMARY KEY, username TEXT NOT NULL, added_by BIGINT, created_at TIMESTAMPTZ DEFAULT NOW());
+    CREATE TABLE IF NOT EXISTS bot_content_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW());
     ALTER TABLE series ADD COLUMN IF NOT EXISTS catalog_id BIGINT REFERENCES catalogs(id) ON DELETE SET NULL;
     ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS badge_label TEXT DEFAULT '';
     ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS badge_color TEXT DEFAULT 'gold';
@@ -216,6 +217,22 @@ async function saveUser(user) {
        OR users.last_seen_at < NOW()-INTERVAL '2 minutes'`,
     [user.id, user.username || null, user.first_name || '', user.last_name || '', user.photo_url || null]);
 }
+const BOT_CONTENT_DEFAULTS = {
+  welcome_main: '<b>YUPIKX LIBRARY</b>\n\nДобро пожаловать в библиотеку!\n\n<blockquote>Сериалы, избранное и получение доступных серий — в одном месте.</blockquote>\n\n<b>Как это работает</b>\n1. Откройте каталог и выберите сериал.\n2. Добавьте понравившиеся проекты в избранное.\n3. Запросите доступную серию — бот отправит её вам в Telegram.\n\n<b>Зачем нужен бот?</b>\nЧерез него открывается библиотека, приходят запрошенные серии и важные уведомления.\n\nНовости и обновления публикуются в <a href="https://t.me/Yupikex_tg">официальном канале Yupikx</a>.' ,
+  welcome_sub: '<b>YUPIKX LIBRARY</b>\n\nДобро пожаловать!\n\n<blockquote>Каталог сериалов, избранное и новые серии — в одном месте.</blockquote>\n\nЧтобы открыть библиотеку, подпишитесь на <b>@{channel}</b>, затем нажмите «Проверить подписку».\n\nБот нужен для запуска библиотеки, получения запрошенных серий и уведомлений.',
+  video_caption: '🦉 {series} · Серия {number}\n{title}',
+  button_previous: '⬅️ Предыдущий', button_next: 'Следующий ➡️', button_like: '👍 Лайк',
+  button_dislike: '👎 Дизлайк', button_share: '↗️ Поделиться', button_open: '🦉 Открыть библиотеку',
+  button_channel: '📢 Официальный канал', button_subscribe: '📢 Подписаться на канал',
+  button_check: '↻ Проверить подписку', button_chat: '💬 Чат Yupikx'
+};
+async function getBotContent(key) {
+  const result = await pool.query('SELECT setting_value FROM bot_content_settings WHERE setting_key=$1', [key]);
+  return result.rows[0]?.setting_value ?? BOT_CONTENT_DEFAULTS[key] ?? '';
+}
+function fillBotContent(template, values = {}) {
+  return String(template).replace(/\\{(series|number|title|channel|name)\\}/g, (_, key) => String(values[key] ?? ''));
+}
 async function buildEpisodeKeyboard(episodeId) {
   const current = await pool.query(`SELECT e.id,e.episode_number,se.season_number,s.id AS series_id
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
@@ -228,11 +245,12 @@ async function buildEpisodeKeyboard(episodeId) {
     ORDER BY se.season_number,e.episode_number`, [current.rows[0].series_id]);
   const index = list.rows.findIndex(x => Number(x.id) === Number(episodeId));
   const kb = new InlineKeyboard();
-  if (index > 0) kb.text('⬅️ Предыдущий', 'yxnav:' + list.rows[index - 1].id + ':open');
-  if (index >= 0 && index < list.rows.length - 1) kb.text('Следующий ➡️', 'yxnav:' + list.rows[index + 1].id + ':open');
+  const [previousLabel, nextLabel, likeLabel, dislikeLabel, shareLabel] = await Promise.all([getBotContent('button_previous'), getBotContent('button_next'), getBotContent('button_like'), getBotContent('button_dislike'), getBotContent('button_share')]);
+  if (index > 0) kb.text(previousLabel, 'yxnav:' + list.rows[index - 1].id + ':open');
+  if (index >= 0 && index < list.rows.length - 1) kb.text(nextLabel, 'yxnav:' + list.rows[index + 1].id + ':open');
   if (index > 0 || index >= 0 && index < list.rows.length - 1) kb.row();
-  kb.text('👍 Лайк', 'yxreact:' + episodeId + ':1')
-    .text('👎 Дизлайк', 'yxreact:' + episodeId + ':-1')
+  kb.text(likeLabel, 'yxreact:' + episodeId + ':1')
+    .text(dislikeLabel, 'yxreact:' + episodeId + ':-1')
     .row();
   const shareText = [
     '🦉 Загляни в Yupikx Library!',
@@ -241,7 +259,7 @@ async function buildEpisodeKeyboard(episodeId) {
     'Выбирай интересную историю и открывай библиотеку прямо в Telegram!'
   ].join('\n');
   const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/YupikxLibary_bot') + '&text=' + encodeURIComponent(shareText);
-  kb.url('↗️ Поделиться', shareUrl);
+  kb.url(shareLabel, shareUrl);
   return kb;
 }
 async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null) {
@@ -251,7 +269,7 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
     WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW()) AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
-  const caption = '🦉 ' + ep.series_title + ' · Серия ' + ep.episode_number + '\n' + ep.title;
+  const caption = fillBotContent(await getBotContent('video_caption'), { series: ep.series_title, number: ep.episode_number, title: ep.title });
   const sent = await bot.api.sendVideo(chatId, ep.telegram_file_id, {
     caption, protect_content: true, supports_streaming: true,
     reply_markup: await buildEpisodeKeyboard(episodeId)
@@ -287,6 +305,44 @@ if (bot) {
     return ctx.reply('🦉 Yupikx Administration\nУправление каталогами, сериалами, сезонами, видео и администраторами.',{reply_markup:kb});
   });
   bot.command('panel',async ctx=>ctx.reply('Откройте админ-панель командой /admin.'));
+  const pendingBotEdits = new Map();
+  const botEditKeys = { text: { welcome: 'welcome_main', main: 'welcome_main', subscribe: 'welcome_sub', sub: 'welcome_sub', video: 'video_caption' }, button: { previous: 'button_previous', prev: 'button_previous', next: 'button_next', like: 'button_like', dislike: 'button_dislike', share: 'button_share', open: 'button_open', channel: 'button_channel', subscribe: 'button_subscribe', check: 'button_check', chat: 'button_chat' } };
+  async function ensureBotEditor(ctx) {
+    if (!ctx.from) return false;
+    await saveUser(ctx.from);
+    const allowed = await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1', [ctx.from.id]);
+    if (!allowed.rowCount) await ctx.reply('⛔ Эта команда доступна только администраторам.');
+    return !!allowed.rowCount;
+  }
+  bot.command('retext', async ctx => {
+    if (!await ensureBotEditor(ctx)) return;
+    const key = String(ctx.match || '').trim().toLowerCase();
+    if (!key) return ctx.reply('✏️ Изменение текста\n/retext welcome — приветствие /start\n/retext subscribe — сообщение о подписке\n/retext video — подпись видео\n\nПосле команды отправьте новый полный текст. Отмена: /cancel\nПеременные: {series}, {number}, {title}, {channel}, {name}.');
+    const setting = botEditKeys.text[key];
+    if (!setting) return ctx.reply('Неизвестный раздел. Используйте: welcome, subscribe или video.');
+    pendingBotEdits.set(String(ctx.from.id), { setting, kind: 'text' });
+    return ctx.reply('Отправьте одним сообщением новый полный текст. HTML-разметка поддерживается. Для отмены: /cancel');
+  });
+  bot.command('rebutton', async ctx => {
+    if (!await ensureBotEditor(ctx)) return;
+    const key = String(ctx.match || '').trim().toLowerCase();
+    if (!key) return ctx.reply('🔘 Изменение кнопок\n/rebutton previous\n/rebutton next\n/rebutton like\n/rebutton dislike\n/rebutton share\n/rebutton open\n/rebutton channel\n/rebutton subscribe\n/rebutton check\n/rebutton chat\n\nПосле команды отправьте новую надпись кнопки. Отмена: /cancel');
+    const setting = botEditKeys.button[key];
+    if (!setting) return ctx.reply('Неизвестная кнопка. Используйте: previous, next, like, dislike, share, open, channel, subscribe, check или chat.');
+    pendingBotEdits.set(String(ctx.from.id), { setting, kind: 'button' });
+    return ctx.reply('Отправьте новую надпись кнопки одним сообщением. Для отмены: /cancel');
+  });
+  bot.command('cancel', async ctx => { pendingBotEdits.delete(String(ctx.from?.id)); return ctx.reply('Изменение отменено.'); });
+  bot.on('message:text', async (ctx, next) => {
+    const pending = pendingBotEdits.get(String(ctx.from?.id));
+    if (!pending || /^\\//.test(ctx.message.text.trim())) return next();
+    if (!await ensureBotEditor(ctx)) { pendingBotEdits.delete(String(ctx.from?.id)); return; }
+    const value = ctx.message.text.trim();
+    if (!value) return ctx.reply('Текст пустой. Отправьте новый вариант или /cancel.');
+    await pool.query('INSERT INTO bot_content_settings(setting_key,setting_value,updated_at) VALUES($1,$2,NOW()) ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()', [pending.setting, value]);
+    pendingBotEdits.delete(String(ctx.from.id));
+    return ctx.reply('✅ Сохранено. Новое значение будет использоваться в следующих сообщениях бота.');
+  });
   async function subscriptionState(userId){
     const cfg=await pool.query("SELECT required_channel FROM app_settings WHERE id=1");
     const channel=String(cfg.rows[0]?.required_channel||'').replace(/^@/,'').trim();
@@ -317,42 +373,20 @@ if (bot) {
       : ctx.reply(caption, { ...options, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
     if(sub.required&&!sub.subscribed){
       const kb=new InlineKeyboard()
-        .url('📢 Подписаться на канал','https://t.me/'+sub.channel)
+        .url(await getBotContent('button_subscribe'),'https://t.me/'+sub.channel)
         .row()
-        .text('↻ Проверить подписку','check_yupikx_sub');
-      const message=`<b>YUPIKX LIBRARY</b>
-
-Добро пожаловать!
-
-<blockquote>Каталог сериалов, избранное и новые серии — в одном месте.</blockquote>
-
-Чтобы открыть библиотеку, подпишитесь на <b>@${sub.channel}</b>, затем нажмите «Проверить подписку».
-
-Бот нужен для запуска библиотеки, получения запрошенных серий и уведомлений.`;
+        .text(await getBotContent('button_check'),'check_yupikx_sub');
+      const message=fillBotContent(await getBotContent('welcome_sub'), { channel: sub.channel, name: ctx.from.first_name || '' });
       return sendStart(() => sendWelcome(message,{reply_markup:kb}));
     }
     const startArg=String(ctx.match||'').trim();
     const kb=new InlineKeyboard();
-    if(APP_URL)kb.webApp('🦉 Открыть библиотеку',APP_URL);
-    kb.url('💬 Чат Yupikx','https://t.me/c/1481416214/419965').row().url('📢 Официальный канал','https://t.me/Yupikex_tg');
-    const message=`<b>YUPIKX LIBRARY</b>
-
-Добро пожаловать в библиотеку!
-
-<blockquote>Сериалы, избранное и получение доступных серий — в одном месте.</blockquote>
-
-<b>Как это работает</b>
-1. Откройте каталог и выберите сериал.
-2. Добавьте понравившиеся проекты в избранное.
-3. Запросите доступную серию — бот отправит её вам в Telegram.
-
-<b>Зачем нужен бот?</b>
-Через него открывается библиотека, приходят запрошенные серии и важные уведомления.
-
-Новости и обновления публикуются в <a href="https://t.me/Yupikex_tg">официальном канале Yupikx</a>.`;
+    if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);
+    kb.url(await getBotContent('button_chat'),'https://t.me/c/1481416214/419965').row().url(await getBotContent('button_channel'),'https://t.me/Yupikex_tg');
+    const message=fillBotContent(await getBotContent('welcome_main'), { name: ctx.from.first_name || '' });
     return sendStart(() => sendWelcome(message,{reply_markup:kb}));
   });
-  bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp('🦉 Открыть Yupikx Library',APP_URL);kb.url('📢 Официальный канал','https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
+  bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);kb.url(await getBotContent('button_channel'),'https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
   bot.callbackQuery(/^yxnav:(\d+):open$/, async ctx => {
     const targetId = Number(ctx.match[1]);
     const oldMessageId = ctx.callbackQuery.message?.message_id;
