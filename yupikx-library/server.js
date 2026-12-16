@@ -428,6 +428,119 @@ async function subscriptionState(userId){
       await ctx.answerCallbackQuery({ text: 'Не удалось сохранить оценку.', show_alert: true });
     }
   });
+
+  // Admin /setvideo wizard: attach an owned/licensed Telegram video to a catalog entry.
+  const pendingSetVideo = new Map();
+  async function setVideoTargets(ctx, kind, page=0) {
+    const filter = kind==='anime' ? "c.title ILIKE '%аниме%'" : kind==='film' ? "c.title ILIKE '%фильм%'" : "c.title NOT ILIKE '%фильм%' AND c.title NOT ILIKE '%аниме%'";
+    const q=await pool.query(`SELECT s.id,s.title,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE ${filter} ORDER BY s.updated_at DESC,s.title LIMIT 500`);
+    const rows=q.rows, size=8, start=page*size, kb=new InlineKeyboard();
+    for(const row of rows.slice(start,start+size)) kb.text(row.title.slice(0,38),'sv:target:'+row.id).row();
+    if(start>0) kb.text('⬅️ Назад','sv:page:'+kind+':'+(page-1));
+    if(start+size<rows.length) kb.text('Далее ➡️','sv:page:'+kind+':'+(page+1));
+    if(start>0||start+size<rows.length) kb.row();
+    kb.text('＋ Создать новую карточку','sv:new:'+kind);
+    await ctx.reply(rows.length?'Выберите карточку, куда добавить видео:':'В этом разделе пока нет карточек. Создайте новую:',{reply_markup:kb});
+  }
+  bot.command('setvideo',async ctx=>{
+    if(!await ensureBotEditor(ctx)) return;
+    let fileId=String(ctx.match||'').trim();
+    if(ctx.message.reply_to_message){
+      const m=ctx.message.reply_to_message;
+      const media=m.video||m.document||m.animation;
+      if(media?.file_id) fileId=media.file_id;
+    }
+    if(!fileId) return ctx.reply('Формат: /setvideo TELEGRAM_FILE_ID\nИли ответьте командой /setvideo на отправленное боту видео.');
+    try{
+      const file=await bot.api.getFile(fileId);
+      if(!file?.file_id) throw new Error('Telegram не подтвердил файл.');
+      pendingSetVideo.set(String(ctx.from.id),{fileId,step:'kind'});
+      const kb=new InlineKeyboard().text('🎬 Фильм','sv:kind:film').row().text('🍥 Аниме','sv:kind:anime').row().text('📺 Сериал','sv:kind:series');
+      return ctx.reply('✅ Видео распознано. Выберите тип материала:',{reply_markup:kb});
+    }catch(e){return ctx.reply('Не удалось проверить Telegram file_id: '+(e.description||e.message||'ошибка'));}
+  });
+  bot.callbackQuery(/^sv:kind:(film|anime|series)$/,async ctx=>{
+    if(!await ensureBotEditor(ctx)) return ctx.answerCallbackQuery({text:'Нет доступа',show_alert:true});
+    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла. Запустите /setvideo заново.',show_alert:true});
+    p.kind=ctx.match[1];p.step='target';await ctx.answerCallbackQuery();await setVideoTargets(ctx,p.kind,0);
+  });
+  bot.callbackQuery(/^sv:page:(film|anime|series):(\\d+)$/,async ctx=>{
+    const p=pendingSetVideo.get(String(ctx.from.id));if(!p||p.kind!==ctx.match[1])return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
+    await ctx.answerCallbackQuery();await setVideoTargets(ctx,p.kind,Number(ctx.match[2]));
+  });
+  bot.callbackQuery(/^sv:new:(film|anime|series)$/,async ctx=>{
+    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
+    p.kind=ctx.match[1];p.step='new_title';await ctx.answerCallbackQuery();
+    await ctx.reply('Отправьте название новой карточки одним сообщением. Для отмены используйте /cancel.');
+  });
+  bot.callbackQuery(/^sv:target:(\\d+)$/,async ctx=>{
+    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла. Запустите /setvideo заново.',show_alert:true});
+    const q=await pool.query('SELECT id,title FROM series WHERE id=$1',[Number(ctx.match[1])]);if(!q.rowCount)return ctx.answerCallbackQuery({text:'Карточка не найдена.',show_alert:true});
+    p.seriesId=Number(q.rows[0].id);p.seriesTitle=q.rows[0].title;p.step='season';
+    await ctx.answerCallbackQuery();const seasons=await pool.query('SELECT id,season_number,title FROM seasons WHERE series_id=$1 ORDER BY season_number',[p.seriesId]);
+    const kb=new InlineKeyboard();for(const s of seasons.rows)kb.text((s.title||('Сезон '+s.season_number)).slice(0,45),'sv:season:'+s.id).row();
+    kb.text('＋ Новый сезон','sv:seasonnew');
+    await ctx.reply('Карточка: '+p.seriesTitle+'\nВыберите сезон или создайте новый:',{reply_markup:kb});
+  });
+  bot.callbackQuery('sv:seasonnew',async ctx=>{
+    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
+    p.step='new_season';await ctx.answerCallbackQuery();await ctx.reply('Отправьте номер нового сезона и название через |\nНапример: 2 | Сезон 2');
+  });
+  bot.callbackQuery(/^sv:season:(\\d+)$/,async ctx=>{
+    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
+    const q=await pool.query('SELECT id,season_number,title FROM seasons WHERE id=$1 AND series_id=$2',[Number(ctx.match[1]),p.seriesId]);if(!q.rowCount)return ctx.answerCallbackQuery({text:'Сезон не найден.',show_alert:true});
+    p.seasonId=Number(q.rows[0].id);p.step='episode_meta';await ctx.answerCallbackQuery();
+    await ctx.reply('Сезон выбран. Отправьте номер серии и название через |\nНапример: 3 | Новая серия\nДля фильма укажите: 1 | Полное название фильма');
+  });
+  bot.on('message:text',async(ctx,next)=>{
+    const p=pendingSetVideo.get(String(ctx.from?.id));if(!p||ctx.message.text.trim().startsWith('/'))return next();
+    if(!await ensureBotEditor(ctx)){pendingSetVideo.delete(String(ctx.from.id));return;}
+    const value=ctx.message.text.trim();
+    try{
+      if(p.step==='new_title'){
+        if(!value)return ctx.reply('Название не может быть пустым.');
+        const catalogTitle=p.kind==='film'?'Фильмы':p.kind==='anime'?'Аниме':'Сериалы';
+        const cat=await pool.query('INSERT INTO catalogs(title) VALUES($1) ON CONFLICT(title) DO UPDATE SET title=EXCLUDED.title RETURNING id',[catalogTitle]);
+        const slug=safeSlug(value)+'-'+Date.now().toString(36);
+        const ser=await pool.query('INSERT INTO series(title,slug,catalog_id,status) VALUES($1,$2,$3,$4) RETURNING id,title',[value,slug,cat.rows[0].id,'ongoing']);
+        p.seriesId=Number(ser.rows[0].id);p.seriesTitle=ser.rows[0].title;
+        if(p.kind==='film'){
+          const season=await pool.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,1,'Фильм') RETURNING id",[p.seriesId]);
+          p.seasonId=Number(season.rows[0].id);p.step='episode_meta';
+          return ctx.reply('Карточка фильма создана. Отправьте: 1 | Название фильма');
+        }
+        p.step='new_season';return ctx.reply('Карточка создана. Теперь отправьте номер сезона и название через |\nНапример: 1 | Сезон 1');
+      }
+      if(p.step==='new_season'){
+        const parts=value.split('|').map(x=>x.trim()),num=Number(parts[0]),title=parts[1]||('Сезон '+num);
+        if(!Number.isInteger(num)||num<1)return ctx.reply('Номер сезона должен быть положительным целым числом. Пример: 1 | Сезон 1');
+        const q=await pool.query('INSERT INTO seasons(series_id,season_number,title) VALUES($1,$2,$3) ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id',[p.seriesId,num,title]);
+        p.seasonId=Number(q.rows[0].id);p.step='episode_meta';
+        return ctx.reply('Сезон сохранён. Отправьте номер серии и название через |\nНапример: 1 | Серия 1');
+      }
+      if(p.step==='episode_meta'){
+        const parts=value.split('|').map(x=>x.trim()),num=Number(parts[0]),title=parts.slice(1).join(' | ')||((p.kind==='film')?p.seriesTitle:'Серия '+num);
+        if(!Number.isInteger(num)||num<1)return ctx.reply('Номер должен быть положительным целым числом. Пример: 1 | Название');
+        const q=await pool.query(`INSERT INTO episodes(season_id,episode_number,title,telegram_file_id,source_type,published)
+          VALUES($1,$2,$3,$4,'manual',false) ON CONFLICT(season_id,episode_number) DO UPDATE SET
+          title=EXCLUDED.title,telegram_file_id=EXCLUDED.telegram_file_id,source_type='manual',published=false RETURNING id`,
+          [p.seasonId,num,title,p.fileId]);
+        p.episodeId=Number(q.rows[0].id);p.episodeNumber=num;p.episodeTitle=title;p.step='confirm';
+        const kb=new InlineKeyboard().text('✅ Опубликовать','sv:publish:'+p.episodeId).row().text('📝 Оставить черновиком','sv:draft:'+p.episodeId);
+        return ctx.reply('Проверьте материал:\n'+p.seriesTitle+'\n'+(p.kind==='film'?'Фильм':'Сезон')+' · '+num+'\n'+title+'\n\nВидео сохранено как черновик. Выберите действие:',{reply_markup:kb});
+      }
+      return next();
+    }catch(e){console.error('/setvideo wizard error:',e);return ctx.reply(e.code==='23505'?'Такой номер уже занят. Выберите другой номер или отмените команду.':'Не удалось сохранить материал: '+(e.message||'ошибка'));}
+  });
+  bot.callbackQuery(/^sv:(publish|draft):(\\d+)$/,async ctx=>{
+    if(!await ensureBotEditor(ctx))return ctx.answerCallbackQuery({text:'Нет доступа',show_alert:true});
+    const id=Number(ctx.match[2]),publish=ctx.match[1]==='publish';
+    const q=await pool.query('UPDATE episodes SET published=$2 WHERE id=$1 RETURNING id,title',[id,publish]);
+    if(!q.rowCount)return ctx.answerCallbackQuery({text:'Материал не найден.',show_alert:true});
+    pendingSetVideo.delete(String(ctx.from.id));await ctx.answerCallbackQuery({text:publish?'Опубликовано':'Сохранено как черновик'});
+    return ctx.reply(publish?'✅ Материал опубликован в каталоге.':'📝 Материал сохранён как черновик. Его можно опубликовать из админки.');
+  });
+
   bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
   bot.command('addcatalog',async ctx=>{if(!isBotAdmin(ctx))return;const title=ctx.match?.trim();if(!title)return ctx.reply('Формат: /addcatalog Название каталога');try{await pool.query('INSERT INTO catalogs(title) VALUES($1)',[title]);await ctx.reply('✅ Каталог «'+title+'» создан.');}catch(e){await ctx.reply(e.code==='23505'?'Такой каталог уже существует.':'Не удалось создать каталог.');}});
   bot.command('addseries',async ctx=>{if(!isBotAdmin(ctx))return;const p=(ctx.match||'').split('|').map(x=>x.trim());if(p.length<2||!p[0]||!p[1])return ctx.reply('Формат:\n/addseries ID каталога | Название | Год | Жанры через запятую');const id=Number(p[0]),title=p[1],year=Number(p[2])||null,genres=(p[3]||'').split(',').map(x=>x.trim()).filter(Boolean);if(!Number.isInteger(id)||id<1)return ctx.reply('ID каталога должен быть числом. Список: /catalogs');try{const c=await pool.query('SELECT id FROM catalogs WHERE id=$1',[id]);if(!c.rowCount)return ctx.reply('Каталог не найден. Проверьте /catalogs');await pool.query('INSERT INTO series(title,slug,year,genres,catalog_id) VALUES($1,$2,$3,$4,$5)',[title,safeSlug(title)+'-'+Date.now().toString(36),year,genres,id]);await ctx.reply('✅ Сериал «'+title+'» добавлен в каталог #'+id+'.');}catch(e){console.error(e);await ctx.reply('Не удалось добавить сериал.');}});
