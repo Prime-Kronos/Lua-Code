@@ -332,7 +332,7 @@ if (bot) {
     pendingBotEdits.set(String(ctx.from.id), { setting, kind: 'button' });
     return ctx.reply('Отправьте новую надпись кнопки одним сообщением. Для отмены: /cancel');
   });
-  bot.command('cancel', async ctx => { pendingBotEdits.delete(String(ctx.from?.id)); return ctx.reply('Изменение отменено.'); });
+  bot.command('cancel', async ctx => { pendingBotEdits.delete(String(ctx.from?.id)); if (typeof pendingSetVideo !== 'undefined') pendingSetVideo.delete(String(ctx.from?.id)); return ctx.reply('Изменение отменено.'); });
   bot.on('message:text', async (ctx, next) => {
     const pending = pendingBotEdits.get(String(ctx.from?.id));
     if (!pending || ctx.message.text.trim().startsWith('/')) return next();
@@ -432,7 +432,7 @@ async function subscriptionState(userId){
   // Admin /setvideo wizard: attach an owned/licensed Telegram video to a catalog entry.
   const pendingSetVideo = new Map();
   async function setVideoTargets(ctx, kind, page=0) {
-    const filter = kind==='anime' ? "c.title ILIKE '%аниме%'" : kind==='film' ? "c.title ILIKE '%фильм%'" : "c.title NOT ILIKE '%фильм%' AND c.title NOT ILIKE '%аниме%'";
+    const filter = 'TRUE';
     const q=await pool.query(`SELECT s.id,s.title,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE ${filter} ORDER BY s.updated_at DESC,s.title LIMIT 500`);
     const rows=q.rows, size=8, start=page*size, kb=new InlineKeyboard();
     for(const row of rows.slice(start,start+size)) kb.text(row.title.slice(0,38),'sv:target:'+row.id).row();
@@ -522,9 +522,9 @@ async function subscriptionState(userId){
         const parts=value.split('|').map(x=>x.trim()),num=Number(parts[0]),title=parts.slice(1).join(' | ')||((p.kind==='film')?p.seriesTitle:'Серия '+num);
         if(!Number.isInteger(num)||num<1)return ctx.reply('Номер должен быть положительным целым числом. Пример: 1 | Название');
         const q=await pool.query(`INSERT INTO episodes(season_id,episode_number,title,telegram_file_id,source_type,published)
-          VALUES($1,$2,$3,$4,'manual',false) ON CONFLICT(season_id,episode_number) DO UPDATE SET
-          title=EXCLUDED.title,telegram_file_id=EXCLUDED.telegram_file_id,source_type='manual',published=false RETURNING id`,
+          VALUES($1,$2,$3,$4,'manual',false) ON CONFLICT(season_id,episode_number) DO NOTHING RETURNING id`,
           [p.seasonId,num,title,p.fileId]);
+        if(!q.rowCount)return ctx.reply('Этот номер серии уже занят. Выберите другой номер или удалите/измените существующий эпизод в админке.');
         p.episodeId=Number(q.rows[0].id);p.episodeNumber=num;p.episodeTitle=title;p.step='confirm';
         const kb=new InlineKeyboard().text('✅ Опубликовать','sv:publish:'+p.episodeId).row().text('📝 Оставить черновиком','sv:draft:'+p.episodeId);
         return ctx.reply('Проверьте материал:\n'+p.seriesTitle+'\n'+(p.kind==='film'?'Фильм':'Сезон')+' · '+num+'\n'+title+'\n\nВидео сохранено как черновик. Выберите действие:',{reply_markup:kb});
