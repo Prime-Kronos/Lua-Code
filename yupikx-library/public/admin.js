@@ -37,7 +37,7 @@ document.addEventListener('submit',async e=>{
 
 $('#bulkUploadBtn').addEventListener('click',async()=>{
  const seasonId=Number($('#bulkSeason').value),startNo=Math.max(1,Number($('#bulkStartNumber').value)||1);
- const raw=($('#bulkFileIds').value||'').split(/\\r?\\n/);
+ const raw=($('#bulkFileIds').value||'').split(/\r\n|\n|\r/);
  const rows=raw.map((line,index)=>({line:index+1,raw:line.trim()})).filter(x=>x.raw).map(x=>{
   const split=x.raw.indexOf('|');
   const fileId=(split<0?x.raw:x.raw.slice(0,split)).trim();
@@ -48,7 +48,7 @@ $('#bulkUploadBtn').addEventListener('click',async()=>{
  if(!rows.length){toast('Вставьте хотя бы один Telegram file_id');return}
  const seen=new Set(),invalid=[];
  for(const row of rows){
-  if(!row.fileId||/\\s/.test(row.fileId))invalid.push('Строка '+row.line+': некорректный file_id');
+  if(!row.fileId||/\s/.test(row.fileId))invalid.push('Строка '+row.line+': некорректный file_id');
   else if(seen.has(row.fileId))invalid.push('Строка '+row.line+': повторяющийся file_id');
   else seen.add(row.fileId);
  }
