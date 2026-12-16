@@ -343,7 +343,18 @@ if (bot) {
     pendingBotEdits.delete(String(ctx.from.id));
     return ctx.reply('✅ Сохранено. Новое значение будет использоваться в следующих сообщениях бота.');
   });
-  async function subscriptionState(userId){
+  async function sendSubscriptionPrompt(userId, channel, customMessage='') {
+  if (!bot || !userId || !channel) return false;
+  const cleanChannel=String(channel).replace(/^@/,'').trim();
+  const kb=new InlineKeyboard()
+    .url(await getBotContent('button_subscribe'),'https://t.me/'+cleanChannel)
+    .row()
+    .text(await getBotContent('button_check'),'check_yupikx_sub');
+  const message=customMessage || ('<b>🔒 Доступ к Yupikx Library</b>\\n\\nЧтобы пользоваться библиотекой, подпишитесь на <b>@'+cleanChannel+'</b>, затем нажмите «Проверить подписку».');
+  await bot.api.sendMessage(userId,message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
+  return true;
+}
+async function subscriptionState(userId){
     const cfg=await pool.query("SELECT required_channel FROM app_settings WHERE id=1");
     const channel=String(cfg.rows[0]?.required_channel||'').replace(/^@/,'').trim();
     if(!channel)return {required:false,subscribed:true,channel:''};
@@ -459,10 +470,14 @@ app.get('/api/catalog', async (req, res) => {
         const member = await bot.api.getChatMember('@' + requiredChannel, webUser.id);
         const subscribed = ['creator', 'administrator', 'member'].includes(member.status) ||
           (member.status === 'restricted' && member.is_member);
-        if (!subscribed) return res.status(403).json({
-          error: 'Для доступа к библиотеке подпишитесь на канал @' + requiredChannel + '.',
-          required_channel: requiredChannel
-        });
+        if (!subscribed) {
+          await sendSubscriptionPrompt(webUser.id, requiredChannel);
+          return res.status(403).json({
+            error: 'Для доступа к библиотеке подпишитесь на канал @' + requiredChannel + '.',
+            required_channel: requiredChannel,
+            open_bot: true
+          });
+        }
       } catch {
         return res.status(503).json({ error: 'Не удалось проверить подписку. Попробуйте позже.' });
       }
@@ -485,17 +500,21 @@ app.get('/api/catalog', async (req, res) => {
   return res.json({ series: series.rows, catalogs: catalogs.rows });
 });
 app.get('/api/series/:slug', async (req, res) => {
-  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.'});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
+  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
   if (req.params.slug === 'avengers-doomsday') {
     if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @ShriftoGrammer.' });
     try {
       const member = await bot.api.getChatMember('@ShriftoGrammer', webUser.id);
       const subscribed = ['creator','administrator','member'].includes(member.status) ||
         (member.status === 'restricted' && member.is_member);
-      if (!subscribed) return res.status(403).json({
-        error: 'Для доступа к карточке подпишитесь на канал @ShriftoGrammer.',
-        required_channel: 'ShriftoGrammer'
-      });
+      if (!subscribed) {
+        await sendSubscriptionPrompt(webUser.id, 'ShriftoGrammer', '<b>🔒 Карточка «Мстители: Судный день»</b>\\n\\nЧтобы открыть карточку, подпишитесь на <b>@ShriftoGrammer</b>, затем нажмите «Проверить подписку».');
+        return res.status(403).json({
+          error: 'Для доступа к карточке подпишитесь на канал @ShriftoGrammer.',
+          required_channel: 'ShriftoGrammer',
+          open_bot: true
+        });
+      }
     } catch {
       return res.status(503).json({ error: 'Не удалось проверить подписку на @ShriftoGrammer. Попробуйте позже.' });
     }
