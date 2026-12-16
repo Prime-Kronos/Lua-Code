@@ -464,7 +464,7 @@ async function subscriptionState(userId){
     const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла. Запустите /setvideo заново.',show_alert:true});
     p.kind=ctx.match[1];p.step='target';await ctx.answerCallbackQuery();await setVideoTargets(ctx,p.kind,0);
   });
-  bot.callbackQuery(/^sv:page:(film|anime|series):(\\d+)$/,async ctx=>{
+  bot.callbackQuery(/^sv:page:(film|anime|series):(\d+)$/,async ctx=>{
     const p=pendingSetVideo.get(String(ctx.from.id));if(!p||p.kind!==ctx.match[1])return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
     await ctx.answerCallbackQuery();await setVideoTargets(ctx,p.kind,Number(ctx.match[2]));
   });
@@ -473,7 +473,7 @@ async function subscriptionState(userId){
     p.kind=ctx.match[1];p.step='new_title';await ctx.answerCallbackQuery();
     await ctx.reply('Отправьте название новой карточки одним сообщением. Для отмены используйте /cancel.');
   });
-  bot.callbackQuery(/^sv:target:(\\d+)$/,async ctx=>{
+  bot.callbackQuery(/^sv:target:(\d+)$/,async ctx=>{
     const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла. Запустите /setvideo заново.',show_alert:true});
     const q=await pool.query('SELECT id,title FROM series WHERE id=$1',[Number(ctx.match[1])]);if(!q.rowCount)return ctx.answerCallbackQuery({text:'Карточка не найдена.',show_alert:true});
     p.seriesId=Number(q.rows[0].id);p.seriesTitle=q.rows[0].title;p.step='season';
@@ -486,7 +486,7 @@ async function subscriptionState(userId){
     const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
     p.step='new_season';await ctx.answerCallbackQuery();await ctx.reply('Отправьте номер нового сезона и название через |\nНапример: 2 | Сезон 2');
   });
-  bot.callbackQuery(/^sv:season:(\\d+)$/,async ctx=>{
+  bot.callbackQuery(/^sv:season:(\d+)$/,async ctx=>{
     const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
     const q=await pool.query('SELECT id,season_number,title FROM seasons WHERE id=$1 AND series_id=$2',[Number(ctx.match[1]),p.seriesId]);if(!q.rowCount)return ctx.answerCallbackQuery({text:'Сезон не найден.',show_alert:true});
     p.seasonId=Number(q.rows[0].id);p.step='episode_meta';await ctx.answerCallbackQuery();
@@ -532,7 +532,7 @@ async function subscriptionState(userId){
       return next();
     }catch(e){console.error('/setvideo wizard error:',e);return ctx.reply(e.code==='23505'?'Такой номер уже занят. Выберите другой номер или отмените команду.':'Не удалось сохранить материал: '+(e.message||'ошибка'));}
   });
-  bot.callbackQuery(/^sv:(publish|draft):(\\d+)$/,async ctx=>{
+  bot.callbackQuery(/^sv:(publish|draft):(\d+)$/,async ctx=>{
     if(!await ensureBotEditor(ctx))return ctx.answerCallbackQuery({text:'Нет доступа',show_alert:true});
     const id=Number(ctx.match[2]),publish=ctx.match[1]==='publish';
     const q=await pool.query('UPDATE episodes SET published=$2 WHERE id=$1 RETURNING id,title',[id,publish]);
