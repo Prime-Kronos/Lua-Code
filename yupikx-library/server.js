@@ -451,13 +451,12 @@ async function subscriptionState(userId){
       if(media?.file_id) fileId=media.file_id;
     }
     if(!fileId) return ctx.reply('Формат: /setvideo TELEGRAM_FILE_ID\nИли ответьте командой /setvideo на отправленное боту видео.');
-    try{
-      const file=await bot.api.getFile(fileId);
-      if(!file?.file_id) throw new Error('Telegram не подтвердил файл.');
-      pendingSetVideo.set(String(ctx.from.id),{fileId,step:'kind'});
-      const kb=new InlineKeyboard().text('🎬 Фильм','sv:kind:film').row().text('🍥 Аниме','sv:kind:anime').row().text('📺 Сериал','sv:kind:series');
-      return ctx.reply('✅ Видео распознано. Выберите тип материала:',{reply_markup:kb});
-    }catch(e){return ctx.reply('Не удалось проверить Telegram file_id: '+(e.description||e.message||'ошибка'));}
+    // Do not call getFile here: Telegram's getFile download endpoint has a size limit.
+    // A file_id can be reused directly with sendVideo without downloading it.
+    if(!/^[A-Za-z0-9_-]{20,}$/.test(fileId)) return ctx.reply('Похоже, это не Telegram file_id. Отправьте полный file_id без пробелов.');
+    pendingSetVideo.set(String(ctx.from.id),{fileId,step:'kind'});
+    const kb=new InlineKeyboard().text('🎬 Фильм','sv:kind:film').row().text('🍥 Аниме','sv:kind:anime').row().text('📺 Сериал','sv:kind:series');
+    return ctx.reply('✅ File ID принят. Выберите тип материала:',{reply_markup:kb});
   });
   bot.callbackQuery(/^sv:kind:(film|anime|series)$/,async ctx=>{
     if(!await ensureBotEditor(ctx)) return ctx.answerCallbackQuery({text:'Нет доступа',show_alert:true});
