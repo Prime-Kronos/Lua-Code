@@ -136,6 +136,7 @@ async function openSeries(id){
     const d=await api('/api/series/'+encodeURIComponent(s.slug));
     currentSeries=d;showView('detail');
     const x=d.series, episodes=d.episodes||[], seasons=d.seasons||[];
+    const officialPromo=x.slug==='avengers-doomsday'?'<div class="episode-delivery-note"><b>Официальный трейлер</b><p>Смотрите только официальный ролик Marvel Studios.</p><a class="primary-btn" href="https://youtu.be/hGaXQ8L_Z28" target="_blank" rel="noopener">Смотреть трейлер</a></div>':'';
     const hero='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / КОЛЛЕКЦИЯ</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'')+'</p><div class="detail-genres">'+escapeHtml((x.genres||[]).join(' · '))+(x.year?' · '+x.year:'')+'</div></div>';
      const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Кнопка серии откроет страницу правообладателя. Доступность и русский дубляж зависят от региона и настроек сервиса.</p></div>':'<div class="episode-delivery-note"><b>Смотреть в Telegram</b><p>Нажмите «Получить видео» — Yupikx отправит серию прямо в этот чат с ботом. Видео одноразовое и автоматически удалится через 30 минут.</p></div>'):'';
     const seasonHtml=[...seasons].sort((a,b)=>Number(a.season_number)-Number(b.season_number)).map(se=>{
@@ -143,7 +144,7 @@ async function openSeries(id){
       return '<details class="season-block season-accordion"><summary><span>'+escapeHtml(se.title||('Сезон '+se.season_number))+'</span><span class="season-count">'+items.length+' сер.</span><span class="season-chevron">⌄</span></summary><div class="season-episodes">'+
         (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-external="'+(ep.source_url&&!ep.telegram_file_id?'true':'false')+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">'+(ep.source_url&&!ep.telegram_file_id?'Смотреть на Disney+':'Получить видео')+'</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div></details>';
     }).join('');
-    $('#detailContent').innerHTML=hero+intro+(seasons.length?seasonHtml:'<div class="empty-state">Серии пока не добавлены.</div>');
+    $('#detailContent').innerHTML=hero+officialPromo+intro+(seasons.length?seasonHtml:'<div class="empty-state">Серии пока не добавлены.</div>');
     if(episodeCountdownInterval)clearInterval(episodeCountdownInterval);
     const updateEpisodeTimers=()=>document.querySelectorAll('[data-request-episode]').forEach(btn=>{
       const label=btn.querySelector('.episode-button-label');if(!label||btn.dataset.locked==='sent')return;
@@ -161,7 +162,15 @@ async function openSeries(id){
         if(result.external&&result.url){if(tg?.openLink)tg.openLink(result.url);else window.open(result.url,'_blank','noopener');toast('Открываем официальный просмотр Disney+');b.disabled=false;const label=b.querySelector('.episode-button-label');if(label)label.textContent='Смотреть на Disney+';}else{toast(result.message||'Проверьте чат с Yupikx');b.dataset.locked='sent';b.disabled=true;const label=b.querySelector('.episode-button-label');if(label)label.textContent=result.already_sent?'Уже отправлено':'Отправлено в бот';}
       }catch(e){toast(e.message);b.innerHTML=original;b.disabled=false}
     }));
-  }catch(e){toast(e.message);console.error('Yupikx series load failed:',e)}
+  }catch(e){
+    const channel=e.message.match(/@([a-zA-Z0-9_]{5,32})/);
+    if(channel&&channel[1].toLowerCase()==='shriftogrammer'){
+      showView('detail');
+      $('#detailContent').innerHTML='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / ДОСТУП</div><h1>🔒 Нужна подписка</h1><p>Чтобы открыть карточку «Мстители: Судный день», подпишитесь на канал @ShriftoGrammer.</p><a class="primary-btn" href="https://t.me/ShriftoGrammer" target="_blank" rel="noopener">Подписаться на канал</a><button class="secondary-btn" id="checkDoomsdaySub" type="button">Я подписался — проверить</button></div>';
+      $('#checkDoomsdaySub').addEventListener('click',()=>openSeries(id));
+    }else toast(e.message);
+    console.error('Yupikx series load failed:',e)
+  }
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goto)));
