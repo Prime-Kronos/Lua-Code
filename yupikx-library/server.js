@@ -20,7 +20,7 @@ const AGE_16_ALLOWED_SLUGS = new Set([
   'jujutsu-kaisen','death-note-2006','solo-leveling','horimiya',
   'tsukimichi-moonlit-fantasy','tonikaku-kawaii','tonikaku-kawaii-high-school-days',
   'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph',
-  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland'
+  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland','avengers-doomsday'
 ]);
 
 const pool = new Pool({
@@ -486,6 +486,20 @@ app.get('/api/catalog', async (req, res) => {
 });
 app.get('/api/series/:slug', async (req, res) => {
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.'});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
+  if (req.params.slug === 'avengers-doomsday') {
+    if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @ShriftoGrammer.' });
+    try {
+      const member = await bot.api.getChatMember('@ShriftoGrammer', webUser.id);
+      const subscribed = ['creator','administrator','member'].includes(member.status) ||
+        (member.status === 'restricted' && member.is_member);
+      if (!subscribed) return res.status(403).json({
+        error: 'Для доступа к карточке подпишитесь на канал @ShriftoGrammer.',
+        required_channel: 'ShriftoGrammer'
+      });
+    } catch {
+      return res.status(503).json({ error: 'Не удалось проверить подписку на @ShriftoGrammer. Попробуйте позже.' });
+    }
+  }
   const q = await pool.query('SELECT * FROM series WHERE slug=$1 AND slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
