@@ -281,4 +281,92 @@ end)
 UserInputService.InputEnded:Connect(function(i)
     if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=false end
 end)
+
+-- ADMIN TOOLS (server-authorized; requires RostislavGuard.server.lua)
+local adminPage = makePage("ADMIN")
+navButton("ADMIN","♙",5)
+heading(adminPage,"ADMIN CONTROL","Server-verified tools for your own experience")
+local adminTarget = make("TextBox",{
+    Size=UDim2.new(1,-3,0,34),BackgroundColor3=C.card,BorderSizePixel=0,
+    PlaceholderText="Target username (blank = yourself)",Text="",TextColor3=C.text,
+    PlaceholderColor3=C.muted,TextSize=9,Font=Enum.Font.Gotham,
+    ClearTextOnFocus=false
+},adminPage)
+corner(adminTarget,8); outline(adminTarget,.55)
+local adminStatus = make("TextLabel",{
+    Size=UDim2.new(1,-3,0,30),BackgroundColor3=C.card,BorderSizePixel=0,
+    Text="ADMIN API: waiting for server",TextColor3=C.muted,TextSize=8,
+    Font=Enum.Font.Gotham,TextWrapped=true
+},adminPage)
+corner(adminStatus,8)
+local adminRemote = game:GetService("ReplicatedStorage"):WaitForChild("RostislavAdminFunction",10)
+local adminBroadcast = game:GetService("ReplicatedStorage"):WaitForChild("RostislavAdminEvent",10)
+local function adminCall(action, value)
+    if not adminRemote then adminStatus.Text="ADMIN API missing: install server guard"; return end
+    local ok, result = pcall(function()
+        return adminRemote:InvokeServer(action, adminTarget.Text, value)
+    end)
+    if ok and result then
+        adminStatus.Text=tostring(result)
+        adminStatus.TextColor3=C.green
+    else
+        adminStatus.Text="Denied / server unavailable"
+        adminStatus.TextColor3=C.red
+    end
+end
+local function adminButton(label, action, value)
+    local b=make("TextButton",{
+        Size=UDim2.new(1,-3,0,34),BackgroundColor3=C.card,BorderSizePixel=0,
+        Text=label,TextColor3=C.text,TextSize=9,Font=Enum.Font.GothamBold,
+        AutoButtonColor=false
+    },adminPage)
+    corner(b,8); outline(b,.55)
+    b.Activated:Connect(function() adminCall(action,value) end)
+end
+adminButton("HEAL TARGET / SELF","Heal")
+adminButton("TELEPORT TO TARGET","Goto")
+adminButton("BRING TARGET TO ME","Bring")
+adminButton("FREEZE TARGET","Freeze")
+adminButton("UNFREEZE TARGET","Unfreeze")
+local announceBox=make("TextBox",{
+    Size=UDim2.new(1,-3,0,34),BackgroundColor3=C.card,BorderSizePixel=0,
+    PlaceholderText="Announcement text",Text="",TextColor3=C.text,
+    PlaceholderColor3=C.muted,TextSize=9,Font=Enum.Font.Gotham,
+    ClearTextOnFocus=false
+},adminPage)
+corner(announceBox,8)
+local announceButton=make("TextButton",{
+    Size=UDim2.new(1,-3,0,34),BackgroundColor3=C.accent2,BorderSizePixel=0,
+    Text="SEND SERVER ANNOUNCEMENT",TextColor3=C.text,TextSize=9,
+    Font=Enum.Font.GothamBold,AutoButtonColor=false
+},adminPage)
+corner(announceButton,8)
+announceButton.Activated:Connect(function()
+    if adminRemote then
+        local ok,res=pcall(function() return adminRemote:InvokeServer("Announce","",announceBox.Text) end)
+        adminStatus.Text=ok and tostring(res) or "Announcement failed"
+        adminStatus.TextColor3=ok and C.green or C.red
+    end
+end)
+local auditButton=make("TextButton",{
+    Size=UDim2.new(1,-3,0,34),BackgroundColor3=C.card,BorderSizePixel=0,
+    Text="CHECK SECURITY AUDIT",TextColor3=C.text,TextSize=9,
+    Font=Enum.Font.GothamBold,AutoButtonColor=false
+},adminPage)
+corner(auditButton,8)
+auditButton.Activated:Connect(function() adminCall("Audit") end)
+if adminBroadcast then
+    adminBroadcast.OnClientEvent:Connect(function(message)
+        local banner=make("TextLabel",{
+            AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,35),
+            Size=UDim2.new(.8,0,0,38),BackgroundColor3=C.panel,
+            Text=tostring(message),TextColor3=C.text,TextSize=12,
+            Font=Enum.Font.GothamBold,TextWrapped=true,ZIndex=20
+        },gui)
+        corner(banner,10); outline(banner,.1)
+        task.delay(5,function() if banner.Parent then banner:Destroy() end end)
+    end)
+end
+if adminRemote then adminStatus.Text="ADMIN API: connected (server checks permissions)"; adminStatus.TextColor3=C.green end
+
 selectPage("PLAYER")
