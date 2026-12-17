@@ -1,10 +1,9 @@
 --[[
-ROSTISLAV UI V2 - Roblox Studio LocalScript for your own experience.
-Install in StarterPlayer > StarterPlayerScripts.
-Aim Assist is restricted to NPC Models tagged "AimDummy" with CollectionService.
-This is a local developer/test panel; validate all gameplay on the server.
+ROSTISLAV BLACK PRO V3
+Install: StarterPlayer > StarterPlayerScripts > LocalScript.
+For your own Roblox experience only. Aim targets NPCs tagged "AimDummy".
+The server guard is a separate Script in ServerScriptService.
 ]]
-
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -13,355 +12,273 @@ local CollectionService = game:GetService("CollectionService")
 local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
+local guiParent = player:WaitForChild("PlayerGui")
+local old = guiParent:FindFirstChild("RostislavV3")
+if old then old:Destroy() end
 
 local C = {
-    black = Color3.fromRGB(7, 8, 11),
-    panel = Color3.fromRGB(15, 17, 22),
-    card = Color3.fromRGB(22, 24, 31),
-    cardHover = Color3.fromRGB(31, 34, 43),
-    line = Color3.fromRGB(43, 46, 57),
-    white = Color3.fromRGB(245, 246, 250),
-    muted = Color3.fromRGB(137, 143, 157),
-    accent = Color3.fromRGB(170, 145, 255),
-    accentDark = Color3.fromRGB(91, 70, 155),
-    green = Color3.fromRGB(94, 224, 160),
-    red = Color3.fromRGB(244, 91, 108),
+    bg = Color3.fromRGB(10, 11, 15), panel = Color3.fromRGB(17, 19, 25),
+    card = Color3.fromRGB(24, 27, 35), line = Color3.fromRGB(43, 47, 59),
+    text = Color3.fromRGB(242, 244, 249), muted = Color3.fromRGB(139, 146, 161),
+    accent = Color3.fromRGB(157, 128, 255), accent2 = Color3.fromRGB(93, 69, 163),
+    green = Color3.fromRGB(91, 220, 157), red = Color3.fromRGB(235, 91, 108)
 }
-local cfg = {speed = false, esp = false, aim = false, fov = 180, smooth = 0.16, maxDistance = 500}
-local normalSpeed = 16
+local cfg = {speed=false, esp=false, aim=false, fov=true, radius=150, smooth=16, maxDistance=350, speedValue=24}
 local highlights = {}
 local alive = true
+local normalSpeed = 16
 
 local function make(class, props, parent)
-    local o = Instance.new(class)
-    for k, v in pairs(props or {}) do o[k] = v end
-    o.Parent = parent
-    return o
+    local obj = Instance.new(class)
+    for k,v in pairs(props or {}) do obj[k] = v end
+    obj.Parent = parent
+    return obj
 end
-local function round(o, radius)
-    make("UICorner", {CornerRadius = UDim.new(0, radius or 10)}, o)
+local function corner(obj, px)
+    make("UICorner", {CornerRadius=UDim.new(0,px or 9)}, obj)
 end
-local function stroke(o, color, transparency, thickness)
-    make("UIStroke", {Color = color or C.line, Transparency = transparency or 0, Thickness = thickness or 1}, o)
+local function outline(obj, transparency)
+    make("UIStroke", {Color=C.line, Transparency=transparency or .25, Thickness=1}, obj)
 end
-local function tw(o, t, props, style)
-    local a = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quart, Enum.EasingDirection.Out), props)
-    a:Play()
-    return a
+local function tween(obj, duration, props)
+    local t = TweenService:Create(obj, TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), props)
+    t:Play()
+    return t
 end
-local function label(parent, text, size, pos, font, color, align)
+local function text(parent, value, size, color, font)
     return make("TextLabel", {
-        BackgroundTransparency = 1, Text = text, TextSize = size or 12,
-        Position = pos or UDim2.new(), Size = UDim2.new(1, 0, 0, 20),
-        Font = font or Enum.Font.Gotham, TextColor3 = color or C.white,
-        TextXAlignment = align or Enum.TextXAlignment.Left,
+        BackgroundTransparency=1, Text=value, TextSize=size or 11,
+        TextColor3=color or C.text, Font=font or Enum.Font.Gotham,
+        TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Center
     }, parent)
 end
 
-local gui = make("ScreenGui", {
-    Name = "RostislavV2", ResetOnSpawn = false, IgnoreGuiInset = true,
-    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-}, playerGui)
-
--- FOV indicator is deliberately a UI circle, not a world overlay.
-local fovCircle = make("Frame", {
-    Name = "FOVCircle", AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(cfg.fov * 2, cfg.fov * 2),
-    BackgroundTransparency = 1, Visible = true, ZIndex = 2,
-}, gui)
-round(fovCircle, 1000)
-local circleStroke = make("UIStroke", {
-    Color = C.accent, Thickness = 1.5, Transparency = 0.18,
-}, fovCircle)
+local gui = make("ScreenGui", {Name="RostislavV3", ResetOnSpawn=false, IgnoreGuiInset=true, ZIndexBehavior=Enum.ZIndexBehavior.Sibling}, guiParent)
+local scale = make("UIScale", {Scale=1}, gui)
+local function updateScale()
+    local cam = Workspace.CurrentCamera
+    if cam then scale.Scale = math.clamp(math.min(cam.ViewportSize.X/390, cam.ViewportSize.Y/470), .72, 1) end
+end
+updateScale()
+if Workspace.CurrentCamera then Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale) end
 
 local main = make("Frame", {
-    Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 430),
-    BackgroundColor3 = C.black, BorderSizePixel = 0, ClipsDescendants = true,
+    Name="Main", AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.5),
+    Size=UDim2.fromOffset(360,310), BackgroundColor3=C.bg, BorderSizePixel=0, ClipsDescendants=true
 }, gui)
-round(main, 16)
-stroke(main, C.line, 0.1, 1)
+corner(main,15); outline(main,.05)
 
-local top = make("Frame", {Size = UDim2.new(1, 0, 0, 66), BackgroundColor3 = C.panel, BorderSizePixel = 0}, main)
-round(top, 16)
-make("Frame", {Position = UDim2.new(0, 0, 1, -14), Size = UDim2.new(1, 0, 0, 14), BackgroundColor3 = C.panel, BorderSizePixel = 0}, top)
+local top = make("Frame", {Size=UDim2.new(1,0,0,52), BackgroundColor3=C.panel, BorderSizePixel=0}, main)
+local logo = make("Frame", {Position=UDim2.fromOffset(12,10), Size=UDim2.fromOffset(32,32), BackgroundColor3=C.accent, BorderSizePixel=0}, top)
+corner(logo,10)
+-- Geometric monogram, drawn from UI frames (no external icon dependency).
+make("Frame",{Position=UDim2.fromOffset(9,7),Size=UDim2.fromOffset(5,18),BackgroundColor3=C.bg,BorderSizePixel=0},logo)
+make("Frame",{Position=UDim2.fromOffset(9,7),Size=UDim2.fromOffset(15,5),BackgroundColor3=C.bg,BorderSizePixel=0},logo)
+make("Frame",{Position=UDim2.fromOffset(9,20),Size=UDim2.fromOffset(15,5),BackgroundColor3=C.bg,BorderSizePixel=0},logo)
+local brand = text(top,"ROSTISLAV",13,C.text,Enum.Font.GothamBold)
+brand.Position=UDim2.fromOffset(53,7); brand.Size=UDim2.fromOffset(150,18)
+local version = text(top,"BLACK PRO  /  V3.0",8,C.muted,Enum.Font.GothamMedium)
+version.Position=UDim2.fromOffset(54,26); version.Size=UDim2.fromOffset(150,13)
+local status = text(top,"● READY",8,C.green,Enum.Font.GothamBold)
+status.TextXAlignment=Enum.TextXAlignment.Right; status.Position=UDim2.new(1,-88,0,17); status.Size=UDim2.fromOffset(54,18)
+local minBtn = make("TextButton",{Position=UDim2.new(1,-57,0,12),Size=UDim2.fromOffset(20,27),BackgroundColor3=C.card,Text="–",TextColor3=C.text,TextSize=15,Font=Enum.Font.GothamBold,AutoButtonColor=false},top)
+corner(minBtn,7)
+local closeBtn = make("TextButton",{Position=UDim2.new(1,-31,0,12),Size=UDim2.fromOffset(20,27),BackgroundColor3=Color3.fromRGB(57,29,37),Text="×",TextColor3=C.text,TextSize=15,Font=Enum.Font.GothamBold,AutoButtonColor=false},top)
+corner(closeBtn,7)
 
-local mark = make("Frame", {Position = UDim2.fromOffset(17, 14), Size = UDim2.fromOffset(38, 38), BackgroundColor3 = C.accent, BorderSizePixel = 0}, top)
-round(mark, 11)
-label(mark, "R", 21, UDim2.new(), Enum.Font.GothamBlack, C.black, Enum.TextXAlignment.Center).Size = UDim2.fromScale(1, 1)
-label(top, "ROSTISLAV", 15, UDim2.fromOffset(66, 13), Enum.Font.GothamBold, C.white).Size = UDim2.fromOffset(180, 22)
-label(top, "BLACK EDITION  /  V2.0", 9, UDim2.fromOffset(67, 36), Enum.Font.GothamMedium, C.muted).Size = UDim2.fromOffset(200, 15)
-
-local function headerButton(txt, x, bg)
-    local b = make("TextButton", {
-        Position = UDim2.new(1, x, 0, 17), Size = UDim2.fromOffset(30, 30),
-        BackgroundColor3 = bg, Text = txt, TextColor3 = C.white,
-        TextSize = 15, Font = Enum.Font.GothamBold, AutoButtonColor = false, BorderSizePixel = 0,
-    }, top)
-    round(b, 9)
-    b.MouseEnter:Connect(function() tw(b, .12, {BackgroundColor3 = C.cardHover}) end)
-    b.MouseLeave:Connect(function() tw(b, .12, {BackgroundColor3 = bg}) end)
-    return b
-end
-local minBtn = headerButton("—", -78, C.card)
-local closeBtn = headerButton("×", -40, Color3.fromRGB(55, 28, 34))
-
-local nav = make("Frame", {Position = UDim2.fromOffset(14, 80), Size = UDim2.new(0, 132, 1, -94), BackgroundColor3 = C.panel, BorderSizePixel = 0}, main)
-round(nav, 12)
-local navLayout = make("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, nav)
-make("UIPadding", {PaddingTop = UDim.new(0, 12), PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)}, nav)
-
-local area = make("Frame", {Position = UDim2.fromOffset(158, 80), Size = UDim2.new(1, -172, 1, -94), BackgroundTransparency = 1}, main)
-local pages = {}
-local function page(name)
-    local p = make("ScrollingFrame", {
-        Name = name, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-        BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.accent,
-        CanvasSize = UDim2.new(), Visible = false,
-    }, area)
-    local l = make("UIListLayout", {Padding = UDim.new(0, 9), SortOrder = Enum.SortOrder.LayoutOrder}, p)
-    make("UIPadding", {PaddingRight = UDim.new(0, 5), PaddingBottom = UDim.new(0, 8)}, p)
-    l:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        p.CanvasSize = UDim2.fromOffset(0, l.AbsoluteContentSize.Y + 10)
-    end)
-    pages[name] = p
+local nav = make("Frame",{Position=UDim2.fromOffset(10,62),Size=UDim2.new(0,91,1,-72),BackgroundColor3=C.panel,BorderSizePixel=0},main)
+corner(nav,11)
+local navLayout=make("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},nav)
+make("UIPadding",{PaddingTop=UDim.new(0,8),PaddingLeft=UDim.new(0,7),PaddingRight=UDim.new(0,7)},nav)
+local content=make("Frame",{Position=UDim2.fromOffset(110,62),Size=UDim2.new(1,-120,1,-72),BackgroundTransparency=1},main)
+local pages, navButtons={},{}
+local function makePage(name)
+    local p=make("ScrollingFrame",{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=2,ScrollBarImageColor3=C.accent,CanvasSize=UDim2.new(),Visible=false},content)
+    local layout=make("UIListLayout",{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder},p)
+    make("UIPadding",{PaddingBottom=UDim.new(0,5),PaddingRight=UDim.new(0,3)},p)
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() p.CanvasSize=UDim2.fromOffset(0,layout.AbsoluteContentSize.Y+8) end)
+    pages[name]=p
     return p
 end
-local toolsPage = page("Tools")
-local aimPage = page("Aim")
-local playersPage = page("Players")
+local pagePlayer=makePage("PLAYER")
+local pageVisual=makePage("VISUALS")
+local pageAim=makePage("AIM")
+local pageSettings=makePage("SETTINGS")
 
-local navButtons = {}
-local function navButton(name, glyph, order)
-    local b = make("TextButton", {
-        Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = C.panel,
-        Text = glyph .. "     " .. name, TextColor3 = C.muted,
-        TextSize = 11, Font = Enum.Font.GothamSemibold, AutoButtonColor = false,
-        LayoutOrder = order,
-    }, nav)
-    round(b, 9)
-    navButtons[name] = b
-    return b
-end
-local bTools = navButton("TOOLS", "⌘", 1)
-local bAim = navButton("AIM SETTINGS", "◎", 2)
-local bPlayers = navButton("PLAYERS", "♙", 3)
-
-local function show(name)
-    for n, p in pairs(pages) do p.Visible = n == name end
-    for n, b in pairs(navButtons) do
-        local active = n == name
-        tw(b, .15, {BackgroundColor3 = active and C.accentDark or C.panel, TextColor3 = active and C.white or C.muted})
+local function selectPage(name)
+    for n,p in pairs(pages) do p.Visible=(n==name) end
+    for n,b in pairs(navButtons) do
+        local active=n==name
+        tween(b,.12,{BackgroundColor3=active and C.accent2 or C.panel,TextColor3=active and C.text or C.muted})
     end
 end
-bTools.Activated:Connect(function() show("Tools") end)
-bAim.Activated:Connect(function() show("Aim") end)
-bPlayers.Activated:Connect(function() show("Players"); end)
-
-local function heading(parent, title, sub)
-    local f = make("Frame", {Size = UDim2.new(1, -4, 0, 44), BackgroundTransparency = 1}, parent)
-    label(f, title, 14, UDim2.new(), Enum.Font.GothamBold, C.white).Size = UDim2.new(1, 0, 0, 22)
-    label(f, sub, 9, UDim2.fromOffset(0, 23), Enum.Font.Gotham, C.muted).Size = UDim2.new(1, 0, 0, 15)
+local function navButton(name, icon, order)
+    local b=make("TextButton",{Size=UDim2.new(1,0,0,37),BackgroundColor3=C.panel,Text=icon.."  "..name,TextColor3=C.muted,TextSize=9,Font=Enum.Font.GothamBold,AutoButtonColor=false,LayoutOrder=order},nav)
+    corner(b,8); navButtons[name]=b
+    b.Activated:Connect(function() selectPage(name) end)
 end
-local function toggle(parent, title, desc, glyph, initial, callback)
-    local card = make("Frame", {Size = UDim2.new(1, -4, 0, 62), BackgroundColor3 = C.card, BorderSizePixel = 0}, parent)
-    round(card, 11); stroke(card, C.line, .55, 1)
-    local ico = make("Frame", {Position = UDim2.fromOffset(10, 11), Size = UDim2.fromOffset(39, 39), BackgroundColor3 = C.panel, BorderSizePixel = 0}, card)
-    round(ico, 10)
-    label(ico, glyph, 17, UDim2.new(), Enum.Font.GothamBold, C.accent, Enum.TextXAlignment.Center).Size = UDim2.fromScale(1, 1)
-    label(card, title, 11, UDim2.fromOffset(59, 12), Enum.Font.GothamBold, C.white).Size = UDim2.new(1, -120, 0, 18)
-    label(card, desc, 9, UDim2.fromOffset(59, 33), Enum.Font.Gotham, C.muted).Size = UDim2.new(1, -120, 0, 15)
-    local btn = make("TextButton", {AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -12, .5, 0), Size = UDim2.fromOffset(45, 25), BackgroundColor3 = initial and C.accentDark or C.panel, Text = "", AutoButtonColor = false}, card)
-    round(btn, 20)
-    local dot = make("Frame", {Position = initial and UDim2.new(1, -21, 0, 4) or UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(17, 17), BackgroundColor3 = C.white, BorderSizePixel = 0}, btn)
-    round(dot, 20)
-    local value = initial
+navButton("PLAYER","◇",1); navButton("VISUALS","◈",2); navButton("AIM","◎",3); navButton("SETTINGS","⚙",4)
+
+local function heading(parent,title,subtitle)
+    local h=make("Frame",{Size=UDim2.new(1,-3,0,35),BackgroundTransparency=1},parent)
+    local a=text(h,title,12,C.text,Enum.Font.GothamBold); a.Size=UDim2.new(1,0,0,17)
+    local b=text(h,subtitle,8,C.muted); b.Position=UDim2.fromOffset(0,18); b.Size=UDim2.new(1,0,0,13)
+end
+local function toggle(parent,title,desc,initial,callback)
+    local row=make("Frame",{Size=UDim2.new(1,-3,0,52),BackgroundColor3=C.card,BorderSizePixel=0},parent)
+    corner(row,9); outline(row,.55)
+    local t=text(row,title,10,C.text,Enum.Font.GothamSemibold); t.Position=UDim2.fromOffset(10,7); t.Size=UDim2.new(1,-68,0,16)
+    local d=text(row,desc,8,C.muted); d.Position=UDim2.fromOffset(10,25); d.Size=UDim2.new(1,-68,0,14)
+    local button=make("TextButton",{AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-9,.5,0),Size=UDim2.fromOffset(39,22),BackgroundColor3=initial and C.accent2 or C.panel,Text="",AutoButtonColor=false},row)
+    corner(button,20)
+    local dot=make("Frame",{Position=initial and UDim2.new(1,-18,0,3) or UDim2.fromOffset(3,3),Size=UDim2.fromOffset(16,16),BackgroundColor3=C.text,BorderSizePixel=0},button); corner(dot,20)
+    local value=initial
     local function set(v)
-        value = v
-        tw(btn, .16, {BackgroundColor3 = v and C.accentDark or C.panel})
-        tw(dot, .16, {Position = v and UDim2.new(1, -21, 0, 4) or UDim2.fromOffset(4, 4)})
+        value=v
+        tween(button,.13,{BackgroundColor3=v and C.accent2 or C.panel})
+        tween(dot,.13,{Position=v and UDim2.new(1,-18,0,3) or UDim2.fromOffset(3,3)})
         callback(v)
     end
-    btn.Activated:Connect(function() set(not value) end)
+    button.Activated:Connect(function() set(not value) end)
     return set
 end
-
-heading(toolsPage, "DEVELOPER TOOLS", "Local utilities for your own Roblox experience")
-toggle(toolsPage, "Speed Boost", "Set your test character speed to 24", "➤", false, function(on)
-    cfg.speed = on
-    local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-    if h then h.WalkSpeed = on and 24 or normalSpeed end
-end)
-toggle(toolsPage, "Player ESP", "Highlight other players in your private test", "◉", false, function(on)
-    cfg.esp = on
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= player and plr.Character then
-            if on then
-                if not highlights[plr] then
-                    local hi = Instance.new("Highlight")
-                    hi.Name = "RostislavTestHighlight"
-                    hi.FillColor = C.accent
-                    hi.OutlineColor = C.white
-                    hi.FillTransparency = .78
-                    hi.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                    hi.Adornee = plr.Character
-                    hi.Parent = gui
-                    highlights[plr] = hi
-                else
-                    highlights[plr].Adornee = plr.Character
-                end
-            elseif highlights[plr] then
-                highlights[plr]:Destroy()
-                highlights[plr] = nil
-            end
-        end
+local function slider(parent,title,minV,maxV,start,suffix,callback)
+    local row=make("Frame",{Size=UDim2.new(1,-3,0,57),BackgroundColor3=C.card,BorderSizePixel=0},parent)
+    corner(row,9); outline(row,.55)
+    local val=text(row,title.."  ·  "..start..suffix,9,C.text,Enum.Font.GothamSemibold)
+    val.Position=UDim2.fromOffset(10,6); val.Size=UDim2.new(1,-20,0,16)
+    local bar=make("Frame",{Position=UDim2.fromOffset(10,35),Size=UDim2.new(1,-20,0,5),BackgroundColor3=C.panel,BorderSizePixel=0},row); corner(bar,8)
+    local alpha=(start-minV)/(maxV-minV)
+    local fill=make("Frame",{Size=UDim2.new(alpha,0,1,0),BackgroundColor3=C.accent,BorderSizePixel=0},bar); corner(fill,8)
+    local knob=make("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(alpha,0,.5,0),Size=UDim2.fromOffset(11,11),BackgroundColor3=C.text,BorderSizePixel=0},bar); corner(knob,9)
+    local dragging=false
+    local function update(x)
+        local a=math.clamp((x-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1)
+        local n=math.floor(minV+(maxV-minV)*a+.5)
+        a=(n-minV)/(maxV-minV)
+        fill.Size=UDim2.new(a,0,1,0); knob.Position=UDim2.new(a,0,.5,0)
+        val.Text=title.."  ·  "..n..suffix; callback(n)
     end
-end)
-heading(aimPage, "AIM ASSIST", "NPC training only — add the AimDummy tag in Studio")
-toggle(aimPage, "Enable Aim Assist", "Smoothly track a tagged training NPC", "⌖", false, function(on) cfg.aim = on end)
-
-local function slider(parent, title, minVal, maxVal, initial, suffix, callback)
-    local card = make("Frame", {Size = UDim2.new(1, -4, 0, 65), BackgroundColor3 = C.card, BorderSizePixel = 0}, parent)
-    round(card, 11); stroke(card, C.line, .55, 1)
-    local valueText = label(card, title .. "  •  " .. tostring(initial) .. suffix, 10, UDim2.fromOffset(12, 9), Enum.Font.GothamSemibold, C.white)
-    valueText.Size = UDim2.new(1, -24, 0, 17)
-    local bar = make("Frame", {Position = UDim2.fromOffset(12, 39), Size = UDim2.new(1, -24, 0, 6), BackgroundColor3 = C.panel, BorderSizePixel = 0}, card)
-    round(bar, 8)
-    local fill = make("Frame", {Size = UDim2.new((initial-minVal)/(maxVal-minVal), 0, 1, 0), BackgroundColor3 = C.accent, BorderSizePixel = 0}, bar)
-    round(fill, 8)
-    local knob = make("Frame", {AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new((initial-minVal)/(maxVal-minVal), 0, .5, 0), Size = UDim2.fromOffset(13, 13), BackgroundColor3 = C.white, BorderSizePixel = 0}, bar)
-    round(knob, 20)
-    local dragging = false
-    local function setFromX(x)
-        local alpha = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-        local val = math.floor(minVal + (maxVal-minVal)*alpha + .5)
-        local a = (val-minVal)/(maxVal-minVal)
-        fill.Size = UDim2.new(a, 0, 1, 0)
-        knob.Position = UDim2.new(a, 0, .5, 0)
-        valueText.Text = title .. "  •  " .. tostring(val) .. suffix
-        callback(val)
-    end
-    bar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true; setFromX(input.Position.X)
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then setFromX(input.Position.X) end
-    end)
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
-    end)
+    bar.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=true; update(i.Position.X) end end)
+    UserInputService.InputChanged:Connect(function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then update(i.Position.X) end end)
+    UserInputService.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=false end end)
 end
 
-slider(aimPage, "FOV RADIUS", 60, 360, cfg.fov, " px", function(v)
-    cfg.fov = v
-    fovCircle.Size = UDim2.fromOffset(v*2, v*2)
+heading(pagePlayer,"PLAYER","Local testing controls for this experience")
+toggle(pagePlayer,"Speed setting","Set your test WalkSpeed",false,function(on)
+    cfg.speed=on
+    local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.WalkSpeed=on and cfg.speedValue or normalSpeed end
 end)
-slider(aimPage, "SMOOTHNESS", 5, 40, math.floor(cfg.smooth*100), "%", function(v) cfg.smooth = v/100 end)
-slider(aimPage, "MAX DISTANCE", 50, 1000, cfg.maxDistance, " studs", function(v) cfg.maxDistance = v end)
-
-local circleToggle
-circleToggle = toggle(aimPage, "Show FOV Circle", "Show or hide the on-screen radius ring", "◯", true, function(on)
-    fovCircle.Visible = on
+slider(pagePlayer,"TEST SPEED",16,24,cfg.speedValue,"",function(v)
+    cfg.speedValue=v
+    if cfg.speed then local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if hum then hum.WalkSpeed=v end end
 end)
-
-heading(playersPage, "PLAYERS", "Refreshes automatically when players join or leave")
-local listFrame = make("Frame", {Size = UDim2.new(1, -4, 0, 1), BackgroundTransparency = 1}, playersPage)
-local listLayout = make("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, listFrame)
-local function refreshPlayers()
-    for _, child in ipairs(listFrame:GetChildren()) do if child:IsA("Frame") then child:Destroy() end end
-    for _, plr in ipairs(Players:GetPlayers()) do
-        local row = make("Frame", {Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = C.card, BorderSizePixel = 0}, listFrame)
-        round(row, 9)
-        label(row, (plr == player and "YOU  /  " or "PLAYER  /  ") .. plr.DisplayName .. "  @" .. plr.Name, 10, UDim2.fromOffset(11, 0), Enum.Font.GothamMedium, C.white).Size = UDim2.new(1, -20, 1, 0)
+heading(pageVisual,"VISUALS","Private experience debugging")
+toggle(pageVisual,"Player highlights","Highlight other players in this test",false,function(on)
+    cfg.esp=on
+    for _,plr in ipairs(Players:GetPlayers()) do
+        if plr~=player and plr.Character then
+            if on then
+                local hi=highlights[plr]
+                if not hi then hi=Instance.new("Highlight"); hi.Name="RostislavDebugHighlight"; hi.FillColor=C.accent; hi.OutlineColor=C.text; hi.FillTransparency=.8; hi.Parent=gui; highlights[plr]=hi end
+                hi.Adornee=plr.Character
+            elseif highlights[plr] then highlights[plr]:Destroy(); highlights[plr]=nil end
+        end
     end
-    task.defer(function() listFrame.Size = UDim2.new(1, -4, 0, listLayout.AbsoluteContentSize.Y) end)
+end)
+local fovCircle=make("Frame",{Name="TrainingFOV",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(cfg.radius*2,cfg.radius*2),BackgroundTransparency=1,Visible=true,ZIndex=2},gui)
+corner(fovCircle,1000)
+make("UIStroke",{Color=C.accent,Thickness=1.4,Transparency=.2},fovCircle)
+heading(pageAim,"AIM TRAINING","Targets NPCs tagged AimDummy only")
+toggle(pageAim,"Aim assist","Camera tracking for tagged training NPCs",false,function(on) cfg.aim=on end)
+toggle(pageAim,"FOV ring","Show training radius",true,function(on) cfg.fov=on; fovCircle.Visible=on end)
+slider(pageAim,"RADIUS",60,300,cfg.radius," px",function(v) cfg.radius=v; fovCircle.Size=UDim2.fromOffset(v*2,v*2) end)
+slider(pageAim,"SMOOTHING",5,40,cfg.smooth,"%",function(v) cfg.smooth=v end)
+slider(pageAim,"MAX RANGE",50,800,cfg.maxDistance," studs",function(v) cfg.maxDistance=v end)
+heading(pageSettings,"SETTINGS","Panel and runtime information")
+local info=make("Frame",{Size=UDim2.new(1,-3,0,54),BackgroundColor3=C.card,BorderSizePixel=0},pageSettings); corner(info,9)
+local infoText=text(info,"V3.0  ·  CLIENT PANEL\nAim target filter: CollectionService tag AimDummy",8,C.muted)
+infoText.Position=UDim2.fromOffset(10,5); infoText.Size=UDim2.new(1,-18,1,-10); infoText.TextYAlignment=Enum.TextYAlignment.Center
+
+local function refreshPlayers()
+    for _,obj in ipairs(pageSettings:GetChildren()) do if obj.Name=="PlayerRow" then obj:Destroy() end end
+    for _,plr in ipairs(Players:GetPlayers()) do
+        local r=make("Frame",{Name="PlayerRow",Size=UDim2.new(1,-3,0,30),BackgroundColor3=C.card,BorderSizePixel=0},pageSettings); corner(r,7)
+        local l=text(r,(plr==player and "YOU  ·  " or "PLAYER  ·  ")..plr.DisplayName.."  @"..plr.Name,8,C.text)
+        l.Position=UDim2.fromOffset(9,0); l.Size=UDim2.new(1,-15,1,0)
+    end
 end
 refreshPlayers()
 Players.PlayerAdded:Connect(refreshPlayers)
 Players.PlayerRemoving:Connect(function(plr)
-    if highlights[plr] then highlights[plr]:Destroy(); highlights[plr] = nil end
+    if highlights[plr] then highlights[plr]:Destroy(); highlights[plr]=nil end
     refreshPlayers()
 end)
-
 player.CharacterAdded:Connect(function(char)
-    local hum = char:WaitForChild("Humanoid", 8)
-    if hum and cfg.speed then hum.WalkSpeed = 24 end
+    local hum=char:WaitForChild("Humanoid",8)
+    if hum and cfg.speed then hum.WalkSpeed=cfg.speedValue end
     task.wait(.2)
-    if cfg.esp then
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= player and plr.Character and highlights[plr] then highlights[plr].Adornee = plr.Character end
-        end
-    end
+    if cfg.esp then for plr,hi in pairs(highlights) do if plr.Character then hi.Adornee=plr.Character end end end
 end)
 
 local function nearestDummy()
-    local cam = Workspace.CurrentCamera
+    local cam=Workspace.CurrentCamera
+    local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
     if not cam then return nil end
-    local best, bestPixels = nil, cfg.fov
-    local center = cam.ViewportSize / 2
-    local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-    for _, model in ipairs(CollectionService:GetTagged("AimDummy")) do
+    local center=cam.ViewportSize/2
+    local best,bestPixels=nil,cfg.radius
+    for _,model in ipairs(CollectionService:GetTagged("AimDummy")) do
         if model:IsA("Model") then
-            local hum = model:FindFirstChildOfClass("Humanoid")
-            local part = model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart")
-            if hum and hum.Health > 0 and part and part:IsA("BasePart") then
-                local withinWorldRange = not myRoot or (part.Position - myRoot.Position).Magnitude <= cfg.maxDistance
-                local point, visible = cam:WorldToViewportPoint(part.Position)
-                if withinWorldRange and visible then
-                    local pixels = (Vector2.new(point.X, point.Y) - center).Magnitude
-                    if pixels <= bestPixels then bestPixels, best = pixels, part end
+            local hum=model:FindFirstChildOfClass("Humanoid")
+            local part=model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart")
+            if hum and hum.Health>0 and part and part:IsA("BasePart") then
+                local inRange=not root or (part.Position-root.Position).Magnitude<=cfg.maxDistance
+                local point,visible=cam:WorldToViewportPoint(part.Position)
+                if inRange and visible then
+                    local pixels=(Vector2.new(point.X,point.Y)-center).Magnitude
+                    if pixels<bestPixels then bestPixels=pixels; best=part end
                 end
             end
         end
     end
     return best
 end
-
-local renderConnection = RunService.RenderStepped:Connect(function()
+local renderConn=RunService.RenderStepped:Connect(function()
     if not alive or not cfg.aim then return end
-    local cam = Workspace.CurrentCamera
-    local target = nearestDummy()
-    if cam and target then
-        cam.CFrame = cam.CFrame:Lerp(CFrame.lookAt(cam.CFrame.Position, target.Position), cfg.smooth)
-    end
+    local cam=Workspace.CurrentCamera
+    local target=nearestDummy()
+    if cam and target then cam.CFrame=cam.CFrame:Lerp(CFrame.lookAt(cam.CFrame.Position,target.Position),cfg.smooth/100) end
 end)
 
-local minimized = false
+local minimized=false
 minBtn.Activated:Connect(function()
-    minimized = not minimized
-    nav.Visible = not minimized
-    area.Visible = not minimized
-    tw(main, .22, {Size = UDim2.fromOffset(520, minimized and 66 or 430)})
-    minBtn.Text = minimized and "+" or "—"
+    minimized=not minimized
+    nav.Visible=not minimized; content.Visible=not minimized
+    tween(main,.18,{Size=UDim2.fromOffset(360,minimized and 52 or 310)})
+    minBtn.Text=minimized and "+" or "–"
 end)
-closeBtn.Activated:Connect(function()
-    alive = false
-    renderConnection:Disconnect()
-    for _, hi in pairs(highlights) do hi:Destroy() end
-    tw(main, .18, {Size = UDim2.fromOffset(0, 0)})
-    task.delay(.2, function() gui:Destroy() end)
-end)
+local function cleanup()
+    alive=false
+    renderConn:Disconnect()
+    for _,hi in pairs(highlights) do hi:Destroy() end
+    gui:Destroy()
+end
+closeBtn.Activated:Connect(cleanup)
 
--- Drag by header; works with mouse and touch.
-local dragging, dragStart, startPos = false, nil, nil
-top.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging, dragStart, startPos = true, input.Position, main.Position
+local dragging,dragStart,startPos=false,nil,nil
+top.InputBegan:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+        dragging=true; dragStart=i.Position; startPos=main.Position
     end
 end)
-UserInputService.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-        local delta = input.Position - dragStart
-        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+UserInputService.InputChanged:Connect(function(i)
+    if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+        local d=i.Position-dragStart
+        main.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y)
     end
 end)
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
+UserInputService.InputEnded:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=false end
 end)
-
-show("Tools")
-main.Size = UDim2.fromOffset(490, 400)
-tw(main, .3, {Size = UDim2.fromOffset(520, 430)}, Enum.EasingStyle.Back)
+selectPage("PLAYER")
