@@ -21,7 +21,14 @@ tg?.ready(); tg?.expand();
 
 /* Mandatory first-visit agreement gate */
 const TERMS_VERSION='2026-12-20-age-choice-v3';
-const termsOverlay=$('#yxTerms'),termsSwipe=$('#yxTermsSwipe');
+const termsOverlay=$('#yxTerms'),termsSwipe=$('#yxTermsSwipe'),terms18=$('#yxTerms18'),terms18Notice=$('#yxTerms18Notice');
+if(terms18){
+  terms18.addEventListener('click',event=>{
+    event.preventDefault();
+    event.stopPropagation();
+    if(terms18Notice){terms18Notice.hidden=false;terms18.setAttribute('aria-expanded','true');}
+  });
+}
 const lockedSurfaces=[document.querySelector('.app-shell'),document.querySelector('.mobile-nav')].filter(Boolean);
 let termsAccepted=false;
 try{termsAccepted=localStorage.getItem('yupikx-terms-version')===TERMS_VERSION}catch{}
@@ -195,10 +202,3 @@ $('#sortSelect').addEventListener('change',()=>renderCatalog());
 if(window.gsap){gsap.from('.hero-copy>*',{y:18,opacity:0,duration:.7,stagger:.1,ease:'power3.out'});gsap.to('.hero-mascot',{y:-7,duration:3.2,yoyo:true,repeat:-1,ease:'sine.inOut'})}
 load();
 
-document.addEventListener('click',e=>{
-  const button=e.target?.closest?.('#yxTerms18');
-  if(!button)return;
-  e.preventDefault();
-  e.stopPropagation();
-  toast('Для режима 18+ нужна отдельная проверка возраста. Одного нажатия недостаточно.');
-},true);
