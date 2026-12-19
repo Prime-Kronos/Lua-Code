@@ -81,6 +81,7 @@ async function initDb() {
       last_seen_at TIMESTAMPTZ DEFAULT NOW()
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS age16_confirmed_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS age18_verified_at TIMESTAMPTZ;
     CREATE TABLE IF NOT EXISTS series (
       id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, slug TEXT UNIQUE NOT NULL,
       description TEXT DEFAULT '', poster_url TEXT DEFAULT '', banner_url TEXT DEFAULT '',
@@ -232,6 +233,17 @@ async function hasAge16Access(userId) {
   const q = await pool.query('SELECT age16_confirmed_at IS NOT NULL AS allowed FROM users WHERE telegram_id=$1', [userId]);
   return !!q.rows[0]?.allowed;
 }
+async function hasAge18Access(userId) {
+  if (!userId) return false;
+  const q = await pool.query('SELECT age18_verified_at IS NOT NULL AS allowed FROM users WHERE telegram_id=$1', [userId]);
+  return !!q.rows[0]?.allowed;
+}
+async function hasCatalogAgeAccess(userId, minAge) {
+  const age = Number(minAge || 0);
+  if (age >= 18) return hasAge18Access(userId);
+  if (age >= 16) return hasAge16Access(userId) || hasAge18Access(userId);
+  return true;
+}
 async function getBotContent(key) {
   const result = await pool.query('SELECT setting_value FROM bot_content_settings WHERE setting_key=$1', [key]);
   return result.rows[0]?.setting_value ?? BOT_CONTENT_DEFAULTS[key] ?? '';
@@ -275,8 +287,7 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
     WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW()) AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
-  if (Number(ep.min_age || 0) >= 18) throw new Error('Материалы 18+ закрыты: подтверждение возраста через независимый сервис пока не подключено.');
-  if (Number(ep.min_age || 0) >= 16 && !(await hasAge16Access(userId))) throw new Error('Для просмотра этого сериала необходимо подтвердить возраст 16+.');
+  if (!(await hasCatalogAgeAccess(userId, ep.min_age))) throw new Error(Number(ep.min_age || 0) >= 18 ? 'Для просмотра материалов 18+ требуется подтверждённый возраст 18+.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.');
   const caption = fillBotContent(await getBotContent('video_caption'), { series: ep.series_title, number: ep.episode_number, title: ep.title });
   const sent = await bot.api.sendVideo(chatId, ep.telegram_file_id, {
     caption, protect_content: true, supports_streaming: true,
@@ -611,8 +622,9 @@ app.get('/api/catalog', async (req, res) => {
   }
 
   const age16Allowed = webUser?.id ? await hasAge16Access(webUser.id) : false;
+  const age18Allowed = webUser?.id ? await hasAge18Access(webUser.id) : false;
   const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age < 18 AND (min_age < 16 OR $1::boolean) ORDER BY title', [age16Allowed]),
+    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age < 18 OR $1::boolean ORDER BY title', [age18Allowed]),
     pool.query(`SELECT s.*, c.title AS catalog_title,COALESCE(c.min_age,0) AS min_age,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
       COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
@@ -620,9 +632,9 @@ app.get('/api/catalog', async (req, res) => {
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
-      WHERE s.slug=ANY($1::text[]) AND COALESCE(c.min_age,0)<18 AND (COALESCE(c.min_age,0)<16 OR $2::boolean)
+      WHERE s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND ($2::boolean OR $3::boolean)) OR (COALESCE(c.min_age,0)>=18 AND $3::boolean))
       GROUP BY s.id,c.id
-      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed])
+      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed, age18Allowed])
   ]);
   return res.json({ series: series.rows, catalogs: catalogs.rows });
 });
@@ -648,8 +660,7 @@ app.get('/api/series/:slug', async (req, res) => {
   }
   const q = await pool.query('SELECT s.*,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1 AND s.slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
-  if (Number(q.rows[0].min_age || 0) >= 18) return res.status(403).json({error:'Материалы 18+ закрыты: подтверждение возраста через независимый сервис пока не подключено.'});
-  if (Number(q.rows[0].min_age || 0) >= 16 && !(webUser?.id && await hasAge16Access(webUser.id))) return res.status(403).json({error:'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
+  if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Для просмотра материалов 18+ требуется подтверждённый возраст 18+.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
   const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
     FROM episodes e JOIN seasons s ON s.id=e.season_id
@@ -686,8 +697,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
     const ep = found.rows[0];
     const ageGate=await client.query('SELECT COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1',[episodeId]);
-    if(Number(ageGate.rows[0]?.min_age||0)>=18){await client.query('ROLLBACK');return res.status(403).json({error:'Материалы 18+ закрыты: подтверждение возраста через независимый сервис пока не подключено.'});}
-    if(Number(ageGate.rows[0]?.min_age||0)>=16 && !(await hasAge16Access(user.id))){await client.query('ROLLBACK');return res.status(403).json({error:'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});}
+    if(!(await hasCatalogAgeAccess(user.id, ageGate.rows[0]?.min_age))){await client.query('ROLLBACK');return res.status(403).json({error:Number(ageGate.rows[0]?.min_age||0)>=18?'Для просмотра материалов 18+ требуется подтверждённый возраст 18+.':'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});}
     const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
     if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
     if (!ep.telegram_file_id && ep.source_url) { await client.query('COMMIT'); return res.json({ok:true,external:true,url:ep.source_url,message:'Открываем официальный просмотр на Yupikx.'}); }
@@ -711,7 +721,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
 app.get('/api/episodes/:id/stream', async (req, res) => {
   const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).end('Not found');
-  if (Number(q.rows[0].min_age || 0) >= 16) return res.status(403).end('Для просмотра материала 16+ откройте серию через Telegram-бота после подтверждения возраста.');
+  if (Number(q.rows[0].min_age || 0) >= 16) return res.status(403).end('Материалы 16+ и 18+ доступны только через Telegram-бота после проверки соответствующего возраста.');
   const row = q.rows[0];
   if (row.source_key && b2 && B2_BUCKET) {
     try {
