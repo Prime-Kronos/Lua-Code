@@ -750,7 +750,7 @@ app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
   const id = Number(req.params.seriesId);
   const allowed = await pool.query('SELECT COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
   if(!allowed.rowCount)return res.status(403).json({error:'Этот материал недоступен.'});
-  if(Number(allowed.rows[0].min_age||0)>=16 && !(await hasAge16Access(u.id)))return res.status(403).json({error:'Для избранного этого материала необходимо подтвердить возраст 16+.'});
+  if(!(await hasCatalogAgeAccess(u.id, allowed.rows[0].min_age)))return res.status(403).json({error:Number(allowed.rows[0].min_age||0)>=18?'Для избранного материалов 18+ требуется подтверждённый возраст 18+.':'Для избранного этого материала необходимо подтвердить возраст 16+.'});
   const exists = await pool.query('SELECT 1 FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   if (exists.rowCount) await pool.query('DELETE FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   else await pool.query('INSERT INTO favorites(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [u.id, id]);
@@ -759,7 +759,8 @@ app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
 app.get('/api/favorites', telegramAuth, async (req, res) => {
   await saveUser(req.telegramUser);
   const age16Allowed=await hasAge16Access(req.telegramUser.id);
-  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE f.user_id=$1 AND s.slug=ANY($2::text[]) AND (COALESCE(c.min_age,0)=0 OR (COALESCE(c.min_age,0)<=16 AND $3::boolean)) ORDER BY f.created_at DESC`, [req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS],age16Allowed]);
+  const age18Allowed=await hasAge18Access(req.telegramUser.id);
+  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE f.user_id=$1 AND s.slug=ANY($2::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND ($3::boolean OR $4::boolean)) OR (COALESCE(c.min_age,0)>=18 AND $4::boolean)) ORDER BY f.created_at DESC`, [req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS],age16Allowed,age18Allowed]);
   res.json({ series: q.rows });
 });
 app.get('/api/admin/admins', adminAuth, async (_req,res) => {
