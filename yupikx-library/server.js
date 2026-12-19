@@ -611,8 +611,8 @@ app.get('/api/catalog', async (req, res) => {
 
   const age16Allowed = webUser?.id ? await hasAge16Access(webUser.id) : false;
   const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs WHERE min_age=0 OR (min_age<=16 AND $1::boolean) ORDER BY title',[age16Allowed]),
-    pool.query(`SELECT s.*, c.title AS catalog_title,
+    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age=0 OR (min_age<=16 AND $1::boolean) ORDER BY title',[age16Allowed]),
+    pool.query(`SELECT s.*, c.title AS catalog_title,COALESCE(c.min_age,0) AS min_age,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
       COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
         FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
@@ -735,8 +735,9 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
 app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
   const u = req.telegramUser; await saveUser(u);
   const id = Number(req.params.seriesId);
-  const allowed = await pool.query('SELECT 1 FROM series WHERE id=$1 AND slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
+  const allowed = await pool.query('SELECT COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
   if(!allowed.rowCount)return res.status(403).json({error:'Этот материал недоступен.'});
+  if(Number(allowed.rows[0].min_age||0)>=16 && !(await hasAge16Access(u.id)))return res.status(403).json({error:'Для избранного этого материала необходимо подтвердить возраст 16+.'});
   const exists = await pool.query('SELECT 1 FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   if (exists.rowCount) await pool.query('DELETE FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   else await pool.query('INSERT INTO favorites(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [u.id, id]);
@@ -744,7 +745,8 @@ app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
 });
 app.get('/api/favorites', telegramAuth, async (req, res) => {
   await saveUser(req.telegramUser);
-  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id WHERE f.user_id=$1 AND s.slug=ANY($2::text[]) ORDER BY f.created_at DESC`, [req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS]]);
+  const age16Allowed=await hasAge16Access(req.telegramUser.id);
+  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE f.user_id=$1 AND s.slug=ANY($2::text[]) AND (COALESCE(c.min_age,0)=0 OR (COALESCE(c.min_age,0)<=16 AND $3::boolean)) ORDER BY f.created_at DESC`, [req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS],age16Allowed]);
   res.json({ series: q.rows });
 });
 app.get('/api/admin/admins', adminAuth, async (_req,res) => {
