@@ -20,15 +20,8 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 tg?.ready(); tg?.expand();
 
 /* Mandatory first-visit agreement gate */
-const TERMS_VERSION='2026-12-20-age-choice-v4';
-const termsOverlay=$('#yxTerms'),termsSwipe=$('#yxTermsSwipe'),terms18=$('#yxTerms18'),terms18Notice=$('#yxTerms18Notice');
-if(terms18){
-  terms18.addEventListener('click',event=>{
-    event.preventDefault();
-    event.stopPropagation();
-    if(terms18Notice){terms18Notice.hidden=false;terms18.setAttribute('aria-expanded','true');}
-  });
-}
+const TERMS_VERSION='2026-12-20-age-choice-v5';
+const termsOverlay=$('#yxTerms'),termsSwipe=$('#yxTermsSwipe');
 const lockedSurfaces=[document.querySelector('.app-shell'),document.querySelector('.mobile-nav')].filter(Boolean);
 let termsAccepted=false;
 try{termsAccepted=localStorage.getItem('yupikx-terms-version')===TERMS_VERSION}catch{}
