@@ -20,7 +20,7 @@ const AGE_16_ALLOWED_SLUGS = new Set([
   'jujutsu-kaisen','death-note-2006','solo-leveling','horimiya',
   'tsukimichi-moonlit-fantasy','tonikaku-kawaii','tonikaku-kawaii-high-school-days',
   'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph',
-  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland','avengers-doomsday','coraline','harry-potter'
+  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland','avengers-doomsday','coraline','harry-potter','the-mentalist'
 ]);
 
 const pool = new Pool({
@@ -80,6 +80,7 @@ async function initDb() {
       last_name TEXT, photo_url TEXT, created_at TIMESTAMPTZ DEFAULT NOW(),
       last_seen_at TIMESTAMPTZ DEFAULT NOW()
     );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS age16_confirmed_at TIMESTAMPTZ;
     CREATE TABLE IF NOT EXISTS series (
       id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, slug TEXT UNIQUE NOT NULL,
       description TEXT DEFAULT '', poster_url TEXT DEFAULT '', banner_url TEXT DEFAULT '',
@@ -226,6 +227,11 @@ const BOT_CONTENT_DEFAULTS = {
   button_channel: '📢 Официальный канал', button_subscribe: '📢 Подписаться на канал',
   button_check: '↻ Проверить подписку', button_chat: '💬 Чат Yupikx'
 };
+async function hasAge16Access(userId) {
+  if (!userId) return false;
+  const q = await pool.query('SELECT age16_confirmed_at IS NOT NULL AS allowed FROM users WHERE telegram_id=$1', [userId]);
+  return !!q.rows[0]?.allowed;
+}
 async function getBotContent(key) {
   const result = await pool.query('SELECT setting_value FROM bot_content_settings WHERE setting_key=$1', [key]);
   return result.rows[0]?.setting_value ?? BOT_CONTENT_DEFAULTS[key] ?? '';
@@ -264,11 +270,12 @@ async function buildEpisodeKeyboard(episodeId) {
 }
 async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null) {
   const q = await pool.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.message_ttl_minutes,
-      s.title AS series_title
-    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+      s.title AS series_title,COALESCE(c.min_age,0) AS min_age
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id
     WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW()) AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
+  if (Number(ep.min_age || 0) >= 16 && !(await hasAge16Access(userId))) throw new Error('Для просмотра этого сериала необходимо подтвердить возраст 16+.');
   const caption = fillBotContent(await getBotContent('video_caption'), { series: ep.series_title, number: ep.episode_number, title: ep.title });
   const sent = await bot.api.sendVideo(chatId, ep.telegram_file_id, {
     caption, protect_content: true, supports_streaming: true,
@@ -568,6 +575,12 @@ app.get('/api/health', async (_req, res) => {
   try { await pool.query('SELECT 1'); res.json({ ok: true, service: 'yupikx-library' }); }
   catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
 });
+app.post('/api/age-confirm', telegramAuth, async (req,res) => {
+  if (req.body?.confirmed !== true) return res.status(400).json({error:'Подтверждение возраста не получено.'});
+  await saveUser(req.telegramUser);
+  await pool.query('UPDATE users SET age16_confirmed_at=COALESCE(age16_confirmed_at,NOW()) WHERE telegram_id=$1',[req.telegramUser.id]);
+  return res.json({ok:true,confirmed:true});
+});
 app.get('/api/catalog', async (req, res) => {
   const webUser = verifyTelegramInitData(req.headers['x-telegram-init-data']);
   const cfg = await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
@@ -596,8 +609,9 @@ app.get('/api/catalog', async (req, res) => {
     }
   }
 
+  const age16Allowed = webUser?.id ? await hasAge16Access(webUser.id) : false;
   const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs WHERE min_age < 18 ORDER BY title'),
+    pool.query('SELECT id,title,description,badge_label,badge_color FROM catalogs WHERE min_age=0 OR (min_age<=16 AND $1::boolean) ORDER BY title',[age16Allowed]),
     pool.query(`SELECT s.*, c.title AS catalog_title,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
       COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
@@ -605,9 +619,9 @@ app.get('/api/catalog', async (req, res) => {
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
-      WHERE s.slug=ANY($1::text[])
+      WHERE s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)=0 OR (COALESCE(c.min_age,0)<=16 AND $2::boolean))
       GROUP BY s.id,c.id
-      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS]])
+      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS],age16Allowed])
   ]);
   return res.json({ series: series.rows, catalogs: catalogs.rows });
 });
@@ -631,8 +645,9 @@ app.get('/api/series/:slug', async (req, res) => {
       return res.status(503).json({ error: 'Не удалось проверить подписку на @ShriftoGrammer. Попробуйте позже.' });
     }
   }
-  const q = await pool.query('SELECT * FROM series WHERE slug=$1 AND slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
+  const q = await pool.query('SELECT s.*,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1 AND s.slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
+  if (Number(q.rows[0].min_age || 0) >= 16 && !(webUser?.id && await hasAge16Access(webUser.id))) return res.status(403).json({error:'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
   const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
     FROM episodes e JOIN seasons s ON s.id=e.season_id
@@ -668,6 +683,8 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
       WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
     const ep = found.rows[0];
+    const ageGate=await client.query('SELECT COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1',[episodeId]);
+    if(Number(ageGate.rows[0]?.min_age||0)>=16 && !(await hasAge16Access(user.id))){await client.query('ROLLBACK');return res.status(403).json({error:'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});}
     const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
     if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
     if (!ep.telegram_file_id && ep.source_url) { await client.query('COMMIT'); return res.json({ok:true,external:true,url:ep.source_url,message:'Открываем официальный просмотр на Yupikx.'}); }
@@ -689,8 +706,9 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
   } finally { client.release(); }
 });
 app.get('/api/episodes/:id/stream', async (req, res) => {
-  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
+  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).end('Not found');
+  if (Number(q.rows[0].min_age || 0) >= 16) return res.status(403).end('Для просмотра материала 16+ откройте серию через Telegram-бота после подтверждения возраста.');
   const row = q.rows[0];
   if (row.source_key && b2 && B2_BUCKET) {
     try {
