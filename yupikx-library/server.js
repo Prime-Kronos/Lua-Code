@@ -609,9 +609,8 @@ app.get('/api/catalog', async (req, res) => {
     }
   }
 
-  const age16Allowed = webUser?.id ? await hasAge16Access(webUser.id) : false;
   const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age=0 OR (min_age<=16 AND $1::boolean) ORDER BY title',[age16Allowed]),
+    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs ORDER BY title'),
     pool.query(`SELECT s.*, c.title AS catalog_title,COALESCE(c.min_age,0) AS min_age,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
       COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
@@ -619,9 +618,9 @@ app.get('/api/catalog', async (req, res) => {
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
-      WHERE s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)=0 OR (COALESCE(c.min_age,0)<=16 AND $2::boolean))
+      WHERE s.slug=ANY($1::text[])
       GROUP BY s.id,c.id
-      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS],age16Allowed])
+      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS]])
   ]);
   return res.json({ series: series.rows, catalogs: catalogs.rows });
 });
