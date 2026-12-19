@@ -14,7 +14,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 DATABASE_URL = os.getenv("DATABASE_URL")
-ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
+ADMIN_USERNAMES = {x.strip().lstrip("@").casefold() for x in os.getenv("ADMIN_USERNAMES", "").split(",") if x.strip()}
 ROUND_SECONDS = max(5, min(120, int(os.getenv("ROUND_SECONDS", "20"))))
 POINTS = {"easy": 10, "medium": 20, "hard": 30, "expert": 50}
 pool = None
@@ -225,7 +225,7 @@ async def add_audio(message: Message):
     await add_question_from_reply(message, "music")
 
 async def add_question_from_reply(message: Message, mode: str):
-    if not message.from_user or message.from_user.id not in ADMIN_IDS:
+    if not message.from_user or not message.from_user.username or message.from_user.username.casefold() not in ADMIN_USERNAMES:
         await message.answer("Команда доступна только администраторам бота.")
         return
     if not message.reply_to_message:
