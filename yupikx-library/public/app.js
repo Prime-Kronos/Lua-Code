@@ -20,7 +20,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 tg?.ready(); tg?.expand();
 
 /* Mandatory first-visit agreement gate */
-const TERMS_VERSION='2026-12-19-age16-server-v2';
+const TERMS_VERSION='2026-12-20-age-choice-v3';
 const termsOverlay=$('#yxTerms'),termsSwipe=$('#yxTermsSwipe');
 const lockedSurfaces=[document.querySelector('.app-shell'),document.querySelector('.mobile-nav')].filter(Boolean);
 let termsAccepted=false;
@@ -194,3 +194,11 @@ $('#searchInput').addEventListener('input',e=>{const q=e.target.value.toLowerCas
 $('#sortSelect').addEventListener('change',()=>renderCatalog());
 if(window.gsap){gsap.from('.hero-copy>*',{y:18,opacity:0,duration:.7,stagger:.1,ease:'power3.out'});gsap.to('.hero-mascot',{y:-7,duration:3.2,yoyo:true,repeat:-1,ease:'sine.inOut'})}
 load();
+
+document.addEventListener('click',e=>{
+  const button=e.target?.closest?.('#yxTerms18');
+  if(!button)return;
+  e.preventDefault();
+  e.stopPropagation();
+  toast('Для режима 18+ нужна отдельная проверка возраста. Одного нажатия недостаточно.');
+},true);
