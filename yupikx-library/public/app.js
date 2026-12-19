@@ -20,7 +20,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 tg?.ready(); tg?.expand();
 
 /* Mandatory first-visit agreement gate */
-const TERMS_VERSION='2026-12-12-age16-v1';
+const TERMS_VERSION='2026-12-19-age16-server-v2';
 const termsOverlay=$('#yxTerms'),termsSwipe=$('#yxTermsSwipe');
 const lockedSurfaces=[document.querySelector('.app-shell'),document.querySelector('.mobile-nav')].filter(Boolean);
 let termsAccepted=false;
@@ -33,19 +33,28 @@ function setLibraryLocked(locked){
 setLibraryLocked(!termsAccepted);
 if(termsAccepted&&termsOverlay)termsOverlay.remove();
 let yupikxConsentHandled=false;
-const acceptYupikxTerms=()=>{
+const acceptYupikxTerms=async()=>{
   if(yupikxConsentHandled)return;
   const button=$('#yxTermsSwipe');
   if(!button)return;
   yupikxConsentHandled=true;
   button.disabled=true;
-  button.innerHTML='<span>Согласие принято ✓</span>';
-  button.style.opacity='.82';
-  try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
-  setTimeout(()=>{
-    showView('home');
-    playYupikxCrackTransition();
-  },180);
+  button.innerHTML='<span>Проверяем подтверждение…</span>';
+  try{
+    await api('/api/age-confirm',{method:'POST',body:JSON.stringify({confirmed:true})});
+    button.innerHTML='<span>Согласие принято ✓</span>';
+    button.style.opacity='.82';
+    try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
+    setTimeout(()=>{
+      showView('home');
+      playYupikxCrackTransition();
+    },180);
+  }catch(error){
+    yupikxConsentHandled=false;
+    button.disabled=false;
+    button.innerHTML='<span>Подтвердить возраст 16+</span>';
+    toast(error.message||'Откройте библиотеку через Telegram и попробуйте снова.');
+  }
 };
 document.addEventListener('click',e=>{
   const button=e.target?.closest?.('#yxTermsSwipe');
@@ -120,7 +129,7 @@ function playYupikxCrackTransition(){
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 function poster(s){return s.poster_url?'<img loading="lazy" src="'+escapeHtml(s.poster_url)+'" alt="Постер '+escapeHtml(s.title||'')+'">':'<div class="poster-placeholder">Y</div>'}
 function escapeHtml(v=''){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function card(s){const tag=s.catalog_badge_label?'<span class="catalog-card-tag tag-'+escapeHtml(s.catalog_badge_color||'gold')+'">'+escapeHtml(s.catalog_badge_label)+'</span>':'';return '<article class="series-card" data-id="'+s.id+'"><div class="poster">'+poster(s)+'<span class="poster-badge">'+escapeHtml(s.status||'КОЛЛЕКЦИЯ').toUpperCase()+'</span>'+tag+'<button class="favorite-btn" data-fav="'+s.id+'" aria-label="Добавить в избранное">'+icon('heart')+'</button></div><div class="card-meta"><h3>'+escapeHtml(s.title)+'</h3><p>'+[s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join('  /  ')+'</p></div></article>'}
+function card(s){const tag=s.catalog_badge_label?'<span class="catalog-card-tag tag-'+escapeHtml(s.catalog_badge_color||'gold')+'">'+escapeHtml(s.catalog_badge_label)+'</span>':'';const ageTag=Number(s.min_age||0)>=16?'<span class="catalog-card-tag tag-red">16+</span>':'';return '<article class="series-card" data-id="'+s.id+'"><div class="poster">'+poster(s)+'<span class="poster-badge">'+escapeHtml(s.status||'КОЛЛЕКЦИЯ').toUpperCase()+'</span>'+ageTag+tag+'<button class="favorite-btn" data-fav="'+s.id+'" aria-label="Добавить в избранное">'+icon('heart')+'</button></div><div class="card-meta"><h3>'+escapeHtml(s.title)+'</h3><p>'+[s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join('  /  ')+'</p></div></article>'}
 async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData,...opts.headers}});if(!r.ok){let e={};try{e=await r.json()}catch{}const err=new Error(e.error||'Не удалось выполнить запрос');err.status=r.status;err.payload=e;throw err}return r.json()}
 async function load(){try{const data=await api('/api/catalog');allSeries=data.series||[];allCatalogs=data.catalogs||[];render();document.documentElement.dataset.libraryReady='true'}catch(e){if(e.status===403&&e.payload?.open_bot){tg?.close();return}const m=e.message||'Не удалось загрузить библиотеку.';const ch=m.match(/@([a-zA-Z0-9_]{5,32})/);$('#featuredGrid').innerHTML=e.message.includes('подпишитесь на канал')?'<div class="empty-state"><h2>🔒 Нужна подписка</h2><p>'+escapeHtml(m)+'</p><a class="primary-btn" href="https://t.me/'+(ch?ch[1]:'Yupikex_tg')+'" target="_blank" rel="noopener">Подписаться на канал</a><button type="button" onclick="location.reload()">Проверить подписку</button></div>':'<div class="empty-state">Не удалось загрузить библиотеку. '+escapeHtml(m)+' <button type="button" onclick="location.reload()">Повторить</button></div>';console.error('Yupikx catalog load failed:',e)}}
 function render(){const librarySeries=allSeries;const featured=librarySeries.filter(s=>s.featured).concat(librarySeries.filter(s=>!s.featured)).slice(0,4);$('#featuredGrid').innerHTML=featured.length?featured.map(card).join(''):'<div class="empty-state">Скоро здесь появятся первые истории. Загляните немного позже!</div>';$('#latestGrid').innerHTML=librarySeries.slice(0,5).map(card).join('');renderCategoryFilters();renderCatalog();animate()}
