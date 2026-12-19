@@ -275,6 +275,7 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
     WHERE e.id=$1 AND e.published=true AND (e.release_at IS NULL OR e.release_at<=NOW()) AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
+  if (Number(ep.min_age || 0) >= 18) throw new Error('Материалы 18+ закрыты: подтверждение возраста через независимый сервис пока не подключено.');
   if (Number(ep.min_age || 0) >= 16 && !(await hasAge16Access(userId))) throw new Error('Для просмотра этого сериала необходимо подтвердить возраст 16+.');
   const caption = fillBotContent(await getBotContent('video_caption'), { series: ep.series_title, number: ep.episode_number, title: ep.title });
   const sent = await bot.api.sendVideo(chatId, ep.telegram_file_id, {
@@ -609,8 +610,9 @@ app.get('/api/catalog', async (req, res) => {
     }
   }
 
+  const age16Allowed = webUser?.id ? await hasAge16Access(webUser.id) : false;
   const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs ORDER BY title'),
+    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age < 18 AND (min_age < 16 OR $1::boolean) ORDER BY title', [age16Allowed]),
     pool.query(`SELECT s.*, c.title AS catalog_title,COALESCE(c.min_age,0) AS min_age,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
       COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
@@ -618,9 +620,9 @@ app.get('/api/catalog', async (req, res) => {
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
-      WHERE s.slug=ANY($1::text[])
+      WHERE s.slug=ANY($1::text[]) AND COALESCE(c.min_age,0)<18 AND (COALESCE(c.min_age,0)<16 OR $2::boolean)
       GROUP BY s.id,c.id
-      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS]])
+      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed])
   ]);
   return res.json({ series: series.rows, catalogs: catalogs.rows });
 });
@@ -646,6 +648,7 @@ app.get('/api/series/:slug', async (req, res) => {
   }
   const q = await pool.query('SELECT s.*,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1 AND s.slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
+  if (Number(q.rows[0].min_age || 0) >= 18) return res.status(403).json({error:'Материалы 18+ закрыты: подтверждение возраста через независимый сервис пока не подключено.'});
   if (Number(q.rows[0].min_age || 0) >= 16 && !(webUser?.id && await hasAge16Access(webUser.id))) return res.status(403).json({error:'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
   const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
@@ -683,6 +686,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
     const ep = found.rows[0];
     const ageGate=await client.query('SELECT COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1',[episodeId]);
+    if(Number(ageGate.rows[0]?.min_age||0)>=18){await client.query('ROLLBACK');return res.status(403).json({error:'Материалы 18+ закрыты: подтверждение возраста через независимый сервис пока не подключено.'});}
     if(Number(ageGate.rows[0]?.min_age||0)>=16 && !(await hasAge16Access(user.id))){await client.query('ROLLBACK');return res.status(403).json({error:'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});}
     const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
     if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
