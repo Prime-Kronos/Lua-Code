@@ -625,9 +625,9 @@ app.get('/api/catalog', async (req, res) => {
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
-      WHERE s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND ($2::boolean OR $3::boolean)) OR (COALESCE(c.min_age,0)>=18 AND $3::boolean))
+      WHERE s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $2::boolean))
       GROUP BY s.id,c.id
-      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed, age18Allowed])
+      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed])
   ]);
   return res.json({ series: series.rows, catalogs: catalogs.rows });
 });
@@ -653,7 +653,7 @@ app.get('/api/series/:slug', async (req, res) => {
   }
   const q = await pool.query('SELECT s.*,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1 AND s.slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
-  if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Для просмотра материалов 18+ требуется подтверждённый возраст 18+.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
+  if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
   const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
     FROM episodes e JOIN seasons s ON s.id=e.season_id
@@ -690,7 +690,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
     const ep = found.rows[0];
     const ageGate=await client.query('SELECT COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1',[episodeId]);
-    if(!(await hasCatalogAgeAccess(user.id, ageGate.rows[0]?.min_age))){await client.query('ROLLBACK');return res.status(403).json({error:Number(ageGate.rows[0]?.min_age||0)>=18?'Для просмотра материалов 18+ требуется подтверждённый возраст 18+.':'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});}
+    if(!(await hasCatalogAgeAccess(user.id, ageGate.rows[0]?.min_age))){await client.query('ROLLBACK');return res.status(403).json({error:Number(ageGate.rows[0]?.min_age||0)>=18?'Этот материал недоступен.':'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});}
     const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
     if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
     if (!ep.telegram_file_id && ep.source_url) { await client.query('COMMIT'); return res.json({ok:true,external:true,url:ep.source_url,message:'Открываем официальный просмотр на Yupikx.'}); }
@@ -743,7 +743,7 @@ app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
   const id = Number(req.params.seriesId);
   const allowed = await pool.query('SELECT COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
   if(!allowed.rowCount)return res.status(403).json({error:'Этот материал недоступен.'});
-  if(!(await hasCatalogAgeAccess(u.id, allowed.rows[0].min_age)))return res.status(403).json({error:Number(allowed.rows[0].min_age||0)>=18?'Для избранного материалов 18+ требуется подтверждённый возраст 18+.':'Для избранного этого материала необходимо подтвердить возраст 16+.'});
+  if(!(await hasCatalogAgeAccess(u.id, allowed.rows[0].min_age)))return res.status(403).json({error:Number(allowed.rows[0].min_age||0)>=18?'Этот материал недоступен.':'Для избранного этого материала необходимо подтвердить возраст 16+.'});
   const exists = await pool.query('SELECT 1 FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   if (exists.rowCount) await pool.query('DELETE FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
   else await pool.query('INSERT INTO favorites(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [u.id, id]);
