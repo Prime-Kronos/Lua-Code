@@ -35,6 +35,7 @@ const pool = new Pool({
 pool.on('error', error => console.error('Neon pool idle client error:', error.message));
 let catalogCache = { expiresAt: 0, payload: null };
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
+let startupReady = Promise.resolve();
 const B2_BUCKET = process.env.B2_BUCKET_NAME || '';
 const B2_REGION = process.env.B2_REGION || '';
 const B2_ENDPOINT = process.env.B2_ENDPOINT || (B2_REGION ? `https://s3.${B2_REGION}.backblazeb2.com` : '');
@@ -574,7 +575,15 @@ async function subscriptionState(userId){
 }
 
 if (bot) {
-  app.post('/telegram/webhook', webhookCallback(bot, 'express'));
+  app.post('/telegram/webhook', async (req, res, next) => {
+    try {
+      await startupReady;
+      return webhookCallback(bot, 'express')(req, res, next);
+    } catch (error) {
+      console.error('Telegram webhook startup wait failed:', error);
+      if (!res.headersSent) res.status(503).send('Yupikx is starting. Please retry.');
+    }
+  });
 }
 
 app.get('/api/health', async (_req, res) => {
@@ -940,7 +949,7 @@ app.get('*', (req, res, next) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-initDb().then(async () => {
+startupReady = initDb().then(async () => {
   syncYupikxLadybugSeason6().then(x=>console.log('Yupikx catalog sync',x)).catch(e=>console.error('Yupikx catalog sync failed',e.message));
   setInterval(()=>syncYupikxLadybugSeason6().catch(e=>console.error('Yupikx catalog sync failed',e.message)),43200000).unref();
   if (bot) {
@@ -956,16 +965,18 @@ initDb().then(async () => {
     setInterval(runBroadcasts,1500).unref();runBroadcasts();
     // Automatic deletion of delivered episode messages is disabled globally.
   }
-  httpServer.listen(PORT, async () => {
-    console.log('Yupikx Library listening on ' + PORT);
-    if (bot) {
-      try {
-        const webhookUrl = new URL('/telegram/webhook', APP_URL || 'https://yupikx-library.onrender.com').toString();
-        await bot.api.setWebhook(webhookUrl);
-        console.log('Telegram webhook configured: ' + webhookUrl);
-      } catch (error) {
-        console.error('Telegram webhook setup failed:', error);
-      }
+}).then(async () => {
+  if (bot) {
+    try {
+      const webhookUrl = new URL('/telegram/webhook', APP_URL || 'https://yupikx-library.onrender.com').toString();
+      await bot.api.setWebhook(webhookUrl);
+      console.log('Telegram webhook configured: ' + webhookUrl);
+    } catch (error) {
+      console.error('Telegram webhook setup failed:', error);
     }
-  });
+  }
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
+
+httpServer.listen(PORT, () => {
+  console.log('Yupikx Library listening on ' + PORT + ' (database initialization may still be running).');
+});
