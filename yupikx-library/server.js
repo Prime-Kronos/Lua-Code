@@ -36,6 +36,7 @@ pool.on('error', error => console.error('Neon pool idle client error:', error.me
 let catalogCache = { expiresAt: 0, payload: null };
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
 let startupReady = Promise.resolve();
+let startupIsReady = false;
 const B2_BUCKET = process.env.B2_BUCKET_NAME || '';
 const B2_REGION = process.env.B2_REGION || '';
 const B2_ENDPOINT = process.env.B2_ENDPOINT || (B2_REGION ? `https://s3.${B2_REGION}.backblazeb2.com` : '');
@@ -575,14 +576,21 @@ async function subscriptionState(userId){
 }
 
 if (bot) {
-  app.post('/telegram/webhook', async (req, res, next) => {
-    try {
-      await startupReady;
-      return webhookCallback(bot, 'express')(req, res, next);
-    } catch (error) {
-      console.error('Telegram webhook startup wait failed:', error);
-      if (!res.headersSent) res.status(503).send('Yupikx is starting. Please retry.');
+  const handleTelegramWebhook = webhookCallback(bot, 'express');
+  app.post('/telegram/webhook', (req, res, next) => {
+    // Do not hold Telegram's webhook connection open while Neon initializes.
+    // A quick 503 makes Telegram retry the update after the service is ready.
+    if (!startupIsReady) {
+      console.log('Telegram webhook received during startup; asking Telegram to retry.');
+      return res.status(503).send('Yupikx is starting. Please retry.');
     }
+    const update = req.body || {};
+    const updateType = update.message ? (update.message.text ? 'message:text' : 'message:media')
+      : update.callback_query ? 'callback_query'
+      : update.inline_query ? 'inline_query'
+      : 'other';
+    console.log('Telegram webhook update received:', updateType);
+    return handleTelegramWebhook(req, res, next);
   });
 }
 
@@ -973,8 +981,11 @@ startupReady = initDb().then(async () => {
       console.log('Telegram webhook configured: ' + webhookUrl);
     } catch (error) {
       console.error('Telegram webhook setup failed:', error);
+      throw error;
     }
   }
+  startupIsReady = true;
+  console.log('Yupikx startup complete; Telegram webhook is ready.');
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
 
 httpServer.listen(PORT, () => {
