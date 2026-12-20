@@ -57,34 +57,34 @@ if(termsAccepted&&termsOverlay)termsOverlay.remove();
 let yupikxConsentHandled=false;
 const acceptYupikxTerms=async(button)=>{
   if(yupikxConsentHandled||!button)return;
-  const webApp=window.Telegram?.WebApp;
-  const currentInitData=webApp?.initData||initData;
-  if(!currentInitData){
-    toast('Откройте библиотеку именно через кнопку в Telegram-боте @YupikxLibary_bot.');
-    return;
-  }
   yupikxConsentHandled=true;
   button.disabled=true;
   button.setAttribute('aria-busy','true');
   button.innerHTML='<span>Проверяем подтверждение…</span>';
+  const currentInitData=window.Telegram?.WebApp?.initData||initData;
+  if(!currentInitData){
+    yupikxConsentHandled=false;
+    button.disabled=false;
+    button.removeAttribute('aria-busy');
+    button.innerHTML='<span>Мне 16+ · Принимаю условия</span>';
+    toast('Не получены данные Telegram. Закройте Mini App и откройте её кнопкой в @YupikxLibary_bot.');
+    return;
+  }
   try{
-    await api('/api/age-confirm',{method:'POST',body:JSON.stringify({confirmed:true})});
+    await api('/api/age-confirm',{method:'POST',headers:{'X-Telegram-Init-Data':currentInitData},body:JSON.stringify({confirmed:true})});
     try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
     button.innerHTML='<span>Согласие принято ✓</span>';
     button.style.opacity='.82';
-    setTimeout(()=>{
-      showView('home');
-      playYupikxCrackTransition();
-    },180);
+    setTimeout(()=>{showView('home');playYupikxCrackTransition()},180);
   }catch(error){
     yupikxConsentHandled=false;
     button.disabled=false;
     button.removeAttribute('aria-busy');
     button.innerHTML='<span>Мне 16+ · Принимаю условия</span>';
     const message=error.status===401
-      ?'Telegram не передал данные входа. Закройте Mini App и откройте его заново через бота.'
+      ?'Telegram не подтвердил вход. Полностью закройте Mini App и снова откройте через бота.'
       :error.status>=500
-        ?'Сервер временно не ответил. Нажмите кнопку ещё раз через несколько секунд.'
+        ?'Сервер временно не ответил. Попробуйте ещё раз.'
         :(error.message||'Не удалось принять условия. Попробуйте ещё раз.');
     toast(message);
     console.error('Yupikx age confirmation failed:',error);
