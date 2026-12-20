@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261221-consent-button-fix-v3">
+  <link rel="stylesheet" href="/styles.css?v=20261221-consent-inline-v5">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261221-consent-button-fix-v4"></script>
+  <script defer src="/app.js?v=20261221-consent-inline-v5"></script>
 </head>
 <body>
   <div class="yx-terms-overlay" id="yxTerms" role="dialog" aria-modal="true" aria-labelledby="yxTermsTitle">
@@ -64,7 +64,7 @@
           <b style="font-size:15px;line-height:1.3;color:#f7f1ec;font-weight:750">Выберите возрастную категорию</b>
           
         </div>
-        <button id="yxTermsSwipe" type="button" aria-label="Мне 16+, принимаю условия" style="appearance:none;-webkit-appearance:none;display:flex;align-items:center;justify-content:center;gap:11px;width:100%;min-height:58px;margin:10px 0 4px;padding:0 22px;border:0;border-radius:16px;background:linear-gradient(110deg,#f05248,#c72e39);color:#fff;font-family:inherit;font-size:15px;font-weight:800;letter-spacing:.01em;box-shadow:0 9px 24px rgba(220,62,66,.24);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">
+        <button id="yxTermsSwipe" type="button" onclick="window.yxAcceptTerms(this)" aria-label="Мне 16+, принимаю условия" style="appearance:none;-webkit-appearance:none;display:flex;align-items:center;justify-content:center;gap:11px;width:100%;min-height:58px;margin:10px 0 4px;padding:0 22px;border:0;border-radius:16px;background:linear-gradient(110deg,#f05248,#c72e39);color:#fff;font-family:inherit;font-size:15px;font-weight:800;letter-spacing:.01em;box-shadow:0 9px 24px rgba(220,62,66,.24);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">
           <svg viewBox="0 0 24 24" aria-hidden="true" style="width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round"><path d="m5 12 4.2 4.2L19 6.8"/></svg>
           <span>Мне 16+ · Принимаю условия</span>
         </button>
@@ -185,5 +185,35 @@
   </div>
   <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button><button data-view="profile"><span data-icon="shield"></span>Профиль</button></nav>
   <div class="toast" id="toast"></div>
-</body>
+
+  <script>
+    window.yxAcceptTerms = async function(button) {
+      if (!button || button.dataset.busy === '1') return;
+      button.dataset.busy = '1';
+      button.disabled = true;
+      button.textContent = 'Проверяем подтверждение…';
+      try {
+        const initData = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
+        if (!initData) throw new Error('Откройте Mini App через кнопку в Telegram-боте @YupikxLibary_bot.');
+        const response = await fetch('/api/age-confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
+          body: JSON.stringify({ confirmed: true })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.ok !== true) throw new Error(data.error || 'Не удалось сохранить подтверждение. Попробуйте ещё раз.');
+        try { localStorage.setItem('yupikx-terms-version', '2026-12-20-age-choice-v5'); } catch (_) {}
+        button.textContent = 'Согласие принято ✓';
+        location.reload();
+      } catch (error) {
+        button.dataset.busy = '0';
+        button.disabled = false;
+        button.textContent = 'Мне 16+ · Принимаю условия';
+        const toast = document.getElementById('toast');
+        if (toast) { toast.textContent = error.message || 'Ошибка подтверждения'; toast.classList.add('show'); }
+        else alert(error.message || 'Ошибка подтверждения');
+      }
+    };
+  </script>
+\n</body>
 </html>
