@@ -605,10 +605,17 @@ app.get('/api/health', async (_req, res) => {
   catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
 });
 app.post('/api/age-confirm', telegramAuth, async (req,res) => {
-  if (req.body?.confirmed !== true) return res.status(400).json({error:'Подтверждение возраста не получено.'});
-  await saveUser(req.telegramUser);
-  await pool.query('UPDATE users SET age16_confirmed_at=COALESCE(age16_confirmed_at,NOW()) WHERE telegram_id=$1',[req.telegramUser.id]);
-  return res.json({ok:true,confirmed:true});
+  if (req.body?.confirmed !== true) return res.status(400).json({error:'Подтверждение не получено.'});
+  try {
+    await saveUser(req.telegramUser);
+    const result=await pool.query('UPDATE users SET age16_confirmed_at=COALESCE(age16_confirmed_at,NOW()) WHERE telegram_id=$1 RETURNING age16_confirmed_at',[req.telegramUser.id]);
+    if(!result.rowCount) return res.status(500).json({error:'Не удалось сохранить подтверждение. Попробуйте ещё раз.'});
+    console.log('Age 16+ confirmation saved for Telegram user:',req.telegramUser.id);
+    return res.json({ok:true,confirmed:true,saved:true});
+  } catch(error) {
+    console.error('Age 16+ confirmation error:',error);
+    return res.status(503).json({error:'Не удалось сохранить подтверждение. Попробуйте ещё раз через несколько секунд.'});
+  }
 });
 app.get('/api/catalog', async (req, res) => {
   const webUser = verifyTelegramInitData(req.headers['x-telegram-init-data']);
