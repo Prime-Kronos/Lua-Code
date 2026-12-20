@@ -55,18 +55,23 @@ function setLibraryLocked(locked){
 setLibraryLocked(!termsAccepted);
 if(termsAccepted&&termsOverlay)termsOverlay.remove();
 let yupikxConsentHandled=false;
-const acceptYupikxTerms=async()=>{
-  if(yupikxConsentHandled)return;
-  const button=$('#yxTermsSwipe');
-  if(!button)return;
+const acceptYupikxTerms=async(button)=>{
+  if(yupikxConsentHandled||!button)return;
+  const webApp=window.Telegram?.WebApp;
+  const currentInitData=webApp?.initData||initData;
+  if(!currentInitData){
+    toast('Откройте библиотеку именно через кнопку в Telegram-боте @YupikxLibary_bot.');
+    return;
+  }
   yupikxConsentHandled=true;
   button.disabled=true;
+  button.setAttribute('aria-busy','true');
   button.innerHTML='<span>Проверяем подтверждение…</span>';
   try{
     await api('/api/age-confirm',{method:'POST',body:JSON.stringify({confirmed:true})});
+    try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
     button.innerHTML='<span>Согласие принято ✓</span>';
     button.style.opacity='.82';
-    try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
     setTimeout(()=>{
       showView('home');
       playYupikxCrackTransition();
@@ -74,18 +79,30 @@ const acceptYupikxTerms=async()=>{
   }catch(error){
     yupikxConsentHandled=false;
     button.disabled=false;
-    button.innerHTML='<span>Подтвердить возраст 16+</span>';
-    toast(error.status===401?'Откройте библиотеку через кнопку в Telegram-боте @YupikxLibary_bot и нажмите ещё раз.':(error.message||'Не удалось принять условия. Попробуйте ещё раз.'));
+    button.removeAttribute('aria-busy');
+    button.innerHTML='<span>Мне 16+ · Принимаю условия</span>';
+    const message=error.status===401
+      ?'Telegram не передал данные входа. Закройте Mini App и откройте его заново через бота.'
+      :error.status>=500
+        ?'Сервер временно не ответил. Нажмите кнопку ещё раз через несколько секунд.'
+        :(error.message||'Не удалось принять условия. Попробуйте ещё раз.');
+    toast(message);
+    console.error('Yupikx age confirmation failed:',error);
   }
 };
-document.addEventListener('click',e=>{
-  const button=e.target?.closest?.('#yxTermsSwipe');
-  if(button){e.preventDefault();e.stopPropagation();acceptYupikxTerms();}
-},true);
-document.addEventListener('pointerup',e=>{
-  const button=e.target?.closest?.('#yxTermsSwipe');
-  if(button&&e.pointerType==='touch')acceptYupikxTerms();
-},true);
+if(termsSwipe){
+  termsSwipe.addEventListener('click',event=>{
+    event.preventDefault();
+    event.stopPropagation();
+    acceptYupikxTerms(termsSwipe);
+  });
+  termsSwipe.addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' '){
+      event.preventDefault();
+      acceptYupikxTerms(termsSwipe);
+    }
+  });
+}
 
 function playYupikxCrackTransition(){
   const overlay=$('#yxTerms');
