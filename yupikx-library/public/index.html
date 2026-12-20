@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261212-js-syntax-fixed-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261221-cinema-v1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261220-no-18-mode-v6"></script>
+  <script defer src="/app.js?v=20261221-cinema-v1"></script>
 </head>
 <body>
   <div class="yx-terms-overlay" id="yxTerms" role="dialog" aria-modal="true" aria-labelledby="yxTermsTitle">
@@ -94,6 +94,7 @@
       <button class="nav-item active" data-view="home"><span class="ico" data-icon="home"></span>Главная</button>
       <button class="nav-item" data-view="catalog"><span class="ico" data-icon="grid"></span>Каталог</button>
       <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>Избранное</button>
+      <button class="nav-item" data-view="history"><span class="ico" data-icon="clock"></span>История просмотров</button>
       <div class="side-bottom">
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
@@ -153,6 +154,8 @@
 
         <div class="section-head"><div><div class="eyebrow muted">ВЫБОР РЕДАКЦИИ</div><h2>Популярные <em>истории</em></h2></div><button class="text-btn" data-goto="catalog">Весь каталог <span>↗</span></button></div>
         <div class="series-grid" id="featuredGrid"><div class="empty-state">Загружаем библиотеку…</div></div>
+        <div class="section-head continue-head"><div><div class="eyebrow muted">ТВОЯ ЛЕНТА</div><h2>Продолжить <em>просмотр</em></h2></div><button class="text-btn" data-goto="history">Вся история <span>↗</span></button></div>
+        <div class="series-grid compact-grid" id="continueGrid"><div class="empty-state">Открытые истории появятся здесь.</div></div>
         <div class="section-head latest-head"><div><div class="eyebrow muted">СВЕЖИЕ ОБНОВЛЕНИЯ</div><h2>Недавно <em>добавлено</em></h2></div></div>
         <div class="series-grid compact-grid" id="latestGrid"></div>
       </section>
@@ -167,12 +170,16 @@
         <div class="page-intro"><div class="eyebrow muted">YOUR PERSONAL LIST</div><h1>Моё <em>избранное</em></h1><p>Сохраняй любимые истории, чтобы быстро находить их снова.</p></div>
         <div class="series-grid" id="favoritesGrid"></div>
       </section>
+      <section id="historyView" class="view hidden">
+        <div class="page-intro"><div class="eyebrow muted">YOUR WATCH HISTORY</div><h1>История <em>просмотров</em></h1><p>Недавно открытые фильмы и сериалы на этом устройстве.</p></div>
+        <div class="series-grid" id="historyGrid"></div>
+      </section>
 
       <section id="detailView" class="view hidden"><button class="back-btn" id="backBtn">← Вернуться в библиотеку</button><div id="detailContent"></div></section>
       <footer class="footer"><span>ЮПИКС<span>.</span> LIBRARY</span><span>СОБРАНО ДЛЯ ЛЮБИТЕЛЕЙ ИСТОРИЙ <b>✦</b></span></footer>
     </main>
   </div>
-  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button></nav>
+  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
   <div class="toast" id="toast"></div>
 </body>
 </html>
