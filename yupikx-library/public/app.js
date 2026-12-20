@@ -166,6 +166,7 @@ async function openSeries(id){
         (items.length?items.map(ep=>'<div class="episode-row"><span class="episode-number">'+String(ep.episode_number).padStart(2,'0')+'</span><div class="episode-info"><b>'+escapeHtml(ep.title)+'</b><div class="muted">Серия '+ep.episode_number+'</div></div><button data-request-episode="'+ep.id+'" data-external="'+(ep.source_url&&!ep.telegram_file_id?'true':'false')+'" data-release-at="'+(ep.release_at||'')+'">'+icon('send')+' <span class="episode-button-label">'+(ep.source_url&&!ep.telegram_file_id?'Смотреть на Disney+':'Получить видео')+'</span></button></div>').join(''):'<div class="empty-state">В этом сезоне пока нет опубликованных серий.</div>')+'</div></details>';
     }).join('');
     $('#detailContent').innerHTML=hero+officialPromo+intro+(seasonHtml|| (x.slug==='avengers-doomsday'?'<div class="empty-state">Полный фильм пока не размещён. Здесь доступен официальный трейлер и информация о премьере.</div>':'<div class="empty-state">Серии пока не добавлены.</div>'));
+    bindCards();
     if(episodeCountdownInterval)clearInterval(episodeCountdownInterval);
     const updateEpisodeTimers=()=>document.querySelectorAll('[data-request-episode]').forEach(btn=>{
       const label=btn.querySelector('.episode-button-label');if(!label||btn.dataset.locked==='sent')return;
