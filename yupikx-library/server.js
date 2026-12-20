@@ -186,7 +186,7 @@ function verifyTelegramInitData(initData) {
   if (!hash) return null;
   params.delete('hash');
   const dataCheck = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
-  const secret = crypto.createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
+  const secret = crypto.createHmac('sha256', BOT_TOKEN).update('WebAppData').digest();
   const calculated = crypto.createHmac('sha256', secret).update(dataCheck).digest('hex');
   const a = Buffer.from(calculated, 'hex'), b = Buffer.from(hash, 'hex');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
