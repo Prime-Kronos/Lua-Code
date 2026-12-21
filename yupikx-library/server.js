@@ -1007,8 +1007,9 @@ startupReady = initDb().then(async () => {
       await bot.api.setWebhook(webhookUrl);
       console.log('Telegram webhook configured: ' + webhookUrl);
     } catch (error) {
-      console.error('Telegram webhook setup failed:', error);
-      throw error;
+      // Keep the Mini App/API online if Telegram's API has a temporary timeout.
+      // The existing webhook configuration is not cleared by a failed setWebhook call.
+      console.error('Telegram webhook setup failed; keeping the web service online:', error);
     }
   }
   // Drain every update received while Render was waking up before marking
