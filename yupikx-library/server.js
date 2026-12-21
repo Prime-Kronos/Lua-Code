@@ -1027,6 +1027,10 @@ startupReady = initDb().then(async () => {
 }).then(async () => {
   if (bot) {
     try {
+      // Initialize grammY before any queued webhook update can be handled.
+      // handleUpdate() requires botInfo, which is populated by bot.init().
+      await bot.init();
+      console.log('Telegram bot initialized:', bot.botInfo.username);
       const webhookUrl = new URL('/telegram/webhook', APP_URL || 'https://yupikx-library.onrender.com').toString();
       await bot.api.setWebhook(webhookUrl);
       console.log('Telegram webhook configured: ' + webhookUrl);
