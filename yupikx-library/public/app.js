@@ -91,19 +91,33 @@ const acceptYupikxTerms=async(button)=>{
     console.error('Yupikx age confirmation failed:',error);
   }
 };
+// Capture the confirmation action at document level so mobile WebViews and
+// nested SVG/span taps cannot swallow the button interaction.
 if(termsSwipe){
+  termsSwipe.type='button';
+  termsSwipe.disabled=false;
+  termsSwipe.style.pointerEvents='auto';
+  termsSwipe.style.position='relative';
+  termsSwipe.style.zIndex='100011';
   termsSwipe.addEventListener('click',event=>{
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     acceptYupikxTerms(termsSwipe);
-  });
+  },true);
   termsSwipe.addEventListener('keydown',event=>{
     if(event.key==='Enter'||event.key===' '){
       event.preventDefault();
       acceptYupikxTerms(termsSwipe);
     }
-  });
+  },true);
 }
+document.addEventListener('click',event=>{
+  const button=event.target?.closest?.('#yxTermsSwipe');
+  if(!button)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  acceptYupikxTerms(button);
+},true);
 
 function playYupikxCrackTransition(){
   const overlay=$('#yxTerms');
