@@ -37,6 +37,8 @@ let catalogCache = { expiresAt: 0, payload: null };
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
 let startupReady = Promise.resolve();
 let startupIsReady = false;
+const pendingTelegramUpdates = [];
+const pendingTelegramUpdateIds = new Set();
 const B2_BUCKET = process.env.B2_BUCKET_NAME || '';
 const B2_REGION = process.env.B2_REGION || '';
 const B2_ENDPOINT = process.env.B2_ENDPOINT || (B2_REGION ? `https://s3.${B2_REGION}.backblazeb2.com` : '');
@@ -584,17 +586,29 @@ async function subscriptionState(userId){
 if (bot) {
   const handleTelegramWebhook = webhookCallback(bot, 'express');
   app.post('/telegram/webhook', (req, res, next) => {
-    // Do not hold Telegram's webhook connection open while Neon initializes.
-    // A quick 503 makes Telegram retry the update after the service is ready.
-    if (!startupIsReady) {
-      console.log('Telegram webhook received during startup; asking Telegram to retry.');
-      return res.status(503).send('Yupikx is starting. Please retry.');
-    }
     const update = req.body || {};
     const updateType = update.message ? (update.message.text ? 'message:text' : 'message:media')
       : update.callback_query ? 'callback_query'
       : update.inline_query ? 'inline_query'
       : 'other';
+
+    // Render Free can wake this process from sleep on Telegram's POST.
+    // Acknowledge and queue updates while Neon and the bot finish startup,
+    // instead of returning 503 and relying on Telegram's retry schedule.
+    if (!startupIsReady) {
+      const updateId = update.update_id;
+      if (updateId == null || !pendingTelegramUpdateIds.has(updateId)) {
+        if (pendingTelegramUpdates.length >= 100) {
+          console.warn('Telegram startup queue is full; asking Telegram to retry.');
+          return res.status(503).send('Yupikx is starting. Please retry.');
+        }
+        pendingTelegramUpdates.push(update);
+        if (updateId != null) pendingTelegramUpdateIds.add(updateId);
+      }
+      console.log('Telegram webhook update queued during startup:', updateType);
+      return res.status(200).send('Queued for startup.');
+    }
+
     console.log('Telegram webhook update received:', updateType);
     return handleTelegramWebhook(req, res, next);
   });
@@ -995,6 +1009,20 @@ startupReady = initDb().then(async () => {
     } catch (error) {
       console.error('Telegram webhook setup failed:', error);
       throw error;
+    }
+  }
+  // Drain every update received while Render was waking up before marking
+  // the webhook ready. Updates are processed in Telegram's delivery order.
+  while (pendingTelegramUpdates.length) {
+    const batch = pendingTelegramUpdates.splice(0, pendingTelegramUpdates.length);
+    for (const update of batch) {
+      try {
+        await bot.handleUpdate(update);
+      } catch (error) {
+        console.error('Queued Telegram update failed:', error.description || error.message);
+      } finally {
+        if (update.update_id != null) pendingTelegramUpdateIds.delete(update.update_id);
+      }
     }
   }
   startupIsReady = true;
