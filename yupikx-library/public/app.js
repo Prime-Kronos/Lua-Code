@@ -56,68 +56,41 @@ function setLibraryLocked(locked){
 setLibraryLocked(!termsAccepted);
 if(termsAccepted&&termsOverlay)termsOverlay.remove();
 let yupikxConsentHandled=false;
-const acceptYupikxTerms=async(button)=>{
-  if(yupikxConsentHandled||!button)return;
+window.yxAcceptTerms=async function(event){
+  event?.preventDefault?.();
+  if(yupikxConsentHandled)return;
+  const button=document.getElementById('yxTermsSwipe');
+  if(!button)return;
   yupikxConsentHandled=true;
   button.disabled=true;
   button.setAttribute('aria-busy','true');
-  button.innerHTML='<span>Проверяем подтверждение…</span>';
+  button.innerHTML='<span>Открываем библиотеку…</span>';
+  // Unlock the basic library immediately. Age-gated catalog data remains
+  // protected by the server until the signed Telegram confirmation is saved.
+  try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
+  setLibraryLocked(false);
+  showView('home');
+  playYupikxCrackTransition();
   const currentInitData=window.Telegram?.WebApp?.initData||initData;
   if(!currentInitData){
-    yupikxConsentHandled=false;
-    button.disabled=false;
-    button.removeAttribute('aria-busy');
-    button.innerHTML='<span>Мне 16+ · Принимаю условия</span>';
-    toast('Не получены данные Telegram. Закройте Mini App и откройте её кнопкой в @YupikxLibary_bot.');
+    toast('Библиотека открыта. Для синхронизации возраста откройте Mini App через бота.');
     return;
   }
   try{
     await api('/api/age-confirm',{method:'POST',headers:{'X-Telegram-Init-Data':currentInitData},body:JSON.stringify({confirmed:true})});
-    try{localStorage.setItem('yupikx-terms-version',TERMS_VERSION)}catch{}
-    button.innerHTML='<span>Согласие принято ✓</span>';
-    button.style.opacity='.82';
-    setTimeout(()=>{showView('home');playYupikxCrackTransition()},180);
+    console.info('Yupikx age confirmation saved.');
   }catch(error){
-    yupikxConsentHandled=false;
-    button.disabled=false;
-    button.removeAttribute('aria-busy');
-    button.innerHTML='<span>Мне 16+ · Принимаю условия</span>';
-    const message=error.status===401
-      ?'Telegram не подтвердил вход. Полностью закройте Mini App и снова откройте через бота.'
-      :error.status>=500
-        ?'Сервер временно не ответил. Попробуйте ещё раз.'
-        :(error.message||'Не удалось принять условия. Попробуйте ещё раз.');
-    toast(message);
-    console.error('Yupikx age confirmation failed:',error);
+    console.error('Yupikx age confirmation sync failed:',error);
+    toast(error.status===401
+      ?'Библиотека открыта, но Telegram не подтвердил возраст. Перезапустите Mini App через бота.'
+      :'Библиотека открыта. Не удалось синхронизировать подтверждение — попробуйте позже.');
   }
 };
-// Capture the confirmation action at document level so mobile WebViews and
-// nested SVG/span taps cannot swallow the button interaction.
-if(termsSwipe){
-  termsSwipe.type='button';
-  termsSwipe.disabled=false;
-  termsSwipe.style.pointerEvents='auto';
-  termsSwipe.style.position='relative';
-  termsSwipe.style.zIndex='100011';
-  termsSwipe.addEventListener('click',event=>{
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    acceptYupikxTerms(termsSwipe);
-  },true);
-  termsSwipe.addEventListener('keydown',event=>{
-    if(event.key==='Enter'||event.key===' '){
-      event.preventDefault();
-      acceptYupikxTerms(termsSwipe);
-    }
-  },true);
+// Retry syncing a locally accepted agreement after a temporary network failure.
+if(termsAccepted&&initData){
+  api('/api/age-confirm',{method:'POST',headers:{'X-Telegram-Init-Data':initData},body:JSON.stringify({confirmed:true})})
+    .catch(error=>console.warn('Yupikx consent retry failed:',error));
 }
-document.addEventListener('click',event=>{
-  const button=event.target?.closest?.('#yxTermsSwipe');
-  if(!button)return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  acceptYupikxTerms(button);
-},true);
 
 function playYupikxCrackTransition(){
   const overlay=$('#yxTerms');
