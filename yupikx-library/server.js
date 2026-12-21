@@ -583,34 +583,58 @@ async function subscriptionState(userId){
   bot.catch(err => console.error('Telegram bot error:', err));
 }
 
+let telegramQueueProcessing = false;
+async function drainTelegramUpdateQueue() {
+  if (!bot || !startupIsReady || telegramQueueProcessing) return;
+  telegramQueueProcessing = true;
+  try {
+    while (pendingTelegramUpdates.length) {
+      const batch = pendingTelegramUpdates.splice(0, pendingTelegramUpdates.length);
+      for (const update of batch) {
+        try {
+          await bot.handleUpdate(update);
+        } catch (error) {
+          console.error('Telegram queued update failed:', error.description || error.message || error);
+        } finally {
+          if (update.update_id != null) pendingTelegramUpdateIds.delete(update.update_id);
+        }
+      }
+    }
+  } finally {
+    telegramQueueProcessing = false;
+    if (startupIsReady && pendingTelegramUpdates.length) void drainTelegramUpdateQueue();
+  }
+}
+
 if (bot) {
-  const handleTelegramWebhook = webhookCallback(bot, 'express');
-  app.post('/telegram/webhook', (req, res, next) => {
+  app.post('/telegram/webhook', (req, res) => {
     const update = req.body || {};
+    const updateId = update.update_id;
     const updateType = update.message ? (update.message.text ? 'message:text' : 'message:media')
       : update.callback_query ? 'callback_query'
       : update.inline_query ? 'inline_query'
       : 'other';
-
-    // Render Free can wake this process from sleep on Telegram's POST.
-    // Acknowledge and queue updates while Neon and the bot finish startup,
-    // instead of returning 503 and relying on Telegram's retry schedule.
-    if (!startupIsReady) {
-      const updateId = update.update_id;
-      if (updateId == null || !pendingTelegramUpdateIds.has(updateId)) {
-        if (pendingTelegramUpdates.length >= 100) {
-          console.warn('Telegram startup queue is full; asking Telegram to retry.');
-          return res.status(503).send('Yupikx is starting. Please retry.');
-        }
-        pendingTelegramUpdates.push(update);
-        if (updateId != null) pendingTelegramUpdateIds.add(updateId);
-      }
-      console.log('Telegram webhook update queued during startup:', updateType);
-      return res.status(200).send('Queued for startup.');
+    if (update.message?.text?.trim().startsWith('/start')) {
+      console.log('Telegram /start received:', { updateId, chatType: update.message.chat?.type });
     }
 
-    console.log('Telegram webhook update received:', updateType);
-    return handleTelegramWebhook(req, res, next);
+    if (updateId != null && pendingTelegramUpdateIds.has(updateId)) {
+      return res.status(200).send('Duplicate update already queued.');
+    }
+    if (pendingTelegramUpdates.length >= 100) {
+      console.warn('Telegram update queue is full; asking Telegram to retry.');
+      return res.status(503).send('Yupikx is busy. Please retry.');
+    }
+
+    pendingTelegramUpdates.push(update);
+    if (updateId != null) pendingTelegramUpdateIds.add(updateId);
+    console.log('Telegram webhook update accepted:', updateType, 'startupReady:', startupIsReady);
+
+    // Respond to Telegram immediately. The bot processes the update from the
+    // in-memory queue so cold starts and slow DB/Telegram API calls do not
+    // exceed Telegram's webhook response timeout.
+    res.status(200).send(startupIsReady ? 'Accepted.' : 'Queued for startup.');
+    if (startupIsReady) void drainTelegramUpdateQueue();
   });
 }
 
@@ -1014,20 +1038,9 @@ startupReady = initDb().then(async () => {
   }
   // Drain every update received while Render was waking up before marking
   // the webhook ready. Updates are processed in Telegram's delivery order.
-  while (pendingTelegramUpdates.length) {
-    const batch = pendingTelegramUpdates.splice(0, pendingTelegramUpdates.length);
-    for (const update of batch) {
-      try {
-        await bot.handleUpdate(update);
-      } catch (error) {
-        console.error('Queued Telegram update failed:', error.description || error.message);
-      } finally {
-        if (update.update_id != null) pendingTelegramUpdateIds.delete(update.update_id);
-      }
-    }
-  }
   startupIsReady = true;
   console.log('Yupikx startup complete; Telegram webhook is ready.');
+  void drainTelegramUpdateQueue();
 }).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
 
 httpServer.listen(PORT, () => {
