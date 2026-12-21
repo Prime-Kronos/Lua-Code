@@ -20,7 +20,7 @@ const AGE_16_ALLOWED_SLUGS = new Set([
   'jujutsu-kaisen','death-note-2006','solo-leveling','horimiya',
   'tsukimichi-moonlit-fantasy','tonikaku-kawaii','tonikaku-kawaii-high-school-days',
   'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph',
-  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland','avengers-doomsday','coraline','harry-potter','the-mentalist','home-alone','black-clover','spirited-away','kusuriya-no-hitorigoto','coco'
+  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland','avengers-doomsday','coraline','harry-potter','the-mentalist','home-alone','black-clover','spirited-away','kusuriya-no-hitorigoto','coco','grinch','big-hero-6','klaus'
 ]);
 
 const pool = new Pool({
