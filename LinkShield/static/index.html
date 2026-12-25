@@ -1,44 +1,51 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090d18">
-  <meta name="description" content="Раскрытие коротких ссылок и проверка цепочки перенаправлений.">
-  <title>Bypass Link — раскрытие ссылок</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080b14">
+<meta name="description" content="Bypass Link Intelligence — анализ цепочек перенаправлений и признаков риска.">
+<title>Bypass Link — Link Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <div class="ambient"></div>
-  <main class="shell">
-    <nav><a class="brand" href="/"><span class="brand-mark">↗</span> BYPASS<span>LINK</span></a><span class="nav-tag">LINK RESOLVER <i></i></span></nav>
-    <section class="hero">
-      <div class="eyebrow"><span></span> SMART LINK RESOLVER</div>
-      <h1>Раскрой ссылку.<br><em>Узнай, куда ведёт.</em></h1>
-      <p class="lead">Вставь короткую или рекламную ссылку — определим сервис, проследим обычные перенаправления и покажем конечный адрес.</p>
-      <form id="inspect-form" class="search">
-        <span class="link-icon">↗</span>
-        <input id="url" type="text" placeholder="Вставь ссылку сюда..." autocomplete="url" required maxlength="2048">
-        <button id="submit" type="submit"><span>Раскрыть ссылку</span><b>→</b></button>
-      </form>
-      <div class="hint"><span>⌁</span> HTTP/HTTPS · Без автоматического открытия конечного сайта</div>
-    </section>
-    <section id="result" class="result hidden" aria-live="polite">
-      <div class="result-top"><div><div class="eyebrow">LINK REPORT</div><h2 id="result-title">Результат</h2></div><span id="status" class="status">READY</span></div>
-      <p id="provider" class="provider-info"></p>
-      <p id="message" class="message"></p>
-      <div class="final-box"><small>КОНЕЧНЫЙ АДРЕС</small><a id="final-url" target="_blank" rel="noopener noreferrer"></a><button id="copy" type="button">Копировать</button></div>
-      <div class="chain-head"><b>Цепочка перенаправлений</b><span id="hop-count">0 переходов</span></div>
-      <ol id="chain" class="chain"></ol>
-      <p class="disclaimer">Ограничения: сервис не решает CAPTCHA, не пропускает обязательные задания, подписки и платные ограничения, не исполняет JavaScript. Раскрытая ссылка не гарантирует безопасность сайта. Не вводи пароли и платёжные данные на незнакомых страницах.</p>
-    </section>
-    <section class="features">
-      <div><span>01</span><b>Provider detection</b><p>Распознаёт популярные сокращатели и рекламные link-сервисы.</p></div>
-      <div><span>02</span><b>Redirect resolver</b><p>Проходит обычные HTTP-перенаправления и показывает каждый шаг.</p></div>
-      <div><span>03</span><b>Safety checks</b><p>Блокирует локальные адреса и повторно проверяет каждый переход.</p></div>
-    </section>
-    <footer><span>BYPASS LINK <b>·</b> KNOW THE DESTINATION</span><span>v2.0.0</span></footer>
-  </main>
-  <script src="/static/app.js"></script>
+<div class="grid-bg"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
+<div class="app-shell">
+<aside class="sidebar">
+<a class="brand" href="/"><span class="brand-icon">B</span><span>BYPASS<small>LINK INTELLIGENCE</small></span></a>
+<div class="side-label">WORKSPACE</div>
+<button class="nav-item active" data-view="scanner"><span>⌕</span> Link scanner</button>
+<button class="nav-item" data-view="history"><span>◷</span> Scan history <i id="history-count">0</i></button>
+<div class="side-label side-label-gap">RESOURCES</div>
+<a class="nav-item link-nav" href="/docs" target="_blank" rel="noopener"><span>⌘</span> Developer API ↗</a>
+<div class="sidebar-bottom"><div class="status-dot"></div><div><b>Systems operational</b><small>API · SSRF protection active</small></div></div>
+</aside>
+<main class="main">
+<header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <b id="crumb">Scanner</b></div><div class="top-right"><span class="live"><i></i> LIVE SYSTEM</span><span class="version">v3.0</span></div></header>
+<section id="scanner-view" class="view">
+<div class="hero"><div class="eyebrow"><span class="eyebrow-mark">✳</span> LINK INTELLIGENCE ENGINE <span class="eyebrow-line"></span></div>
+<h1>Know what’s<br><em>behind the link.</em></h1><p class="hero-copy">Исследуй перенаправления, распознавай link-провайдеров и изучай признаки риска до перехода на неизвестный сайт.</p></div>
+<section class="scanner-card"><div class="card-heading"><div><span class="mini-icon">↗</span><b>New link analysis</b></div><span class="secure-label">PRIVATE BY DESIGN</span></div>
+<form id="inspect-form" class="search"><span class="input-icon">⌁</span><input id="url" type="text" placeholder="Вставь URL для анализа..." autocomplete="url" required maxlength="2048"><button id="submit" type="submit"><span>Analyze link</span><b>→</b></button></form>
+<div class="input-foot"><span>◎ Поддерживаются HTTP и HTTPS</span><span>До 10 обычных перенаправлений</span></div></section>
+<section id="result" class="result hidden" aria-live="polite">
+<div class="report-head"><div><div class="section-kicker">ANALYSIS REPORT</div><h2 id="result-title">Результат анализа</h2><p id="message" class="message"></p></div><span id="status" class="status">READY</span></div>
+<div class="report-grid">
+<div class="metric-card risk-card"><div class="metric-label">RISK INDICATORS</div><div class="risk-row"><strong id="risk-score">—</strong><span>/100</span><b id="risk-level">PENDING</b></div><div class="meter"><i id="risk-meter"></i></div><ul id="risk-reasons" class="risk-reasons"></ul><p class="tiny-note" id="risk-note">Heuristic estimate, not a malware scan.</p></div>
+<div class="metric-card provider-card"><div class="metric-label">DETECTED PROVIDER</div><div id="provider-name" class="provider-name">Not identified</div><p id="provider-meta" class="provider-meta">Provider information appears after analysis.</p><div class="provider-foot"><span class="pulse"></span> Provider fingerprint</div></div></div>
+<div class="destination-card"><div class="destination-top"><div class="metric-label">CURRENT / FINAL DESTINATION</div><button id="copy" type="button" class="copy-btn">Copy URL</button></div><a id="final-url" target="_blank" rel="noopener noreferrer">—</a><p class="tiny-note">Проверяй домен перед открытием. Ссылка не открывается автоматически.</p></div>
+<div class="chain-section"><div class="chain-title"><div><div class="section-kicker">REQUEST TRACE</div><b>Redirect journey</b></div><span id="hop-count">0 steps</span></div><ol id="chain" class="chain"></ol></div>
+<div class="notice">⚠ <span>Оценка основана на эвристиках и не является антивирусной проверкой. Сервис не обходит CAPTCHA, обязательные задания, подписки, платные ограничения или проверки доступа.</span></div>
+</section>
+<section class="capabilities"><div class="section-kicker">BUILT FOR CLARITY</div><div class="cap-grid">
+<article><span class="cap-icon">⌁</span><b>Redirect intelligence</b><p>Показываем каждый обычный HTTP-переход и конечный адрес.</p></article>
+<article><span class="cap-icon">◈</span><b>Provider detection</b><p>Распознаём популярные сокращатели и рекламные link-сервисы.</p></article>
+<article><span class="cap-icon">⛨</span><b>Defensive checks</b><p>Ограничиваем протоколы, порты и обращения к приватным IP.</p></article>
+</div></section>
+</section>
+<section id="history-view" class="view hidden"><div class="page-heading"><div class="section-kicker">YOUR WORKSPACE</div><h1>Scan history<span>.</span></h1><p>История хранится локально в этом браузере на устройстве.</p></div>
+<div class="history-toolbar"><span id="history-summary">No scans yet</span><button id="clear-history" class="ghost-btn" type="button">Clear history</button></div>
+<div id="history-list" class="history-list"><div class="empty-state"><span>◷</span><b>Пока нет проверок</b><p>Результаты анализа появятся здесь после первого сканирования.</p></div></div></section>
+<footer><span><b>BYPASS LINK</b> · LINK INTELLIGENCE</span><span>Built for safer decisions <i>✳</i></span></footer>
+</main></div><script src="/static/app.js"></script>
 </body></html>
