@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#090d18">
-  <title>LinkShield — проверка ссылок</title>
+  <meta name="description" content="Раскрытие коротких ссылок и проверка цепочки перенаправлений.">
+  <title>Bypass Link — раскрытие ссылок</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
@@ -11,32 +12,33 @@
 <body>
   <div class="ambient"></div>
   <main class="shell">
-    <nav><a class="brand" href="/"><span class="brand-mark">⬡</span> LINK<span>SHIELD</span></a><span class="nav-tag">URL INTELLIGENCE <i></i></span></nav>
+    <nav><a class="brand" href="/"><span class="brand-mark">↗</span> BYPASS<span>LINK</span></a><span class="nav-tag">LINK RESOLVER <i></i></span></nav>
     <section class="hero">
-      <div class="eyebrow"><span></span> DEFENSIVE LINK INSPECTOR</div>
-      <h1>Сначала проверь.<br><em>Потом переходи.</em></h1>
-      <p class="lead">Раскрой цепочку перенаправлений и узнай, куда на самом деле ведёт ссылка — до открытия сайта.</p>
+      <div class="eyebrow"><span></span> SMART LINK RESOLVER</div>
+      <h1>Раскрой ссылку.<br><em>Узнай, куда ведёт.</em></h1>
+      <p class="lead">Вставь короткую или рекламную ссылку — определим сервис, проследим обычные перенаправления и покажем конечный адрес.</p>
       <form id="inspect-form" class="search">
         <span class="link-icon">↗</span>
-        <input id="url" type="text" placeholder="Вставь подозрительную ссылку..." autocomplete="url" required maxlength="2048">
-        <button id="submit" type="submit"><span>Проверить</span><b>→</b></button>
+        <input id="url" type="text" placeholder="Вставь ссылку сюда..." autocomplete="url" required maxlength="2048">
+        <button id="submit" type="submit"><span>Раскрыть ссылку</span><b>→</b></button>
       </form>
-      <div class="hint"><span>⌁</span> Поддерживаются HTTP и HTTPS · Без перехода на сайт в твоём браузере</div>
+      <div class="hint"><span>⌁</span> HTTP/HTTPS · Без автоматического открытия конечного сайта</div>
     </section>
     <section id="result" class="result hidden" aria-live="polite">
-      <div class="result-top"><div><div class="eyebrow">INSPECTION REPORT</div><h2 id="result-title">Результат проверки</h2></div><span id="status" class="status">READY</span></div>
+      <div class="result-top"><div><div class="eyebrow">LINK REPORT</div><h2 id="result-title">Результат</h2></div><span id="status" class="status">READY</span></div>
+      <p id="provider" class="provider-info"></p>
       <p id="message" class="message"></p>
-      <div class="final-box"><small>ИТОГОВЫЙ АДРЕС</small><a id="final-url" target="_blank" rel="noopener noreferrer"></a><button id="copy" type="button">Копировать</button></div>
-      <div class="chain-head"><b>Цепочка перенаправлений</b><span id="hop-count">0 шагов</span></div>
+      <div class="final-box"><small>КОНЕЧНЫЙ АДРЕС</small><a id="final-url" target="_blank" rel="noopener noreferrer"></a><button id="copy" type="button">Копировать</button></div>
+      <div class="chain-head"><b>Цепочка перенаправлений</b><span id="hop-count">0 переходов</span></div>
       <ol id="chain" class="chain"></ol>
-      <p class="disclaimer">Важно: проверка перенаправлений не является антивирусом и не гарантирует безопасность сайта. Не вводи пароли, коды или платёжные данные на незнакомых страницах.</p>
+      <p class="disclaimer">Ограничения: сервис не решает CAPTCHA, не пропускает обязательные задания, подписки и платные ограничения, не исполняет JavaScript. Раскрытая ссылка не гарантирует безопасность сайта. Не вводи пароли и платёжные данные на незнакомых страницах.</p>
     </section>
     <section class="features">
-      <div><span>01</span><b>Redirect tracking</b><p>Показывает промежуточные адреса и конечный URL.</p></div>
-      <div><span>02</span><b>Challenge detection</b><p>Распознаёт страницы Cloudflare и CAPTCHA, не пытаясь их обходить.</p></div>
-      <div><span>03</span><b>SSRF protection</b><p>Блокирует локальные и приватные сетевые адреса.</p></div>
+      <div><span>01</span><b>Provider detection</b><p>Распознаёт популярные сокращатели и рекламные link-сервисы.</p></div>
+      <div><span>02</span><b>Redirect resolver</b><p>Проходит обычные HTTP-перенаправления и показывает каждый шаг.</p></div>
+      <div><span>03</span><b>Safety checks</b><p>Блокирует локальные адреса и повторно проверяет каждый переход.</p></div>
     </section>
-    <footer><span>LINKSHIELD <b>·</b> BUILT FOR SAFER BROWSING</span><span>v1.0.0</span></footer>
+    <footer><span>BYPASS LINK <b>·</b> KNOW THE DESTINATION</span><span>v2.0.0</span></footer>
   </main>
   <script src="/static/app.js"></script>
 </body></html>
