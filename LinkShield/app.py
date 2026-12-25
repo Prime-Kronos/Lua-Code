@@ -247,7 +247,8 @@ def assess_risk(url: str, result: dict[str, Any]) -> dict[str, Any]:
     if len(parts.query) > 220:
         score += 6
         reasons.append("В URL много параметров или длинная строка данных.")
-    if result.get("provider", {}).get("mode") == "limited":
+    provider = result.get("provider") or {}
+    if provider.get("mode") == "limited":
         score += 12
         reasons.append("Ссылка ведёт через рекламный или task-gate сервис.")
     if result.get("status") in {"verification_required", "access_gate_required"}:
