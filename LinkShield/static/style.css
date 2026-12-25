@@ -38,3 +38,14 @@ body{background:radial-gradient(ellipse at 52% -18%,#19364a 0,transparent 43%),#
 .status.bad{border:1px solid #75404a}
 @keyframes report-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:650px){.hero{padding-top:55px}.hero h1{font-size:clamp(42px,12vw,58px)}.hero-copy{font-size:12px}.scanner-card{box-shadow:0 15px 45px #0006}.search{min-height:54px}.search input{font-size:11px}.live{font-size:8px;padding:6px 8px}}
+
+
+/* Guided verification handoff */
+.verification-panel{margin-top:14px;border-color:#6b5127;background:linear-gradient(145deg,#211d16,#111722);animation:report-in .3s ease both}
+.verification-panel h3{font:600 17px "Space Grotesk";margin:9px 0;color:#f5e6c8}
+.verification-panel[hidden]{display:none}
+.verification-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0}
+.verification-actions a,.verification-actions button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font:600 11px "DM Sans";padding:11px 14px;border:1px solid #6b5937;border-radius:8px;background:#302719;color:#f4dfb4;cursor:pointer}
+.verification-actions button{background:#17312e;border-color:#32665d;color:#a9f3e4}
+.verification-actions a:hover,.verification-actions button:hover{filter:brightness(1.15);transform:translateY(-1px)}
+@media(max-width:650px){.verification-actions{display:grid}.verification-actions a,.verification-actions button{width:100%;min-height:42px}}
