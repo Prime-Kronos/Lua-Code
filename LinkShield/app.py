@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
-from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -19,8 +18,8 @@ MAX_BODY = 48 * 1024
 TIMEOUT_SECONDS = 8
 REDIRECTS = {301, 302, 303, 307, 308}
 CHALLENGE_MARKERS = (
-    "cf-chl-", "cloudflare", "just a moment", "verify you are human",
-    "captcha", "g-recaptcha", "hcaptcha", "challenge-platform",
+    "cf-chl-", "just a moment", "verify you are human",
+    "g-recaptcha", "hcaptcha", "challenge-platform",
     "javascript challenge", "enable javascript and cookies",
 )
 
@@ -86,7 +85,8 @@ class PublicOnlyResolver(AbstractResolver):
         if not addresses or any(not is_public_ip(addr) for addr in addresses):
             raise OSError("Blocked: hostname resolves to a non-public IP address.")
         return [
-            {"hostname": host, "host": addr, "port": port, "family": socket.AF_INET6 if ":" in addr else socket.AF_INET,
+            {"hostname": host, "host": addr, "port": port,
+             "family": socket.AF_INET6 if ":" in addr else socket.AF_INET,
              "proto": 0, "flags": socket.AI_NUMERICHOST}
             for addr in addresses
         ]
@@ -96,9 +96,9 @@ class PublicOnlyResolver(AbstractResolver):
 
 
 def challenge_detected(headers: Any, sample: bytes) -> bool:
-    server = str(headers.get("Server", "")).lower()
     text = sample.decode("utf-8", errors="ignore").lower()
-    return "cloudflare" in server or any(marker in text for marker in CHALLENGE_MARKERS)
+    challenge_header = str(headers.get("cf-mitigated", "")).lower() == "challenge"
+    return challenge_header or any(marker in text for marker in CHALLENGE_MARKERS)
 
 
 async def inspect_chain(start_url: str) -> dict[str, Any]:
@@ -121,17 +121,11 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
                 parts = urlsplit(current)
                 host = parts.hostname or ""
                 try:
-                    # Resolve and validate before making each request; the connector resolver
-                    # repeats this check at connection time to reduce DNS-rebinding risk.
+                    # Validate DNS before the request and again inside the connector resolver.
                     await resolver.resolve(host, parts.port or (443 if parts.scheme == "https" else 80))
                     async with session.get(current, allow_redirects=False, ssl=True) as response:
                         sample = await response.content.read(MAX_BODY)
-                        item = {
-                            "url": current,
-                            "status": response.status,
-                            "host": host,
-                        }
-                        chain.append(item)
+                        chain.append({"url": current, "status": response.status, "host": host})
                         if challenge_detected(response.headers, sample):
                             return {
                                 "status": "verification_required",
@@ -145,16 +139,16 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
                             if not location:
                                 break
                             if hop >= MAX_HOPS:
-                                return {"status": "limit_reached", "final_url": current, "chain": chain,
-                                        "message": "The redirect limit was reached.", "challenge_detected": False}
+                                return {
+                                    "status": "limit_reached", "final_url": current, "chain": chain,
+                                    "message": "The redirect limit was reached.", "challenge_detected": False,
+                                }
                             current = normalize_url(urljoin(current, location))
                             continue
                         break
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as exc:
                     return {
-                        "status": "could_not_complete",
-                        "final_url": current,
-                        "chain": chain,
+                        "status": "could_not_complete", "final_url": current, "chain": chain,
                         "message": str(exc)[:240] or "The destination could not be checked.",
                         "challenge_detected": False,
                     }
@@ -162,9 +156,7 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
         await resolver.close()
 
     return {
-        "status": "resolved",
-        "final_url": current,
-        "chain": chain,
+        "status": "resolved", "final_url": current, "chain": chain,
         "message": "Redirect inspection completed. This is not a guarantee that the destination is safe.",
         "challenge_detected": False,
     }
