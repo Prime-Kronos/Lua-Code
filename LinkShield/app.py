@@ -46,7 +46,7 @@ PROVIDERS = {
     "shrinkme.io": ("ShrinkMe", "ad-supported link", "limited"),
 }
 
-app = FastAPI(title="Bypass Link", version="2.0.0")
+app = FastAPI(title="Bypass Link Intelligence API", version="3.0.0", description="Defensive URL inspection and redirect analysis.")
 
 
 class InspectRequest(BaseModel):
@@ -223,9 +223,50 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
     }
 
 
+def assess_risk(url: str, result: dict[str, Any]) -> dict[str, Any]:
+    """Transparent heuristic indicators; never certify a URL as safe."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    score = 0
+    reasons: list[str] = []
+    if parts.scheme == "http":
+        score += 18
+        reasons.append("Соединение использует HTTP без шифрования.")
+    if host.startswith("xn--") or ".xn--" in host:
+        score += 18
+        reasons.append("В домене обнаружен IDN/Punycode.")
+    try:
+        ipaddress.ip_address(host)
+        score += 18
+        reasons.append("В адресе используется IP вместо обычного домена.")
+    except ValueError:
+        pass
+    if len(url) > 180:
+        score += 8
+        reasons.append("URL необычно длинный.")
+    if len(parts.query) > 220:
+        score += 6
+        reasons.append("В URL много параметров или длинная строка данных.")
+    if result.get("provider", {}).get("mode") == "limited":
+        score += 12
+        reasons.append("Ссылка ведёт через рекламный или task-gate сервис.")
+    if result.get("status") in {"verification_required", "access_gate_required"}:
+        score += 18
+        reasons.append("Для продолжения требуется проверка или выполнение условий.")
+    if result.get("status") == "could_not_complete":
+        score += 8
+        reasons.append("Не удалось полностью проверить цепочку переходов.")
+    score = min(score, 100)
+    level = "high" if score >= 55 else "elevated" if score >= 30 else "low_signal"
+    if not reasons:
+        reasons.append("Простые эвристические индикаторы не обнаружены; это не подтверждает безопасность.")
+    return {"score": score, "level": level, "reasons": reasons,
+            "disclaimer": "Эвристическая оценка, не антивирусная проверка и не гарантия безопасности."}
+
+
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "service": "Bypass Link", "version": "2.0.0"}
+    return {"ok": True, "service": "Bypass Link Intelligence", "version": "3.0.0"}
 
 
 @app.get("/api/providers")
@@ -245,7 +286,9 @@ async def inspect(request: InspectRequest):
         url = normalize_url(request.url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return await inspect_chain(url)
+    result = await inspect_chain(url)
+    result["risk"] = assess_risk(url, result)
+    return result
 
 
 @app.get("/", response_class=HTMLResponse)
