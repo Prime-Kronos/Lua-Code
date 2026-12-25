@@ -53,12 +53,15 @@ def normalize_url(raw: str) -> str:
     if not host or "%" in host:
         raise ValueError("Invalid hostname.")
     try:
-        ipaddress.ip_address(host)
+        parsed_ip = ipaddress.ip_address(host)
     except ValueError:
         try:
             host = host.encode("idna").decode("ascii").lower()
         except UnicodeError:
             raise ValueError("Invalid internationalized hostname.")
+    else:
+        if not parsed_ip.is_global:
+            raise ValueError("Non-public IP addresses are blocked.")
     netloc = f"[{host}]" if ":" in host else host
     if port:
         netloc += f":{port}"
