@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+import re
+from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -136,6 +138,37 @@ def challenge_detected(headers: Any, sample: bytes) -> bool:
     return challenge_header or any(marker in text for marker in CHALLENGE_MARKERS)
 
 
+class MetaRefreshParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.target: str | None = None
+
+    def handle_starttag(self, tag: str, attrs):
+        if tag.lower() != "meta" or self.target:
+            return
+        values = {str(k).lower(): (v or "") for k, v in attrs}
+        if values.get("http-equiv", "").strip().lower() != "refresh":
+            return
+        content = values.get("content", "")
+        match = re.match(r"\\s*([0-9]+(?:\\.[0-9]+)?)\\s*;\\s*url\\s*=\\s*['\\\"]?([^'\\\"]+)['\\\"]?\\s*$", content, re.I)
+        if match and float(match.group(1)) <= 5:
+            self.target = match.group(2).strip()
+
+
+def refresh_target(headers: Any, sample: bytes) -> str | None:
+    header = headers.get("Refresh")
+    if header:
+        match = re.match(r"\\s*([0-9]+(?:\\.[0-9]+)?)\\s*;\\s*url\\s*=\\s*['\\\"]?([^'\\\"]+)['\\\"]?\\s*$", str(header), re.I)
+        if match and float(match.group(1)) <= 5:
+            return match.group(2).strip()
+    parser = MetaRefreshParser()
+    try:
+        parser.feed(sample.decode("utf-8", errors="ignore"))
+    except Exception:
+        return None
+    return parser.target
+
+
 async def inspect_chain(start_url: str) -> dict[str, Any]:
     current = normalize_url(start_url)
     first_host = urlsplit(current).hostname or ""
@@ -173,35 +206,35 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
                         )
                         if challenge_detected(response.headers, sample):
                             return {
-                                "status": "verification_required", "final_url": current,
+                                "status": "verification_required", "final_url": None,
                                 "chain": chain, "provider": detected_provider,
                                 "message": "The page requires human verification or JavaScript. This tool does not solve CAPTCHA, skip required tasks, or bypass access controls.",
                                 "challenge_detected": True,
                             }
                         if any(marker in page_text for marker in task_gate_markers):
                             return {
-                                "status": "access_gate_required", "final_url": current,
+                                "status": "access_gate_required", "final_url": None,
                                 "chain": chain, "provider": detected_provider,
                                 "message": "This LootLabs page requires its stated tasks or code before releasing the destination. LinkShield can identify this gate but cannot skip required tasks or human verification.",
                                 "challenge_detected": False,
                             }
-                        if response.status in REDIRECTS:
-                            location = response.headers.get("Location")
-                            if not location:
-                                break
+                        location = response.headers.get("Location") if response.status in REDIRECTS else None
+                        refresh = refresh_target(response.headers, sample) if response.status < 400 else None
+                        next_target = location or refresh
+                        if next_target:
                             if hop >= MAX_HOPS:
                                 return {
-                                    "status": "limit_reached", "final_url": current,
+                                    "status": "limit_reached", "final_url": None,
                                     "chain": chain, "provider": detected_provider,
                                     "message": "The redirect limit was reached.",
                                     "challenge_detected": False,
                                 }
-                            current = normalize_url(urljoin(current, location))
+                            current = normalize_url(urljoin(current, next_target))
                             continue
                         break
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as exc:
                     return {
-                        "status": "could_not_complete", "final_url": current,
+                        "status": "could_not_complete", "final_url": None,
                         "chain": chain, "provider": detected_provider,
                         "message": str(exc)[:240] or "The destination could not be checked.",
                         "challenge_detected": False,
@@ -209,13 +242,14 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
     finally:
         await resolver.close()
 
-    if detected_provider and detected_provider["mode"] == "limited":
-        message = (
-            f"{detected_provider['name']} detected. LinkShield follows ordinary HTTP redirects, "
-            "but does not skip required ads, tasks, subscriptions, CAPTCHA, or JavaScript gates."
-        )
-    else:
-        message = "Redirect chain resolved. Check the destination before opening it; this is not a malware scan."
+    if detected_provider and detected_provider["mode"] in {"limited", "http_redirects"} and len(chain) == 1:
+        return {
+            "status": "destination_not_revealed", "final_url": None,
+            "chain": chain, "provider": detected_provider,
+            "message": f"{detected_provider['name']} did not disclose a destination through a normal HTTP or meta-refresh redirect. LinkShield will not skip tasks, ads, CAPTCHA, subscriptions, or JavaScript access gates.",
+            "challenge_detected": False,
+        }
+    message = "Redirect chain resolved. Check the destination before opening it; this is not a malware scan."
     return {
         "status": "resolved", "final_url": current, "chain": chain,
         "provider": detected_provider, "message": message,
