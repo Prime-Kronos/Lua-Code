@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-MAX_HOPS = 8
+MAX_HOPS = 10
 MAX_BODY = 48 * 1024
 TIMEOUT_SECONDS = 8
 REDIRECTS = {301, 302, 303, 307, 308}
@@ -23,7 +23,30 @@ CHALLENGE_MARKERS = (
     "javascript challenge", "enable javascript and cookies",
 )
 
-app = FastAPI(title="LinkShield", version="1.0.0")
+# Recognition is informational: it does not imply that ad walls, tasks,
+# subscriptions, CAPTCHA, or other access controls are bypassed.
+PROVIDERS = {
+    "bit.ly": ("Bitly", "shortener", "http_redirects"),
+    "tinyurl.com": ("TinyURL", "shortener", "http_redirects"),
+    "t.co": ("X / Twitter", "shortener", "http_redirects"),
+    "is.gd": ("is.gd", "shortener", "http_redirects"),
+    "v.gd": ("v.gd", "shortener", "http_redirects"),
+    "cutt.ly": ("Cuttly", "shortener", "http_redirects"),
+    "rebrand.ly": ("Rebrandly", "shortener", "http_redirects"),
+    "shorturl.at": ("ShortURL", "shortener", "http_redirects"),
+    "rb.gy": ("Rebrandly", "shortener", "http_redirects"),
+    "linkvertise.com": ("Linkvertise", "ad-supported link", "limited"),
+    "loot-link.com": ("Lootlinks", "ad-supported link", "limited"),
+    "lootlinks.co": ("Lootlinks", "ad-supported link", "limited"),
+    "lootlabs.gg": ("LootLabs", "ad-supported link", "limited"),
+    "work.ink": ("Work.ink", "ad-supported link", "limited"),
+    "ouo.io": ("Ouo.io", "ad-supported link", "limited"),
+    "exe.io": ("Exe.io", "ad-supported link", "limited"),
+    "adfoc.us": ("AdFoc.us", "ad-supported link", "limited"),
+    "shrinkme.io": ("ShrinkMe", "ad-supported link", "limited"),
+}
+
+app = FastAPI(title="Bypass Link", version="2.0.0")
 
 
 class InspectRequest(BaseModel):
@@ -68,6 +91,15 @@ def normalize_url(raw: str) -> str:
     return urlunsplit((parts.scheme.lower(), netloc, parts.path or "/", parts.query, ""))
 
 
+def provider_for_host(host: str) -> dict[str, str] | None:
+    host = host.lower().rstrip(".")
+    for domain, details in PROVIDERS.items():
+        if host == domain or host.endswith("." + domain):
+            name, category, mode = details
+            return {"name": name, "category": category, "mode": mode}
+    return None
+
+
 def is_public_ip(value: str) -> bool:
     ip = ipaddress.ip_address(value.split("%")[0])
     return ip.is_global and not (
@@ -106,13 +138,16 @@ def challenge_detected(headers: Any, sample: bytes) -> bool:
 
 async def inspect_chain(start_url: str) -> dict[str, Any]:
     current = normalize_url(start_url)
+    first_host = urlsplit(current).hostname or ""
+    detected_provider = provider_for_host(first_host)
     chain: list[dict[str, Any]] = []
     resolver = PublicOnlyResolver()
     timeout = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS, connect=4, sock_read=4)
     connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False, force_close=True)
     headers = {
-        "User-Agent": "LinkShield/1.0 (+defensive URL inspection)",
+        "User-Agent": "BypassLink/2.0 (+defensive link inspection)",
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.2",
+        "Accept-Encoding": "identity",
         "Range": f"bytes=0-{MAX_BODY - 1}",
     }
     try:
@@ -123,18 +158,18 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
             for hop in range(MAX_HOPS + 1):
                 parts = urlsplit(current)
                 host = parts.hostname or ""
+                if detected_provider is None:
+                    detected_provider = provider_for_host(host)
                 try:
-                    # Validate DNS before the request and again inside the connector resolver.
                     await resolver.resolve(host, parts.port or (443 if parts.scheme == "https" else 80))
                     async with session.get(current, allow_redirects=False, ssl=True) as response:
                         sample = await response.content.read(MAX_BODY)
                         chain.append({"url": current, "status": response.status, "host": host})
                         if challenge_detected(response.headers, sample):
                             return {
-                                "status": "verification_required",
-                                "final_url": current,
-                                "chain": chain,
-                                "message": "A Cloudflare, CAPTCHA, or JavaScript challenge was detected. LinkShield does not bypass human verification.",
+                                "status": "verification_required", "final_url": current,
+                                "chain": chain, "provider": detected_provider,
+                                "message": "The page requires human verification or JavaScript. This tool does not solve CAPTCHA, skip required tasks, or bypass access controls.",
                                 "challenge_detected": True,
                             }
                         if response.status in REDIRECTS:
@@ -143,31 +178,52 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
                                 break
                             if hop >= MAX_HOPS:
                                 return {
-                                    "status": "limit_reached", "final_url": current, "chain": chain,
-                                    "message": "The redirect limit was reached.", "challenge_detected": False,
+                                    "status": "limit_reached", "final_url": current,
+                                    "chain": chain, "provider": detected_provider,
+                                    "message": "The redirect limit was reached.",
+                                    "challenge_detected": False,
                                 }
                             current = normalize_url(urljoin(current, location))
                             continue
                         break
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as exc:
                     return {
-                        "status": "could_not_complete", "final_url": current, "chain": chain,
+                        "status": "could_not_complete", "final_url": current,
+                        "chain": chain, "provider": detected_provider,
                         "message": str(exc)[:240] or "The destination could not be checked.",
                         "challenge_detected": False,
                     }
     finally:
         await resolver.close()
 
+    if detected_provider and detected_provider["mode"] == "limited":
+        message = (
+            f"{detected_provider['name']} detected. LinkShield follows ordinary HTTP redirects, "
+            "but does not skip required ads, tasks, subscriptions, CAPTCHA, or JavaScript gates."
+        )
+    else:
+        message = "Redirect chain resolved. Check the destination before opening it; this is not a malware scan."
     return {
         "status": "resolved", "final_url": current, "chain": chain,
-        "message": "Redirect inspection completed. This is not a guarantee that the destination is safe.",
+        "provider": detected_provider, "message": message,
         "challenge_detected": False,
     }
 
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "service": "LinkShield", "version": "1.0.0"}
+    return {"ok": True, "service": "Bypass Link", "version": "2.0.0"}
+
+
+@app.get("/api/providers")
+async def providers():
+    return {
+        "providers": [
+            {"domain": domain, "name": name, "category": category, "mode": mode}
+            for domain, (name, category, mode) in PROVIDERS.items()
+        ],
+        "note": "Provider recognition is informational. Only ordinary HTTP redirects are followed.",
+    }
 
 
 @app.post("/api/inspect")
