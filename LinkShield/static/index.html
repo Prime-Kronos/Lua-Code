@@ -6,7 +6,7 @@
 <title>Bypass Link — Link Intelligence</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <div class="grid-bg"></div><div class="glow glow-a"></div><div class="glow glow-b"></div>
@@ -33,7 +33,7 @@
 <div class="report-grid">
 <div class="metric-card risk-card"><div class="metric-label">RISK INDICATORS</div><div class="risk-row"><strong id="risk-score">—</strong><span>/100</span><b id="risk-level">PENDING</b></div><div class="meter"><i id="risk-meter"></i></div><ul id="risk-reasons" class="risk-reasons"></ul><p class="tiny-note" id="risk-note">Heuristic estimate, not a malware scan.</p></div>
 <div class="metric-card provider-card"><div class="metric-label">DETECTED PROVIDER</div><div id="provider-name" class="provider-name">Not identified</div><p id="provider-meta" class="provider-meta">Provider information appears after analysis.</p><div class="provider-foot"><span class="pulse"></span> Provider fingerprint</div></div></div>
-<div class="destination-card"><div class="destination-top"><div class="metric-label">CURRENT / FINAL DESTINATION</div><button id="copy" type="button" class="copy-btn">Copy URL</button></div><a id="final-url" target="_blank" rel="noopener noreferrer">—</a><p class="tiny-note">Проверяй домен перед открытием. Ссылка не открывается автоматически.</p></div>
+<div class="destination-card"><div class="destination-top"><div class="metric-label">FINAL DESTINATION</div><button id="copy" type="button" class="copy-btn">Copy URL</button></div><a id="final-url" target="_blank" rel="noopener noreferrer">—</a><p class="tiny-note">Открой адрес только после проверки домена. Ссылка не открывается автоматически.</p></div>
 <div class="chain-section"><div class="chain-title"><div><div class="section-kicker">REQUEST TRACE</div><b>Redirect journey</b></div><span id="hop-count">0 steps</span></div><ol id="chain" class="chain"></ol></div>
 <div class="notice">⚠ <span>Оценка основана на эвристиках и не является антивирусной проверкой. Сервис не обходит CAPTCHA, обязательные задания, подписки, платные ограничения или проверки доступа.</span></div>
 </section>
@@ -47,5 +47,5 @@
 <div class="history-toolbar"><span id="history-summary">No scans yet</span><button id="clear-history" class="ghost-btn" type="button">Clear history</button></div>
 <div id="history-list" class="history-list"><div class="empty-state"><span>◷</span><b>Пока нет проверок</b><p>Результаты анализа появятся здесь после первого сканирования.</p></div></div></section>
 <footer><span><b>BYPASS LINK</b> · LINK INTELLIGENCE</span><span>Built for safer decisions <i>✳</i></span></footer>
-</main></div><script src="/static/app.js"></script>
+</main></div><script src="/static/app.js?v=4"></script>
 </body></html>
