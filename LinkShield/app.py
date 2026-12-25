@@ -165,12 +165,25 @@ async def inspect_chain(start_url: str) -> dict[str, Any]:
                     async with session.get(current, allow_redirects=False, ssl=True) as response:
                         sample = await response.content.read(MAX_BODY)
                         chain.append({"url": current, "status": response.status, "host": host})
+                        page_text = sample.decode("utf-8", errors="ignore").lower()
+                        task_gate_markers = (
+                            "complete tasks to continue", "claim reward",
+                            "confirm you are human", "redeem your code",
+                            "use unlockr", "mission complete",
+                        )
                         if challenge_detected(response.headers, sample):
                             return {
                                 "status": "verification_required", "final_url": current,
                                 "chain": chain, "provider": detected_provider,
                                 "message": "The page requires human verification or JavaScript. This tool does not solve CAPTCHA, skip required tasks, or bypass access controls.",
                                 "challenge_detected": True,
+                            }
+                        if any(marker in page_text for marker in task_gate_markers):
+                            return {
+                                "status": "access_gate_required", "final_url": current,
+                                "chain": chain, "provider": detected_provider,
+                                "message": "This LootLabs page requires its stated tasks or code before releasing the destination. LinkShield can identify this gate but cannot skip required tasks or human verification.",
+                                "challenge_detected": False,
                             }
                         if response.status in REDIRECTS:
                             location = response.headers.get("Location")
