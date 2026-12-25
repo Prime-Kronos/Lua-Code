@@ -150,7 +150,7 @@ class MetaRefreshParser(HTMLParser):
         if values.get("http-equiv", "").strip().lower() != "refresh":
             return
         content = values.get("content", "")
-        match = re.match(r"\\s*([0-9]+(?:\\.[0-9]+)?)\\s*;\\s*url\\s*=\\s*['\\\"]?([^'\\\"]+)['\\\"]?\\s*$", content, re.I)
+        match = re.match(r"\s*([0-9]+(?:\.[0-9]+)?)\s*;\s*url\s*=\s*['\"]?([^'\"]+)['\"]?\s*$", content, re.I)
         if match and float(match.group(1)) <= 5:
             self.target = match.group(2).strip()
 
@@ -158,7 +158,7 @@ class MetaRefreshParser(HTMLParser):
 def refresh_target(headers: Any, sample: bytes) -> str | None:
     header = headers.get("Refresh")
     if header:
-        match = re.match(r"\\s*([0-9]+(?:\\.[0-9]+)?)\\s*;\\s*url\\s*=\\s*['\\\"]?([^'\\\"]+)['\\\"]?\\s*$", str(header), re.I)
+        match = re.match(r"\s*([0-9]+(?:\.[0-9]+)?)\s*;\s*url\s*=\s*['\"]?([^'\"]+)['\"]?\s*$", str(header), re.I)
         if match and float(match.group(1)) <= 5:
             return match.group(2).strip()
     parser = MetaRefreshParser()
