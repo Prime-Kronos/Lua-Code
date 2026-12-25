@@ -1,19 +1,28 @@
-# Bypass Link
+# Bypass Link — Link Intelligence
 
-A defensive link resolver. It identifies common short-link and ad-supported link providers, follows ordinary HTTP/HTTPS redirects, and reports the final destination.
+A defensive URL inspection service. It identifies selected short-link and ad-supported providers, follows ordinary HTTP redirects, visualizes the redirect chain, and reports heuristic risk indicators.
 
-## Features
+## Product features
 
-- Russian-language responsive interface.
-- Provider recognition for common shorteners (Bitly, TinyURL, t.co, Cuttly, Rebrandly, is.gd, v.gd) and selected ad-supported link services (Linkvertise, Lootlinks, LootLabs, Work.ink, Ouo.io, Exe.io, AdFoc.us, ShrinkMe).
-- Manual redirect handling (301, 302, 303, 307, 308), with a 10-hop limit.
-- Cloudflare/CAPTCHA/JavaScript challenge detection.
-- SSRF protections: HTTP/HTTPS only, standard web ports only, reject embedded credentials, block non-public IPs, validate DNS at connection time, and re-check every redirect target.
-- Health endpoint at `/api/health`, provider list at `/api/providers`, and inspection endpoint at `POST /api/inspect`.
+- Responsive dark intelligence interface with scanner and local scan history.
+- Provider recognition for Bitly, TinyURL, t.co, Cuttly, Rebrandly, is.gd, v.gd and selected ad-supported providers.
+- Manual handling of HTTP redirects (301, 302, 303, 307, 308), up to 10 hops.
+- Heuristic risk indicators with explanatory reasons. A low score is not a safety certification.
+- Client-side history stored in the current browser only; no account or server-side history.
+- FastAPI developer documentation at `/docs`.
+- Health endpoint `/api/health`, provider list `/api/providers`, inspection endpoint `POST /api/inspect`.
 
-## Important limitations
+## Security
 
-Provider recognition is not the same as a guaranteed bypass. The service follows ordinary HTTP redirects only. It does not solve CAPTCHA, bypass Cloudflare challenges, execute page JavaScript, skip required ads/tasks/subscriptions, defeat paid access restrictions, or submit forms. Some providers require those steps and will therefore stop at a verification page or intermediate URL.
+- HTTP/HTTPS only; standard web ports only; embedded credentials rejected.
+- Literal non-public IPs blocked; DNS is validated and every redirect target is revalidated.
+- `trust_env=False`, bounded response sample and timeouts.
+- Does not execute destination JavaScript or submit forms.
+- Does not solve CAPTCHA, bypass Cloudflare challenges, skip required ads/tasks/subscriptions, defeat paid access restrictions, or bypass access controls.
+
+## Risk score limitations
+
+The score is a transparent heuristic based on URL and inspection signals (for example plain HTTP, IDN/Punycode, long URLs, ad/task gates, or incomplete inspection). It is not a malware scan, threat-intelligence verdict, or guarantee that a destination is safe. A low score means only that these limited signals were not observed.
 
 ## Run locally
 
@@ -26,7 +35,7 @@ pip install -r requirements.txt
 uvicorn app:app --reload
 ```
 
-Open http://127.0.0.1:8000.
+Open http://127.0.0.1:8000. API docs: http://127.0.0.1:8000/docs.
 
 ## API
 
@@ -37,10 +46,9 @@ Content-Type: application/json
 {"url":"https://example.com"}
 ```
 
-The response includes a status, detected provider (if recognized), final URL, redirect chain, and an explanatory message.
+The JSON response includes status, provider, final URL, redirect chain, explanatory message, and a `risk` object containing `score`, `level`, `reasons`, and disclaimer.
 
 ```http
 GET /api/providers
+GET /api/health
 ```
-
-Returns the currently recognized provider list.
