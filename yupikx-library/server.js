@@ -334,10 +334,10 @@ if (bot) {
     if (!allowed.rowCount) await ctx.reply('⛔ Эта команда доступна только администраторам.');
     return !!allowed.rowCount;
   }
-  // TVmaze metadata importer. Video File IDs are never replaced by this importer.
+  // TVmaze metadata importer. Metadata only; existing video File IDs are preserved.
   const pendingTvmaze = new Map();
   async function fetchTvmazeJson(url) {
-    const response = await fetch(url, { headers: { 'User-Agent': 'YupikxLibrary/1.0 (TVmaze metadata importer)' } });
+    const response = await fetch(url, { headers: { 'User-Agent': 'YupikxLibrary/1.0' } });
     if (!response.ok) throw new Error('TVmaze HTTP ' + response.status);
     return response.json();
   }
@@ -351,34 +351,33 @@ if (bot) {
     const raw = String(ctx.match || '').trim();
     const range = raw.match(/\s+(\d+)(?:-(\d+))?$/);
     const query = (range ? raw.slice(0, range.index) : raw).trim();
-    if (!query) return ctx.reply('🎬 Импорт метаданных TVmaze\n\nФормат: /tvmaze Название сериала [сезоны]\nПримеры:\n/tvmaze Dexter\n/tvmaze Леди Баг и Супер-Кот 1-5\n\nИмпортируются названия, описания и номера серий. Спецвыпуски без номера серии пропускаются. Видео File ID не загружаются.');
+    if (!query) return ctx.reply('Формат: /tvmaze Название [сезоны]\nПример: /tvmaze Леди Баг и Супер-Кот 1-5');
     const seasonFrom = range ? Number(range[1]) : 1;
     const seasonTo = range ? Number(range[2] || range[1]) : Number.MAX_SAFE_INTEGER;
-    if (!Number.isInteger(seasonFrom) || !Number.isInteger(seasonTo) || seasonFrom < 1 || seasonTo < seasonFrom) {
-      return ctx.reply('Неверный диапазон сезонов. Пример: /tvmaze Ladybug 1-5');
-    }
+    if (!Number.isInteger(seasonFrom) || !Number.isInteger(seasonTo) || seasonFrom < 1 || seasonTo < seasonFrom)
+      return ctx.reply('Неверный диапазон. Пример: /tvmaze Ladybug 1-5');
     try {
-      const matches = await fetchTvmazeJson('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(query));
-      const found = (Array.isArray(matches) ? matches : []).slice(0, 6);
-      if (!found.length) return ctx.reply('TVmaze ничего не нашёл по запросу: ' + query);
+      const results = await fetchTvmazeJson('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(query));
+      const found = (Array.isArray(results) ? results : []).slice(0, 6);
+      if (!found.length) return ctx.reply('TVmaze ничего не нашёл: ' + query);
       pendingTvmaze.set(String(ctx.from.id), { query: query, seasonFrom: seasonFrom, seasonTo: seasonTo });
       const kb = new InlineKeyboard();
       for (const item of found) {
         const show = item.show || {};
-        const year = show.premiered ? ' · ' + show.premiered.slice(0, 4) : '';
-        kb.text(String(show.name || 'Без названия').slice(0, 48) + year, 'tm:pick:' + show.id).row();
+        kb.text(String(show.name || 'Без названия').slice(0, 48), 'tm:pick:' + show.id).row();
       }
-      return ctx.reply('🔎 Результаты TVmaze. Выбери нужный сериал:', { reply_markup: kb });
+      return ctx.reply('Выбери сериал из результатов TVmaze:', { reply_markup: kb });
     } catch (error) {
       console.error('TVmaze search failed:', error);
-      return ctx.reply('Не удалось выполнить поиск TVmaze. Попробуй позже.');
+      return ctx.reply('Поиск TVmaze временно недоступен.');
     }
   });
   bot.callbackQuery(/^tm:pick:(\d+)$/, async ctx => {
     if (!await ensureBotEditor(ctx)) return ctx.answerCallbackQuery({ text: 'Нет доступа', show_alert: true });
     const pending = pendingTvmaze.get(String(ctx.from.id));
     if (!pending) return ctx.answerCallbackQuery({ text: 'Сессия истекла. Запусти /tvmaze заново.', show_alert: true });
-    await ctx.answerCallbackQuery({ text: 'Загружаю метаданные…' });
+    await ctx.answerCallbackQuery({ text: 'Импортирую метаданные…' });
+    const client = await pool.connect();
     try {
       const show = await fetchTvmazeJson('https://api.tvmaze.com/shows/' + Number(ctx.match[1]));
       const seasons = await fetchTvmazeJson('https://api.tvmaze.com/shows/' + show.id + '/seasons');
@@ -386,785 +385,67 @@ if (bot) {
         Number.isInteger(Number(s.number)) && Number(s.number) >= pending.seasonFrom && Number(s.number) <= pending.seasonTo
       );
       if (!selected.length) throw new Error('В выбранном диапазоне сезоны не найдены.');
-      let seriesResult = await pool.query(
+      await client.query('BEGIN');
+      let seriesResult = await client.query(
         'SELECT id,title FROM series WHERE lower(title)=lower($1) OR slug=$2 OR lower(title)=lower($3) ORDER BY id LIMIT 1',
         [pending.query, safeSlug(pending.query), show.name]
       );
-      if (!seriesResult.rowCount && Number(show.id) === 5557) {
-        seriesResult = await pool.query("SELECT id,title FROM series WHERE slug='ledi-bag-i-super-kot' LIMIT 1");
-      }
+      if (!seriesResult.rowCount && Number(show.id) === 5557)
+        seriesResult = await client.query("SELECT id,title FROM series WHERE slug='ledi-bag-i-super-kot' LIMIT 1");
       if (!seriesResult.rowCount) {
-        const catalog = await pool.query("SELECT id FROM catalogs WHERE title='Основной каталог' LIMIT 1");
+        const catalog = await client.query("SELECT id FROM catalogs WHERE title='Основной каталог' LIMIT 1");
         if (!catalog.rowCount) throw new Error('Основной каталог не найден.');
         const slug = safeSlug(pending.query || show.name);
-        await pool.query(
+        await client.query(
           'INSERT INTO series(title,slug,description,poster_url,genres,year,status,catalog_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(slug) DO NOTHING',
           [show.name, slug, tvmazePlainText(show.summary), show.image && (show.image.original || show.image.medium) || '',
            Array.isArray(show.genres) ? show.genres : [], show.premiered ? Number(show.premiered.slice(0,4)) : null, 'ongoing', catalog.rows[0].id]
         );
-        seriesResult = await pool.query('SELECT id,title FROM series WHERE slug=$1 LIMIT 1', [slug]);
+        seriesResult = await client.query('SELECT id,title FROM series WHERE slug=$1 LIMIT 1', [slug]);
       }
-      if (!seriesResult.rowCount) throw new Error('Не удалось найти или создать карточку сериала.');
+      if (!seriesResult.rowCount) throw new Error('Карточка сериала не найдена.');
       const seriesId = seriesResult.rows[0].id;
-      let importedEpisodes = 0, importedSeasons = 0;
+      let importedEpisodes = 0;
       for (const season of selected) {
-        const seasonResult = await pool.query(
+        const seasonResult = await client.query(
           'INSERT INTO seasons(series_id,season_number,title) VALUES($1,$2,$3) ON CONFLICT(series_id,season_number) DO NOTHING RETURNING id',
           [seriesId, Number(season.number), 'Сезон ' + season.number]
         );
         const seasonRow = seasonResult.rowCount ? seasonResult.rows[0] :
-          (await pool.query('SELECT id FROM seasons WHERE series_id=$1 AND season_number=$2', [seriesId, Number(season.number)])).rows[0];
+          (await client.query('SELECT id FROM seasons WHERE series_id=$1 AND season_number=$2', [seriesId, Number(season.number)])).rows[0];
         if (!seasonRow) throw new Error('Не удалось создать сезон ' + season.number);
-        importedSeasons++;
         const episodes = await fetchTvmazeJson('https://api.tvmaze.com/seasons/' + season.id + '/episodes');
         const regular = (Array.isArray(episodes) ? episodes : []).filter(ep =>
           ep.number !== null && ep.number !== undefined && Number.isInteger(Number(ep.number)) && Number(ep.number) > 0 && ep.type === 'regular'
         );
-        if (!regular.length) continue;
-        const params = [], tuples = [];
         for (const ep of regular) {
-          const offset = params.length;
-          params.push(seasonRow.id, Number(ep.number), tvmazePlainText(ep.name), tvmazePlainText(ep.summary),
-            ep.runtime ? String(ep.runtime) + ' мин' : '', ep.url || '', 'tvmaze:' + ep.id);
-          tuples.push('(' + Array.from({ length: 7 }, (_, i) => '
-    if (!await ensureBotEditor(ctx)) return;
-    const key = String(ctx.match || '').trim().toLowerCase();
-    if (!key) return ctx.reply('✏️ Изменение текста\n/retext welcome — приветствие /start\n/retext subscribe — сообщение о подписке\n/retext video — подпись видео\n\nПосле команды отправьте новый полный текст. Отмена: /cancel\nПеременные: {series}, {number}, {title}, {channel}, {name}.');
-    const setting = botEditKeys.text[key];
-    if (!setting) return ctx.reply('Неизвестный раздел. Используйте: welcome, subscribe или video.');
-    pendingBotEdits.set(String(ctx.from.id), { setting, kind: 'text' });
-    return ctx.reply('Отправьте одним сообщением новый полный текст. HTML-разметка поддерживается. Для отмены: /cancel');
-  });
-  bot.command('rebutton', async ctx => {
-    if (!await ensureBotEditor(ctx)) return;
-    const key = String(ctx.match || '').trim().toLowerCase();
-    if (!key) return ctx.reply('🔘 Изменение кнопок\n/rebutton previous\n/rebutton next\n/rebutton like\n/rebutton dislike\n/rebutton share\n/rebutton open\n/rebutton channel\n/rebutton subscribe\n/rebutton check\n/rebutton chat\n\nПосле команды отправьте новую надпись кнопки. Отмена: /cancel');
-    const setting = botEditKeys.button[key];
-    if (!setting) return ctx.reply('Неизвестная кнопка. Используйте: previous, next, like, dislike, share, open, channel, subscribe, check или chat.');
-    pendingBotEdits.set(String(ctx.from.id), { setting, kind: 'button' });
-    return ctx.reply('Отправьте новую надпись кнопки одним сообщением. Для отмены: /cancel');
-  });
-  bot.command('cancel', async ctx => { pendingBotEdits.delete(String(ctx.from?.id)); if (typeof pendingSetVideo !== 'undefined') pendingSetVideo.delete(String(ctx.from?.id)); return ctx.reply('Изменение отменено.'); });
-  bot.on('message:text', async (ctx, next) => {
-    const pending = pendingBotEdits.get(String(ctx.from?.id));
-    if (!pending || ctx.message.text.trim().startsWith('/')) return next();
-    if (!await ensureBotEditor(ctx)) { pendingBotEdits.delete(String(ctx.from?.id)); return; }
-    const value = ctx.message.text.trim();
-    if (!value) return ctx.reply('Текст пустой. Отправьте новый вариант или /cancel.');
-    await pool.query('INSERT INTO bot_content_settings(setting_key,setting_value,updated_at) VALUES($1,$2,NOW()) ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()', [pending.setting, value]);
-    pendingBotEdits.delete(String(ctx.from.id));
-    return ctx.reply('✅ Сохранено. Новое значение будет использоваться в следующих сообщениях бота.');
-  });
-  async function sendSubscriptionPrompt(userId, channel, customMessage='') {
-  if (!bot || !userId || !channel) return false;
-  const cleanChannel=String(channel).replace(/^@/,'').trim();
-  const kb=new InlineKeyboard()
-    .url(await getBotContent('button_subscribe'),'https://t.me/'+cleanChannel)
-    .row()
-    .text(await getBotContent('button_check'),'check_yupikx_sub');
-  const message=customMessage || ('<b>🔒 Доступ к Yupikx Library</b>\\n\\nЧтобы пользоваться библиотекой, подпишитесь на <b>@'+cleanChannel+'</b>, затем нажмите «Проверить подписку».');
-  await bot.api.sendMessage(userId,message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
-  return true;
-}
-async function subscriptionState(userId){
-    const cfg=await pool.query("SELECT required_channel FROM app_settings WHERE id=1");
-    const channel=String(cfg.rows[0]?.required_channel||'').replace(/^@/,'').trim();
-    if(!channel)return {required:false,subscribed:true,channel:''};
-    try{const m=await bot.api.getChatMember('@'+channel,userId);return {required:true,subscribed:['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member),channel};}
-    catch(e){console.warn('Subscription check failed:',e.description||e.message);return {required:true,subscribed:false,channel,unavailable:true};}
-  }
-  bot.command('start',async ctx=>{
-    await saveUser(ctx.from);
-    const previous = await pool.query('SELECT chat_id,message_id FROM bot_start_messages WHERE user_id=$1', [ctx.from.id]);
-    if (previous.rowCount) {
-      try { await bot.api.deleteMessage(previous.rows[0].chat_id, Number(previous.rows[0].message_id)); }
-      catch (e) { console.warn('Previous /start message could not be deleted:', e.description || e.message); }
-    }
-    const sendStart = async (send) => {
-      const sent = await send();
-      await pool.query(`INSERT INTO bot_start_messages(user_id,chat_id,message_id,updated_at)
-        VALUES($1,$2,$3,NOW()) ON CONFLICT(user_id) DO UPDATE SET
-        chat_id=EXCLUDED.chat_id,message_id=EXCLUDED.message_id,updated_at=NOW()`,
-        [ctx.from.id, ctx.chat.id, sent.message_id]);
-      return sent;    };
-    const sub=await subscriptionState(ctx.from.id);
-    const welcomeCfg = await pool.query('SELECT welcome_photo_file_id FROM app_settings WHERE id=1');
-    const welcomePhoto = welcomeCfg.rows[0]?.welcome_photo_file_id || process.env.WELCOME_PHOTO_URL || '';
-    const sendWelcome = (caption, options) => welcomePhoto
-      ? ctx.replyWithPhoto(welcomePhoto, { caption, ...options, parse_mode: 'HTML' })
-      : ctx.reply(caption, { ...options, parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
-    if(sub.required&&!sub.subscribed){
-      const kb=new InlineKeyboard()
-        .url(await getBotContent('button_subscribe'),'https://t.me/'+sub.channel)
-        .row()
-        .text(await getBotContent('button_check'),'check_yupikx_sub');
-      const message=fillBotContent(await getBotContent('welcome_sub'), { channel: sub.channel, name: ctx.from.first_name || '' });
-      return sendStart(() => sendWelcome(message,{reply_markup:kb}));
-    }
-    const startArg=String(ctx.match||'').trim();
-    const kb=new InlineKeyboard();
-    if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);
-    kb.url(await getBotContent('button_chat'),'https://t.me/c/1481416214/419965').row().url(await getBotContent('button_channel'),'https://t.me/Yupikex_tg');
-    const message=fillBotContent(await getBotContent('welcome_main'), { name: ctx.from.first_name || '' });
-    return sendStart(() => sendWelcome(message,{reply_markup:kb}));
-  });
-  bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);kb.url(await getBotContent('button_channel'),'https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
-  bot.callbackQuery(/^yxnav:(\d+):open$/, async ctx => {
-    const targetId = Number(ctx.match[1]);
-    const oldMessageId = ctx.callbackQuery.message?.message_id;
-    const chatId = ctx.callbackQuery.message?.chat?.id;
-    if (!chatId) return ctx.answerCallbackQuery({ text: 'Не удалось определить чат.', show_alert: true });
-    try {
-      await sendEpisodeToChat(chatId, ctx.from.id, targetId, oldMessageId);
-      await ctx.answerCallbackQuery({ text: 'Серия переключена.' });
-    } catch (e) {
-      await ctx.answerCallbackQuery({ text: e.message || 'Не удалось открыть серию.', show_alert: true });
-    }
-  });
-  bot.callbackQuery(/^yxreact:(\d+):(-?1)$/, async ctx => {
-    const episodeId = Number(ctx.match[1]), reaction = Number(ctx.match[2]);
-    try {
-      const existing = await pool.query('SELECT reaction FROM episode_reactions WHERE user_id=$1 AND episode_id=$2', [ctx.from.id, episodeId]);
-      if (existing.rowCount && Number(existing.rows[0].reaction) === reaction) {
-        await pool.query('DELETE FROM episode_reactions WHERE user_id=$1 AND episode_id=$2', [ctx.from.id, episodeId]);
-        await ctx.answerCallbackQuery({ text: 'Оценка отменена.' });
-      } else {
-        await pool.query(`INSERT INTO episode_reactions(user_id,episode_id,reaction)
-          VALUES($1,$2,$3) ON CONFLICT(user_id,episode_id)
-          DO UPDATE SET reaction=EXCLUDED.reaction,updated_at=NOW()`, [ctx.from.id, episodeId, reaction]);
-        await ctx.answerCallbackQuery({ text: reaction === 1 ? 'Спасибо за лайк!' : 'Оценка учтена.' });
-      }
-    } catch (e) {
-      console.error('Episode reaction failed:', e);
-      await ctx.answerCallbackQuery({ text: 'Не удалось сохранить оценку.', show_alert: true });
-    }
-  });
-
-  // Admin /setvideo wizard: attach an owned/licensed Telegram video to a catalog entry.
-  const pendingSetVideo = new Map();
-  async function setVideoTargets(ctx, kind, page=0) {
-    const filter = 'TRUE';
-    const q=await pool.query(`SELECT s.id,s.title,c.title AS catalog_title FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE ${filter} ORDER BY s.updated_at DESC,s.title LIMIT 500`);
-    const rows=q.rows, size=8, start=page*size, kb=new InlineKeyboard();
-    for(const row of rows.slice(start,start+size)) kb.text(row.title.slice(0,38),'sv:target:'+row.id).row();
-    if(start>0) kb.text('⬅️ Назад','sv:page:'+kind+':'+(page-1));
-    if(start+size<rows.length) kb.text('Далее ➡️','sv:page:'+kind+':'+(page+1));
-    if(start>0||start+size<rows.length) kb.row();
-    kb.text('＋ Создать новую карточку','sv:new:'+kind);
-    await ctx.reply(rows.length?'Выберите карточку, куда добавить видео:':'В этом разделе пока нет карточек. Создайте новую:',{reply_markup:kb});
-  }
-  bot.command('setvideo',async ctx=>{
-    if(!await ensureBotEditor(ctx)) return;
-    let fileId=String(ctx.match||'').trim();
-    if(ctx.message.reply_to_message){
-      const m=ctx.message.reply_to_message;
-      const media=m.video||m.document||m.animation;
-      if(media?.file_id) fileId=media.file_id;
-    }
-    if(!fileId) return ctx.reply('Формат: /setvideo TELEGRAM_FILE_ID\nИли ответьте командой /setvideo на отправленное боту видео.');
-    // Do not call getFile here: Telegram's getFile download endpoint has a size limit.
-    // A file_id can be reused directly with sendVideo without downloading it.
-    if(!/^[A-Za-z0-9_-]{20,}$/.test(fileId)) return ctx.reply('Похоже, это не Telegram file_id. Отправьте полный file_id без пробелов.');
-    pendingSetVideo.set(String(ctx.from.id),{fileId,step:'kind'});
-    const kb=new InlineKeyboard().text('🎬 Фильм','sv:kind:film').row().text('🍥 Аниме','sv:kind:anime').row().text('📺 Сериал','sv:kind:series');
-    return ctx.reply('✅ File ID принят. Выберите тип материала:',{reply_markup:kb});
-  });
-  bot.callbackQuery(/^sv:kind:(film|anime|series)$/,async ctx=>{
-    if(!await ensureBotEditor(ctx)) return ctx.answerCallbackQuery({text:'Нет доступа',show_alert:true});
-    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла. Запустите /setvideo заново.',show_alert:true});
-    p.kind=ctx.match[1];p.step='target';await ctx.answerCallbackQuery();await setVideoTargets(ctx,p.kind,0);
-  });
-  bot.callbackQuery(/^sv:page:(film|anime|series):(\d+)$/,async ctx=>{
-    const p=pendingSetVideo.get(String(ctx.from.id));if(!p||p.kind!==ctx.match[1])return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
-    await ctx.answerCallbackQuery();await setVideoTargets(ctx,p.kind,Number(ctx.match[2]));
-  });
-  bot.callbackQuery(/^sv:new:(film|anime|series)$/,async ctx=>{
-    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
-    p.kind=ctx.match[1];p.step='new_title';await ctx.answerCallbackQuery();
-    await ctx.reply('Отправьте название новой карточки одним сообщением. Для отмены используйте /cancel.');
-  });
-  bot.callbackQuery(/^sv:target:(\d+)$/,async ctx=>{
-    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла. Запустите /setvideo заново.',show_alert:true});
-    const q=await pool.query('SELECT id,title FROM series WHERE id=$1',[Number(ctx.match[1])]);if(!q.rowCount)return ctx.answerCallbackQuery({text:'Карточка не найдена.',show_alert:true});    p.seriesId=Number(q.rows[0].id);p.seriesTitle=q.rows[0].title;p.step='season';
-    await ctx.answerCallbackQuery();const seasons=await pool.query('SELECT id,season_number,title FROM seasons WHERE series_id=$1 ORDER BY season_number',[p.seriesId]);
-    const kb=new InlineKeyboard();for(const s of seasons.rows)kb.text((s.title||('Сезон '+s.season_number)).slice(0,45),'sv:season:'+s.id).row();
-    kb.text('＋ Новый сезон','sv:seasonnew');
-    await ctx.reply('Карточка: '+p.seriesTitle+'\nВыберите сезон или создайте новый:',{reply_markup:kb});
-  });
-  bot.callbackQuery('sv:seasonnew',async ctx=>{
-    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
-    p.step='new_season';await ctx.answerCallbackQuery();await ctx.reply('Отправьте номер нового сезона и название через |\nНапример: 2 | Сезон 2');
-  });
-  bot.callbackQuery(/^sv:season:(\d+)$/,async ctx=>{
-    const p=pendingSetVideo.get(String(ctx.from.id));if(!p)return ctx.answerCallbackQuery({text:'Сессия истекла.',show_alert:true});
-    const q=await pool.query('SELECT id,season_number,title FROM seasons WHERE id=$1 AND series_id=$2',[Number(ctx.match[1]),p.seriesId]);if(!q.rowCount)return ctx.answerCallbackQuery({text:'Сезон не найден.',show_alert:true});
-    p.seasonId=Number(q.rows[0].id);p.step='episode_meta';await ctx.answerCallbackQuery();
-    await ctx.reply('Сезон выбран. Отправьте номер серии и название через |\nНапример: 3 | Новая серия\nДля фильма укажите: 1 | Полное название фильма');
-  });
-  bot.on('message:text',async(ctx,next)=>{
-    const p=pendingSetVideo.get(String(ctx.from?.id));if(!p||ctx.message.text.trim().startsWith('/'))return next();
-    if(!await ensureBotEditor(ctx)){pendingSetVideo.delete(String(ctx.from.id));return;}
-    const value=ctx.message.text.trim();
-    try{
-      if(p.step==='new_title'){
-        if(!value)return ctx.reply('Название не может быть пустым.');
-        const catalogTitle=p.kind==='film'?'Фильмы':p.kind==='anime'?'Аниме':'Сериалы';
-        const cat=await pool.query('INSERT INTO catalogs(title) VALUES($1) ON CONFLICT(title) DO UPDATE SET title=EXCLUDED.title RETURNING id',[catalogTitle]);
-        const slug=safeSlug(value)+'-'+Date.now().toString(36);
-        const ser=await pool.query('INSERT INTO series(title,slug,catalog_id,status) VALUES($1,$2,$3,$4) RETURNING id,title',[value,slug,cat.rows[0].id,'ongoing']);
-        p.seriesId=Number(ser.rows[0].id);p.seriesTitle=ser.rows[0].title;
-        if(p.kind==='film'){
-          const season=await pool.query("INSERT INTO seasons(series_id,season_number,title) VALUES($1,1,'Фильм') RETURNING id",[p.seriesId]);
-          p.seasonId=Number(season.rows[0].id);p.step='episode_meta';
-          return ctx.reply('Карточка фильма создана. Отправьте: 1 | Название фильма');
+          await client.query(
+            'INSERT INTO episodes(season_id,episode_number,title,description,duration,source_url,source_key,source_type,published) VALUES($1,$2,$3,$4,$5,$6,$7,$8,false) ' +
+            'ON CONFLICT(season_id,episode_number) DO UPDATE SET ' +
+            'title=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.title ELSE episodes.title END,' +
+            'description=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.description ELSE episodes.description END,' +
+            'duration=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.duration ELSE episodes.duration END,' +
+            'source_url=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.source_url ELSE episodes.source_url END,' +
+            'source_key=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.source_key ELSE episodes.source_key END,' +
+            "source_type=CASE WHEN episodes.telegram_file_id IS NULL THEN 'tvmaze' ELSE episodes.source_type END",
+            [seasonRow.id, Number(ep.number), tvmazePlainText(ep.name), tvmazePlainText(ep.summary),
+             ep.runtime ? String(ep.runtime) + ' мин' : '', ep.url || '', 'tvmaze:' + ep.id, 'tvmaze']
+          );
+          importedEpisodes++;
         }
-        p.step='new_season';return ctx.reply('Карточка создана. Теперь отправьте номер сезона и название через |\nНапример: 1 | Сезон 1');
+        await new Promise(resolve => setTimeout(resolve, 550));
       }
-      if(p.step==='new_season'){
-        const parts=value.split('|').map(x=>x.trim()),num=Number(parts[0]),title=parts[1]||('Сезон '+num);
-        if(!Number.isInteger(num)||num<1)return ctx.reply('Номер сезона должен быть положительным целым числом. Пример: 1 | Сезон 1');
-        const q=await pool.query('INSERT INTO seasons(series_id,season_number,title) VALUES($1,$2,$3) ON CONFLICT(series_id,season_number) DO UPDATE SET title=EXCLUDED.title RETURNING id',[p.seriesId,num,title]);
-        p.seasonId=Number(q.rows[0].id);p.step='episode_meta';
-        return ctx.reply('Сезон сохранён. Отправьте номер серии и название через |\nНапример: 1 | Серия 1');
-      }
-      if(p.step==='episode_meta'){
-        const parts=value.split('|').map(x=>x.trim()),num=Number(parts[0]),title=parts.slice(1).join(' | ')||((p.kind==='film')?p.seriesTitle:'Серия '+num);
-        if(!Number.isInteger(num)||num<1)return ctx.reply('Номер должен быть положительным целым числом. Пример: 1 | Название');
-        const q=await pool.query(`INSERT INTO episodes(season_id,episode_number,title,telegram_file_id,source_type,published)
-          VALUES($1,$2,$3,$4,'manual',false) ON CONFLICT(season_id,episode_number) DO NOTHING RETURNING id`,
-          [p.seasonId,num,title,p.fileId]);
-        if(!q.rowCount)return ctx.reply('Этот номер серии уже занят. Выберите другой номер или удалите/измените существующий эпизод в админке.');
-        p.episodeId=Number(q.rows[0].id);p.episodeNumber=num;p.episodeTitle=title;p.step='confirm';
-        const kb=new InlineKeyboard().text('✅ Опубликовать','sv:publish:'+p.episodeId).row().text('📝 Оставить черновиком','sv:draft:'+p.episodeId);
-        return ctx.reply('Проверьте материал:\n'+p.seriesTitle+'\n'+(p.kind==='film'?'Фильм':'Сезон')+' · '+num+'\n'+title+'\n\nВидео сохранено как черновик. Выберите действие:',{reply_markup:kb});
-      }
-      return next();
-    }catch(e){console.error('/setvideo wizard error:',e);return ctx.reply(e.code==='23505'?'Такой номер уже занят. Выберите другой номер или отмените команду.':'Не удалось сохранить материал: '+(e.message||'ошибка'));}
-  });
-  bot.callbackQuery(/^sv:(publish|draft):(\d+)$/,async ctx=>{
-    if(!await ensureBotEditor(ctx))return ctx.answerCallbackQuery({text:'Нет доступа',show_alert:true});
-    const id=Number(ctx.match[2]),publish=ctx.match[1]==='publish';
-    const q=await pool.query('UPDATE episodes SET published=$2 WHERE id=$1 RETURNING id,title',[id,publish]);
-    if(!q.rowCount)return ctx.answerCallbackQuery({text:'Материал не найден.',show_alert:true});
-    pendingSetVideo.delete(String(ctx.from.id));await ctx.answerCallbackQuery({text:publish?'Опубликовано':'Сохранено как черновик'});
-    return ctx.reply(publish?'✅ Материал опубликован в каталоге.':'📝 Материал сохранён как черновик. Его можно опубликовать из админки.');
-  });
-
-  bot.command('catalogs',async ctx=>{if(!isBotAdmin(ctx))return;const q=await pool.query('SELECT c.id,c.title,COUNT(s.id)::int AS n FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.id');await ctx.reply(q.rows.length?q.rows.map(c=>'#'+c.id+' · '+c.title+' — '+c.n+' сериал(ов)').join('\n'):'Каталогов пока нет.');});
-  bot.command('addcatalog',async ctx=>{if(!isBotAdmin(ctx))return;const title=ctx.match?.trim();if(!title)return ctx.reply('Формат: /addcatalog Название каталога');try{await pool.query('INSERT INTO catalogs(title) VALUES($1)',[title]);await ctx.reply('✅ Каталог «'+title+'» создан.');}catch(e){await ctx.reply(e.code==='23505'?'Такой каталог уже существует.':'Не удалось создать каталог.');}});
-  bot.command('addseries',async ctx=>{if(!isBotAdmin(ctx))return;const p=(ctx.match||'').split('|').map(x=>x.trim());if(p.length<2||!p[0]||!p[1])return ctx.reply('Формат:\n/addseries ID каталога | Название | Год | Жанры через запятую');const id=Number(p[0]),title=p[1],year=Number(p[2])||null,genres=(p[3]||'').split(',').map(x=>x.trim()).filter(Boolean);if(!Number.isInteger(id)||id<1)return ctx.reply('ID каталога должен быть числом. Список: /catalogs');try{const c=await pool.query('SELECT id FROM catalogs WHERE id=$1',[id]);if(!c.rowCount)return ctx.reply('Каталог не найден. Проверьте /catalogs');await pool.query('INSERT INTO series(title,slug,year,genres,catalog_id) VALUES($1,$2,$3,$4,$5)',[title,safeSlug(title)+'-'+Date.now().toString(36),year,genres,id]);await ctx.reply('✅ Сериал «'+title+'» добавлен в каталог #'+id+'.');}catch(e){console.error(e);await ctx.reply('Не удалось добавить сериал.');}});
-  bot.on('channel_post', ctx => captureTelegramPost(ctx, 'channel').catch(console.error));
-  bot.on(['message:video', 'message:animation', 'message:document', 'message:photo', 'message:audio'], async ctx => {
-    const u=ctx.from;if(!u)return;await saveUser(u);
-    if(String(u.username||'').toLowerCase()===OWNER_USERNAME) await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$1) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.id,u.username||OWNER_USERNAME]);
-    const allowed=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[u.id]);if(!allowed.rowCount)return;
-    if(ctx.message.photo && /^\/setwelcome(?:@\w+)?$/i.test(ctx.message.caption || '')){
-      const photo = ctx.message.photo[ctx.message.photo.length - 1];
-      await pool.query('UPDATE app_settings SET welcome_photo_file_id=$1 WHERE id=1',[photo.file_id]);
-      await ctx.reply('✅ Фото приветствия Yupikx Library сохранено. Теперь оно будет показываться вместе с текстом при /start.');
-      return;
-    }
-    await captureTelegramPost(ctx, 'admin').catch(console.error);
-    await ctx.reply('✅ Видео получено и добавлено во входящие материалы. Его можно привязать к серии в админ-панели по file_id — скачивать файл на Render не требуется.');
-  });
-  bot.catch(err => console.error('Telegram bot error:', err));
-}
-
-let telegramQueueProcessing = false;
-async function drainTelegramUpdateQueue() {
-  if (!bot || !startupIsReady || telegramQueueProcessing) return;
-  telegramQueueProcessing = true;
-  try {
-    while (pendingTelegramUpdates.length) {
-      const batch = pendingTelegramUpdates.splice(0, pendingTelegramUpdates.length);
-      for (const update of batch) {
-        try {
-          await bot.handleUpdate(update);
-        } catch (error) {
-          console.error('Telegram queued update failed:', error.description || error.message || error);
-        } finally {
-          if (update.update_id != null) pendingTelegramUpdateIds.delete(update.update_id);
-        }      }
-    }
-  } finally {
-    telegramQueueProcessing = false;
-    if (startupIsReady && pendingTelegramUpdates.length) void drainTelegramUpdateQueue();
-  }
-}
-
-if (bot) {
-  app.post('/telegram/webhook', (req, res) => {
-    const update = req.body || {};
-    const updateId = update.update_id;
-    const updateType = update.message ? (update.message.text ? 'message:text' : 'message:media')
-      : update.callback_query ? 'callback_query'
-      : update.inline_query ? 'inline_query'
-      : 'other';
-    if (update.message?.text?.trim().startsWith('/start')) {
-      console.log('Telegram /start received:', { updateId, chatType: update.message.chat?.type });
-    }
-
-    // A cold-start webhook must NOT be acknowledged before the bot is ready.
-    // Returning 503 makes Telegram retry this update after Render finishes waking.
-    if (!startupIsReady) {
-      console.warn('Telegram update deferred until startup completes:', updateId);
-      res.setHeader('Retry-After', '5');
-      return res.status(503).send('Yupikx is waking up. Telegram should retry this update.');
-    }
-
-    if (updateId != null && pendingTelegramUpdateIds.has(updateId)) {
-      return res.status(200).send('Duplicate update already queued.');
-    }
-    if (pendingTelegramUpdates.length >= 100) {
-      console.warn('Telegram update queue is full; asking Telegram to retry.');
-      return res.status(503).send('Yupikx is busy. Please retry.');
-    }
-
-    pendingTelegramUpdates.push(update);
-    if (updateId != null) pendingTelegramUpdateIds.add(updateId);
-    console.log('Telegram webhook update accepted:', updateType, 'startupReady:', startupIsReady);
-
-    // Respond to Telegram immediately. The bot processes the update from the
-    // in-memory queue so cold starts and slow DB/Telegram API calls do not
-    // exceed Telegram's webhook response timeout.
-    res.status(200).send(startupIsReady ? 'Accepted.' : 'Queued for startup.');
-    if (startupIsReady) void drainTelegramUpdateQueue();
-  });
-}
-
-app.get('/api/health', async (_req, res) => {
-  try { await pool.query('SELECT 1'); res.json({ ok: true, service: 'yupikx-library' }); }
-  catch { res.status(503).json({ ok: false, database: 'unavailable' }); }
-});
-app.post('/api/age-confirm', telegramAuth, async (req,res) => {
-  if (req.body?.confirmed !== true) return res.status(400).json({error:'Подтверждение не получено.'});
-  try {
-    await saveUser(req.telegramUser);
-    const result=await pool.query('UPDATE users SET age16_confirmed_at=COALESCE(age16_confirmed_at,NOW()) WHERE telegram_id=$1 RETURNING age16_confirmed_at',[req.telegramUser.id]);
-    if(!result.rowCount) return res.status(500).json({error:'Не удалось сохранить подтверждение. Попробуйте ещё раз.'});
-    console.log('Age 16+ confirmation saved for Telegram user:',req.telegramUser.id);
-    return res.json({ok:true,confirmed:true,saved:true});
-  } catch(error) {
-    console.error('Age 16+ confirmation error:',error);
-    return res.status(503).json({error:'Не удалось сохранить подтверждение. Попробуйте ещё раз через несколько секунд.'});
-  }
-});
-app.get('/api/catalog', async (req, res) => {
-  const webUser = verifyTelegramInitData(req.headers['x-telegram-init-data']);
-  const cfg = await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
-  const requiredChannel = String(cfg.rows[0]?.required_channel || '');
-  if (requiredChannel && !webUser?.id) {
-    return res.status(401).json({ error: 'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.' });
-  }
-  if (webUser?.id) {
-    await saveUser(webUser);
-    if (requiredChannel) {
-      try {
-        const member = await bot.api.getChatMember('@' + requiredChannel, webUser.id);
-        const subscribed = ['creator', 'administrator', 'member'].includes(member.status) ||
-          (member.status === 'restricted' && member.is_member);
-        if (!subscribed) {
-          await sendSubscriptionPrompt(webUser.id, requiredChannel);
-          return res.status(403).json({
-            error: 'Для доступа к библиотеке подпишитесь на канал @' + requiredChannel + '.',
-            required_channel: requiredChannel,
-            open_bot: true
-          });
-        }
-      } catch {
-        return res.status(503).json({ error: 'Не удалось проверить подписку. Попробуйте позже.' });
-      }
-    }
-  }
-
-  const age16Allowed = webUser?.id ? await hasAge16Access(webUser.id) : false;
-  const [catalogs, series] = await Promise.all([
-    pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age < 18 ORDER BY title'),
-    pool.query(`SELECT s.*, c.title AS catalog_title,COALESCE(c.min_age,0) AS min_age,
-      c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
-      COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
-        FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
-      FROM series s
-      LEFT JOIN catalogs c ON c.id=s.catalog_id
-      LEFT JOIN seasons se ON se.series_id=s.id
-      WHERE s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $2::boolean))
-      GROUP BY s.id,c.id
-      ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed])
-  ]);
-  return res.json({ series: series.rows, catalogs: catalogs.rows });});
-app.get('/api/series/:slug', async (req, res) => {
-  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
-  if (req.params.slug === 'avengers-doomsday') {
-    if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @ShriftoGrammer.' });
-    try {
-      const member = await bot.api.getChatMember('@ShriftoGrammer', webUser.id);
-      const subscribed = ['creator','administrator','member'].includes(member.status) ||
-        (member.status === 'restricted' && member.is_member);
-      if (!subscribed) {
-        await sendSubscriptionPrompt(webUser.id, 'ShriftoGrammer', '<b>🔒 Карточка «Мстители: Судный день»</b>\\n\\nЧтобы открыть карточку, подпишитесь на <b>@ShriftoGrammer</b>, затем нажмите «Проверить подписку».');
-        return res.status(403).json({
-          error: 'Для доступа к карточке подпишитесь на канал @ShriftoGrammer.',
-          required_channel: 'ShriftoGrammer',
-          open_bot: true
-        });
-      }
-    } catch {
-      return res.status(503).json({ error: 'Не удалось проверить подписку на @ShriftoGrammer. Попробуйте позже.' });
-    }
-  }
-  const q = await pool.query('SELECT s.*,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1 AND s.slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
-  if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
-  if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
-  const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
-  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
-    FROM episodes e JOIN seasons s ON s.id=e.season_id
-    WHERE s.series_id=$1 AND e.published=true ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
-  res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
-});
-app.get('/api/media/:id', async (req,res) => {
-  if(!bot)return res.status(503).end('Telegram bot unavailable');
-  const q=await pool.query("SELECT telegram_file_id,media_kind FROM media_imports WHERE id=$1 AND status<>'archived'",[req.params.id]);
-  if(!q.rowCount || !q.rows[0].telegram_file_id || !['photo','document'].includes(q.rows[0].media_kind)) return res.status(404).end('Image not found');
-  try {
-    const file=await bot.api.getFile(q.rows[0].telegram_file_id);
-    const tg=await fetch('https://api.telegram.org/file/bot'+BOT_TOKEN+'/'+file.file_path);
-    if(!tg.ok)return res.status(502).end('Telegram media unavailable');
-    res.setHeader('Content-Type',tg.headers.get('content-type')||'image/jpeg');
-    res.setHeader('Cache-Control','public, max-age=3600');
-    if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
-  } catch(e){console.error(e);res.status(502).end('Unable to retrieve image');}
-});
-app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
-  if (!bot) return res.status(503).json({ error: 'Бот сейчас недоступен.' });
-  const user = req.telegramUser;
-  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,user.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member)))return res.status(403).json({error:'Для получения серий подпишитесь на @'+requiredChannel+'.'});}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
-  const episodeId = Number(req.params.id);
-  if (!Number.isSafeInteger(episodeId) || episodeId < 1) return res.status(400).json({ error: 'Некорректный номер серии.' });
-  await saveUser(user);
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(user.id) + ':' + episodeId]);
-    const found = await client.query(`SELECT e.id,e.title,e.episode_number,e.telegram_file_id,e.source_url,e.message_ttl_minutes,s.title AS series_title
-      FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-      WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [episodeId,[...AGE_16_ALLOWED_SLUGS]]);
-    if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Опубликованная серия не найдена.' }); }
-    const ep = found.rows[0];
-    const ageGate=await client.query('SELECT COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1',[episodeId]);
-    if(!(await hasCatalogAgeAccess(user.id, ageGate.rows[0]?.min_age))){await client.query('ROLLBACK');return res.status(403).json({error:Number(ageGate.rows[0]?.min_age||0)>=18?'Этот материал недоступен.':'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});}
-    const gate=await client.query('SELECT release_at,release_at>NOW() AS locked FROM episodes WHERE id=$1',[episodeId]);
-    if(gate.rows[0]?.locked){await client.query('COMMIT');return res.status(423).json({error:'Серия ещё закрыта по таймеру.',release_at:gate.rows[0].release_at});}
-    if (!ep.telegram_file_id && ep.source_url) { await client.query('COMMIT'); return res.json({ok:true,external:true,url:ep.source_url,message:'Открываем официальный просмотр на Yupikx.'}); }
-    if (!ep.telegram_file_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Для этой серии не привязан Telegram-видеофайл. Администратору нужно добавить видео из Telegram.' }); }
-    const deliveryLabel = ep.series_title === 'Твоё имя' ? 'Фильм' : 'Серия ' + ep.episode_number;
-    const caption = '🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' + ep.title;
-    const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, {
-      caption,
-      protect_content: true,
-      supports_streaming: true,
-      reply_markup: await buildEpisodeKeyboard(episodeId)
-    });
-    await client.query('COMMIT');
-    return res.json({ ok: true, already_sent: false, message: 'Видео отправлено в чат с Yupikx.' });
-  } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
-    console.error('One-time episode delivery error:', e);
-    return res.status(502).json({ error: 'Не удалось отправить видео. Сначала откройте бота Yupikx и нажмите /start.' });
-  } finally { client.release(); }
-});
-app.get('/api/episodes/:id/stream', async (req, res) => {
-  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
-  if (!q.rowCount) return res.status(404).end('Not found');
-  if (Number(q.rows[0].min_age || 0) >= 16) return res.status(403).end('Материалы 16+ доступны только через Telegram-бота после подтверждения возраста.');
-  const row = q.rows[0];
-  if (row.source_key && b2 && B2_BUCKET) {
-    try {
-      if (B2_PUBLIC_BASE_URL) return res.redirect(302, B2_PUBLIC_BASE_URL + '/' + row.source_key.split('/').map(encodeURIComponent).join('/'));
-      const url = await getSignedUrl(b2, new GetObjectCommand({ Bucket: B2_BUCKET, Key: row.source_key }), { expiresIn: 3600 });
-      return res.redirect(302, url);
-    } catch (e) { console.error('B2 playback signing error:', e); return res.status(502).end('B2 playback unavailable'); }
-  }
-  if (row.source_url) return res.redirect(row.source_url);
-  if (!row.telegram_file_id || !bot) return res.status(404).end('Media source unavailable');
-  try {
-    const file = await bot.api.getFile(row.telegram_file_id);
-    const range = req.headers.range;
-    const tg = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, { headers: range ? { Range: range } : {} });
-    if (!tg.ok && tg.status !== 206) return res.status(502).end('Telegram media unavailable');    res.status(tg.status);
-    res.setHeader('Content-Type', tg.headers.get('content-type') || 'video/mp4');
-    res.setHeader('Cache-Control', 'private, max-age=1800');
-    res.setHeader('Accept-Ranges', tg.headers.get('accept-ranges') || 'bytes');
-    for (const h of ['content-length','content-range']) { const value = tg.headers.get(h); if (value) res.setHeader(h, value); }
-    if (tg.body) require('stream').Readable.fromWeb(tg.body).pipe(res); else res.status(502).end();
-  } catch (e) { console.error('Telegram video playback error:', e); res.status(502).end('Unable to retrieve media'); }
-});
-app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
-  const u = req.telegramUser; await saveUser(u);
-  const id = Number(req.params.seriesId);
-  const allowed = await pool.query('SELECT COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
-  if(!allowed.rowCount)return res.status(403).json({error:'Этот материал недоступен.'});
-  if(!(await hasCatalogAgeAccess(u.id, allowed.rows[0].min_age)))return res.status(403).json({error:Number(allowed.rows[0].min_age||0)>=18?'Этот материал недоступен.':'Для избранного этого материала необходимо подтвердить возраст 16+.'});
-  const exists = await pool.query('SELECT 1 FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
-  if (exists.rowCount) await pool.query('DELETE FROM favorites WHERE user_id=$1 AND series_id=$2', [u.id, id]);
-  else await pool.query('INSERT INTO favorites(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [u.id, id]);
-  res.json({ favorite: !exists.rowCount });
-});
-app.get('/api/favorites', telegramAuth, async (req, res) => {
-  await saveUser(req.telegramUser);
-  const age16Allowed=await hasAge16Access(req.telegramUser.id);
-  const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE f.user_id=$1 AND s.slug=ANY($2::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $3::boolean)) ORDER BY f.created_at DESC`, [req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS],age16Allowed]);
-  res.json({ series: q.rows });
-});
-app.get('/api/admin/admins', adminAuth, async (_req,res) => {
-  const q=await pool.query('SELECT a.telegram_id,a.username,a.created_at,u.first_name,u.last_name FROM admin_users a LEFT JOIN users u ON u.telegram_id=a.telegram_id ORDER BY a.created_at');
-  res.json({admins:q.rows,owner:OWNER_USERNAME});
-});
-app.post('/api/admin/admins', adminAuth, async (req,res) => {
-  if(String(req.telegramUser.username||'').toLowerCase()!==OWNER_USERNAME) return res.status(403).json({error:'Добавлять администраторов может только владелец.'});
-  const username=String(req.body?.username||'').trim().replace(/^@/,'').toLowerCase();
-  if(!/^[a-z0-9_]{5,32}$/.test(username)) return res.status(400).json({error:'Укажите корректный @username.'});
-  const u=await pool.query('SELECT telegram_id,username FROM users WHERE LOWER(username)=$1 ORDER BY last_seen_at DESC LIMIT 1',[username]);
-  if(!u.rowCount) return res.status(404).json({error:'Пользователь ещё не запускал бота. Попросите его открыть бота и нажать /start.'});
-  if(String(u.rows[0].username||'').toLowerCase()===OWNER_USERNAME) return res.status(400).json({error:'Это владелец проекта.'});
-  await pool.query('INSERT INTO admin_users(telegram_id,username,added_by) VALUES($1,$2,$3) ON CONFLICT(telegram_id) DO UPDATE SET username=EXCLUDED.username',[u.rows[0].telegram_id,u.rows[0].username,req.telegramUser.id]);
-  res.status(201).json({ok:true,username:u.rows[0].username});
-});
-app.delete('/api/admin/admins/:id', adminAuth, async (req,res) => {
-  if(String(req.telegramUser.username||'').toLowerCase()!==OWNER_USERNAME) return res.status(403).json({error:'Управлять администраторами может только владелец.'});
-  const u=await pool.query('SELECT username FROM admin_users WHERE telegram_id=$1',[String(req.params.id)]);
-  if(!u.rowCount)return res.status(404).json({error:'Администратор не найден.'});
-  if(String(u.rows[0].username||'').toLowerCase()===OWNER_USERNAME)return res.status(403).json({error:'Нельзя удалить владельца.'});
-  await pool.query('DELETE FROM admin_users WHERE telegram_id=$1',[String(req.params.id)]);res.json({ok:true});
-});
-app.get('/api/admin/overview',adminAuth,async(_req,res)=>{
- const [catalogs,series,episodes,users,imports,a7,a30,n7,deliveries]=await Promise.all([
- pool.query('SELECT COUNT(*)::int AS n FROM catalogs'),pool.query('SELECT COUNT(*)::int AS n FROM series'),pool.query('SELECT COUNT(*)::int AS n FROM episodes'),pool.query('SELECT COUNT(*)::int AS n FROM users'),pool.query("SELECT COUNT(*)::int AS n FROM media_imports WHERE status='draft'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE last_seen_at>NOW()-INTERVAL '7 days'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE last_seen_at>NOW()-INTERVAL '30 days'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE created_at>NOW()-INTERVAL '7 days'"),pool.query('SELECT COUNT(*)::int AS n FROM episode_deliveries')]);
- res.json({catalogs:catalogs.rows[0].n,series:series.rows[0].n,episodes:episodes.rows[0].n,users:users.rows[0].n,drafts:imports.rows[0].n,active7:a7.rows[0].n,active30:a30.rows[0].n,new7:n7.rows[0].n,deliveries:deliveries.rows[0].n});
-});
-app.get('/api/admin/settings',adminAuth,async(_req,res)=>{const q=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');res.json({required_channel:q.rows[0]?.required_channel||''});});
-app.put('/api/admin/settings',adminAuth,async(req,res)=>{
- const channel=String(req.body?.required_channel||'').trim().replace(/^@/,'').replace(/^https?:\/\/(www\.)?t\.me\//i,'').replace(/\/$/,'');
- if(channel&&!/^[a-zA-Z0-9_]{5,32}$/.test(channel))return res.status(400).json({error:'Укажите публичный @username, например Yupikex_tg.'});
- if(channel){try{await bot.api.getChat('@'+channel);}catch{return res.status(400).json({error:'Канал не найден. Проверьте @username и добавьте бота администратором канала.'});}}
- await pool.query('UPDATE app_settings SET required_channel=$1,updated_at=NOW() WHERE id=1',[channel]);res.json({ok:true,required_channel:channel});
-});
-app.get('/api/admin/broadcasts',adminAuth,async(_req,res)=>{const q=await pool.query('SELECT id,message,scheduled_at,status,sent_count,failed_count,created_at,completed_at FROM broadcasts ORDER BY created_at DESC LIMIT 30');res.json({broadcasts:q.rows});});
-app.post('/api/admin/broadcasts',adminAuth,async(req,res)=>{
- const message=String(req.body?.message||'').trim(),when=new Date(req.body?.scheduled_at);
- if(!message||message.length>3500)return res.status(400).json({error:'Текст рассылки: от 1 до 3500 символов.'});
- if(!Number.isFinite(when.getTime())||when.getTime()<Date.now()-30000)return res.status(400).json({error:'Укажите время в будущем.'});
- const q=await pool.query('INSERT INTO broadcasts(message,scheduled_at,created_by) VALUES($1,$2,$3) RETURNING id,status,scheduled_at',[message,when,req.telegramUser.id]);res.status(201).json({broadcast:q.rows[0]});
-});
-app.post('/api/admin/broadcasts/:id/cancel',adminAuth,async(req,res)=>{const q=await pool.query("UPDATE broadcasts SET status='cancelled' WHERE id=$1 AND status IN ('scheduled','sending') RETURNING id",[req.params.id]);if(!q.rowCount)return res.status(409).json({error:'Рассылку уже нельзя отменить.'});res.json({ok:true});});
-app.get('/api/admin/imports', adminAuth, async (_req, res) => {
-  const q = await pool.query('SELECT * FROM media_imports ORDER BY created_at DESC LIMIT 100');
-  res.json({ imports: q.rows });
-});
-app.get('/api/admin/catalogs', adminAuth, async (_req,res) => {
- const q=await pool.query(`SELECT c.id,c.title,c.description,c.created_at,c.badge_label,c.badge_color,COUNT(s.id)::int AS series_count FROM catalogs c LEFT JOIN series s ON s.catalog_id=c.id GROUP BY c.id ORDER BY c.title`);
- res.json({catalogs:q.rows});
-});
-app.patch('/api/admin/catalogs/:id', adminAuth, async (req,res) => {
-  const label=String(req.body?.badge_label||'').trim();
-  const color=String(req.body?.badge_color||'gold');
-  const allowedLabels=['','Новинка','Популярное','Выбор редакции','Скоро','Обновление'];
-  const allowedColors=['gold','green','red','blue'];
-  if(!allowedLabels.includes(label)||!allowedColors.includes(color))return res.status(400).json({error:'Выберите допустимую метку и цвет.'});
-  const q=await pool.query('UPDATE catalogs SET badge_label=$1,badge_color=$2 WHERE id=$3 RETURNING id,title,badge_label,badge_color',[label,label?color:'gold',req.params.id]);
-  if(!q.rowCount)return res.status(404).json({error:'Каталог не найден.'});
-  res.json({catalog:q.rows[0]});
-});
-app.post('/api/admin/catalogs', adminAuth, async (req,res) => {
- const title=String(req.body?.title||'').trim(); if(!title)return res.status(400).json({error:'Укажите название каталога.'});
- try{const q=await pool.query('INSERT INTO catalogs(title,description) VALUES($1,$2) RETURNING *',[title,String(req.body?.description||'').trim()]);res.status(201).json({catalog:q.rows[0]});}
- catch(e){if(e.code==='23505')return res.status(409).json({error:'Каталог с таким названием уже существует.'});throw e;}
-});
-app.post('/api/admin/series', adminAuth, async (req, res) => {
-  const b = req.body || {};
-  if (!b.title?.trim()) return res.status(400).json({ error: 'Series title is required.' });
-  const baseSlug = safeSlug(b.slug || b.title);
-  let slug = baseSlug, suffix = 2;
-  while ((await pool.query('SELECT 1 FROM series WHERE slug=$1', [slug])).rowCount) slug = baseSlug + '-' + suffix++;
-  const catalogId = b.catalog_id ? Number(b.catalog_id) : (await pool.query("SELECT id FROM catalogs WHERE title='Основной каталог'")).rows[0]?.id || null;
-  const q = await pool.query(`INSERT INTO series(title,slug,description,poster_url,banner_url,genres,year,status,featured,catalog_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [b.title.trim(), slug, b.description || '', b.poster_url || '', b.banner_url || '',
-     Array.isArray(b.genres) ? b.genres : [], b.year || null, b.status || 'ongoing', !!b.featured, catalogId]);  res.status(201).json({ series: q.rows[0] });
-});
-app.get('/api/admin/seasons', adminAuth, async (_req, res) => {
-  const q = await pool.query(`SELECT se.id,se.series_id,se.season_number,se.title,s.title AS series_title
-    FROM seasons se JOIN series s ON s.id=se.series_id
-    ORDER BY s.title,se.season_number`);
-  res.json({ seasons: q.rows });
-});
-app.post('/api/admin/seasons', adminAuth, async (req, res) => {
-  const b = req.body || {};
-  if (!Number.isInteger(Number(b.series_id)) || Number(b.series_id) < 1 || !Number.isInteger(Number(b.season_number)) || Number(b.season_number) < 1)
-    return res.status(400).json({ error: 'Выберите сериал и укажите корректный номер сезона.' });
-  const q = await pool.query('INSERT INTO seasons(series_id,season_number,title) VALUES($1,$2,$3) RETURNING *',
-    [b.series_id, b.season_number, b.title || '']);
-  res.status(201).json({ season: q.rows[0] });
-});
-app.post('/api/admin/b2/upload-url', adminAuth, async (req,res) => {
-  if (!b2 || !B2_BUCKET) return res.status(503).json({error:'Backblaze B2 не настроен. Добавьте B2_REGION, B2_KEY_ID, B2_APPLICATION_KEY и B2_BUCKET_NAME в Render.'});
-  const name=String(req.body?.filename||'video.mp4').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120);
-  const type=String(req.body?.content_type||'video/mp4').toLowerCase();
-  const size=Number(req.body?.size||0);
-  if (!type.startsWith('video/') && !['application/octet-stream'].includes(type)) return res.status(400).json({error:'Можно загружать только видеофайлы.'});
-  if (!Number.isFinite(size) || size<1 || size>2*1024*1024*1024) return res.status(400).json({error:'Максимальный размер видео — 2 ГБ.'});
-  const key='episodes/'+Date.now()+'-'+crypto.randomBytes(12).toString('hex')+'-'+name;
-  try {
-    const uploadUrl=await getSignedUrl(b2,new PutObjectCommand({Bucket:B2_BUCKET,Key:key,ContentType:type}),{expiresIn:900});
-    res.json({upload_url:uploadUrl,source_key:key,expires_in:900});
-  } catch(e){console.error('B2 presign upload error:',e);res.status(500).json({error:'Не удалось подготовить загрузку в R2.'});}
-});
-app.post('/api/admin/episodes', adminAuth, async (req, res) => {
-  const b = req.body || {};
-  if (!b.season_id || !b.title || (!b.telegram_file_id && !b.source_url && !b.source_key))
-    return res.status(400).json({ error: 'Season, title and a media source are required.' });
-  const delaySeconds = Math.max(0, Math.min(31536000, Number(b.release_delay_seconds) || 0));
-  const q = await pool.query(`INSERT INTO episodes(season_id,episode_number,title,description,duration,telegram_file_id,source_url,source_key,source_type,published,release_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11 > 0 THEN NOW()+($11 * INTERVAL '1 second') ELSE NULL END) RETURNING *`,
-    [b.season_id,b.episode_number || 1,b.title,b.description || '',b.duration || '',
-     b.telegram_file_id || null,b.source_url || null,b.source_key || null,b.source_key ? 'b2' : (b.source_type || 'manual'),!!b.published,delaySeconds]);
-  if (b.import_id) await pool.query("UPDATE media_imports SET status='published' WHERE id=$1", [b.import_id]);
-  res.status(201).json({ episode: q.rows[0] });
-});
-app.patch('/api/admin/imports/:id', adminAuth, async (req, res) => {
-  const status = ['draft','reviewed','archived','published'].includes(req.body?.status) ? req.body.status : 'draft';
-  const q = await pool.query('UPDATE media_imports SET status=$1 WHERE id=$2 RETURNING *', [status, req.params.id]);
-  if (!q.rowCount) return res.status(404).json({ error: 'Import not found.' });
-  res.json({ item: q.rows[0] });
-});
-app.delete('/api/admin/catalogs/:id', adminAuth, async (req,res) => {
-  const q=await pool.query('DELETE FROM catalogs WHERE id=$1 RETURNING id',[req.params.id]);
-  if(!q.rowCount)return res.status(404).json({error:'Каталог не найден.'});
-  res.json({ok:true});
-});
-app.delete('/api/admin/series/:id', adminAuth, async (req,res) => {
-  const q=await pool.query('DELETE FROM series WHERE id=$1 RETURNING id',[req.params.id]);
-  if(!q.rowCount)return res.status(404).json({error:'Сериал не найден.'});
-  res.json({ok:true});
-});
-app.delete('/api/admin/seasons/:id', adminAuth, async (req,res) => {
-  const q=await pool.query('DELETE FROM seasons WHERE id=$1 RETURNING id',[req.params.id]);
-  if(!q.rowCount)return res.status(404).json({error:'Сезон не найден.'});
-  res.json({ok:true});
-});
-app.get('/api/admin/episodes', adminAuth, async (_req,res) => {
-  const q=await pool.query(`SELECT e.id,e.episode_number,e.title,e.description,e.duration,e.published,e.release_at,se.season_number,se.id AS season_id,s.title AS series_title
-    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-    ORDER BY s.title,se.season_number,e.episode_number`);
-  res.json({episodes:q.rows});
-});
-app.patch('/api/admin/episodes/:id', adminAuth, async (req,res) => {
-  const b=req.body||{},title=String(b.title||'').trim();
-  if(!title)return res.status(400).json({error:'Название эпизода обязательно.'});
-  const hasTimer=Object.prototype.hasOwnProperty.call(b,'release_delay_seconds');
-  const delay=Math.max(0,Math.min(31536000,Number(b.release_delay_seconds)||0));
-  const fileId=String(b.telegram_file_id||'').trim();
-  const q=await pool.query(`UPDATE episodes SET title=$1,description=$2,duration=$3,
-    telegram_file_id=COALESCE(NULLIF($4,''),telegram_file_id),
-    published=CASE WHEN $5::boolean THEN true ELSE published END,
-    source_url=CASE WHEN NULLIF($4,'') IS NOT NULL THEN NULL ELSE source_url END,
-    source_type=CASE WHEN NULLIF($4,'') IS NOT NULL THEN 'manual' ELSE source_type END,
-    release_at=CASE WHEN $6::boolean THEN CASE WHEN $7>0 THEN NOW()+($7 * INTERVAL '1 second') ELSE NULL END ELSE release_at END
-    WHERE id=$8 RETURNING *`,
-    [title,String(b.description||''),String(b.duration||''),fileId,!!b.publish,hasTimer,delay,req.params.id]);
-  if(!q.rowCount)return res.status(404).json({error:'Эпизод не найден.'});
-  res.json({episode:q.rows[0]});
-});
-app.delete('/api/admin/episodes/:id', adminAuth, async (req,res) => {
-  const q=await pool.query('DELETE FROM episodes WHERE id=$1 RETURNING id',[req.params.id]);
-  if(!q.rowCount)return res.status(404).json({error:'Эпизод не найден.'});
-  res.json({ok:true});
-});
-app.get('/api/admin/series', adminAuth, async (_req, res) => {
-  const q = await pool.query('SELECT s.*,c.title AS catalog_title,c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id ORDER BY s.updated_at DESC');
-  res.json({ series: q.rows });
-});
-app.patch('/api/admin/series/:id', adminAuth, async (req,res) => {
-  const b=req.body||{},title=String(b.title||'').trim();
-  if(!title)return res.status(400).json({error:'Название сериала не может быть пустым.'});
-  const q=await pool.query('UPDATE series SET title=$1,description=$2,slug=$3,updated_at=NOW() WHERE id=$4 RETURNING *',[title,String(b.description||'').trim(),safeSlug(b.slug||title),req.params.id]);
-  if(!q.rowCount)return res.status(404).json({error:'Сериал не найден.'});
-  res.json({series:q.rows[0]});});
-app.get(['/admin','/admin/','/admin-panel','/admin-panel/'], (_req, res) => {
-  res.setHeader('Cache-Control','no-store, no-cache, must-revalidate');
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
-});
-app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api/')) return next();
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
-
-startupReady = initDb().then(async () => {
-  syncYupikxLadybugSeason6().then(x=>console.log('Yupikx catalog sync',x)).catch(e=>console.error('Yupikx catalog sync failed',e.message));
-  setInterval(()=>syncYupikxLadybugSeason6().catch(e=>console.error('Yupikx catalog sync failed',e.message)),43200000).unref();
-  if (bot) {
-    console.log('Telegram bot is running in webhook mode.');
-    const runBroadcasts=async()=>{try{
-      const due=await pool.query("SELECT id,message,cursor_id FROM broadcasts WHERE status IN ('scheduled','sending') AND scheduled_at<=NOW() ORDER BY scheduled_at LIMIT 1");if(!due.rowCount)return;
-      const job=due.rows[0];await pool.query("UPDATE broadcasts SET status='sending',started_at=COALESCE(started_at,NOW()) WHERE id=$1",[job.id]);
-      const batch=await pool.query('SELECT telegram_id FROM users WHERE telegram_id>$1 ORDER BY telegram_id LIMIT 12',[job.cursor_id||0]);
-      if(!batch.rowCount){await pool.query("UPDATE broadcasts SET status='completed',completed_at=NOW() WHERE id=$1",[job.id]);return;}
-      let cursor=job.cursor_id||0,sent=0,failed=0;for(const u of batch.rows){try{await bot.api.sendMessage(u.telegram_id,job.message);sent++;}catch{failed++;}cursor=u.telegram_id;}
-      await pool.query('UPDATE broadcasts SET cursor_id=$2,sent_count=sent_count+$3,failed_count=failed_count+$4 WHERE id=$1',[job.id,cursor,sent,failed]);await new Promise(r=>setTimeout(r,1000));
-    }catch(e){console.error('Broadcast worker:',e);}};
-    setInterval(runBroadcasts,1500).unref();runBroadcasts();
-    // Automatic deletion of delivered episode messages is disabled globally.
-  }
-}).then(async () => {
-  if (bot) {
-    try {
-      // Initialize grammY before any queued webhook update can be handled.
-      // handleUpdate() requires botInfo, which is populated by bot.init().
-      await bot.init();
-      console.log('Telegram bot initialized:', bot.botInfo.username);
-      const webhookUrl = new URL('/telegram/webhook', APP_URL || 'https://yupikx-library.onrender.com').toString();
-      await bot.api.setWebhook(webhookUrl);
-      console.log('Telegram webhook configured: ' + webhookUrl);
-    } catch (error) {
-      // Keep the Mini App/API online if Telegram's API has a temporary timeout.
-      // The existing webhook configuration is not cleared by a failed setWebhook call.
-      console.error('Telegram webhook setup failed; keeping the web service online:', error);
-    }
-  }
-  // Drain every update received while Render was waking up before marking
-  // the webhook ready. Updates are processed in Telegram's delivery order.
-  startupIsReady = true;
-  console.log('Yupikx startup complete; Telegram webhook is ready.');
-  void drainTelegramUpdateQueue();
-}).catch(err => { console.error('Database initialization failed:', err); process.exit(1); });
-
-httpServer.listen(PORT, () => {
-  console.log('Yupikx Library listening on ' + PORT + ' (database initialization may still be running).');
-}); + (offset + i + 1)).join(',') + ",'tvmaze',false)");
-        }
-        await pool.query(
-          'INSERT INTO episodes(season_id,episode_number,title,description,duration,source_url,source_key,source_type,published) VALUES ' +
-          tuples.join(',') +
-          ' ON CONFLICT(season_id,episode_number) DO UPDATE SET ' +
-          'title=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.title ELSE episodes.title END,' +
-          'description=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.description ELSE episodes.description END,' +
-          'duration=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.duration ELSE episodes.duration END,' +
-          'source_url=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.source_url ELSE episodes.source_url END,' +
-          'source_key=CASE WHEN episodes.telegram_file_id IS NULL THEN EXCLUDED.source_key ELSE episodes.source_key END,' +
-          "source_type=CASE WHEN episodes.telegram_file_id IS NULL THEN 'tvmaze' ELSE episodes.source_type END",
-          params
-        );
-        importedEpisodes += regular.length;
-      }
+      await client.query('COMMIT');
       pendingTvmaze.delete(String(ctx.from.id));
-      return ctx.editMessageText(
-        '✅ Импорт TVmaze завершён.\n\nКарточка: ' + seriesResult.rows[0].title +
-        '\nСезонов обработано: ' + importedSeasons +
-        '\nЭпизодов из TVmaze: ' + importedEpisodes +
-        '\n\nМетаданные добавлены без перезаписи существующих Telegram File ID. Новые серии оставлены черновиками до привязки видео через /setvideo.'
-      );
+      return ctx.editMessageText('Импорт TVmaze завершён.\nКарточка: ' + seriesResult.rows[0].title +
+        '\nСезонов: ' + selected.length + '\nЭпизодов: ' + importedEpisodes +
+        '\nМетаданные сохранены; существующие File ID и публикация не перезаписаны. Новые серии остаются черновиками до привязки видео.');
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       console.error('TVmaze import failed:', error);
-      return ctx.reply('❌ Импорт TVmaze не завершился: ' + String(error.message || error).slice(0, 300));
+      return ctx.reply('Импорт TVmaze не завершился: ' + String(error.message || error).slice(0, 250));
+    } finally {
+      client.release();
     }
   });
 
