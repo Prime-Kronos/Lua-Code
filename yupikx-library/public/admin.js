@@ -9,7 +9,7 @@ function showDashboard(){if(!initData){$('#accessMessage').textContent='Откр
 $('#refreshBtn').addEventListener('click',()=>refresh());
 $('#addCatalogBtn').addEventListener('click',()=>document.querySelector('[data-tab="add"]').click());
 $('#logoutBtn').addEventListener('click',()=>{tg?.close();});
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['imports','series','add','admins','stats','broadcast','settings'].forEach(t=>$('#'+t+'Tab').classList.toggle('hidden',t!==b.dataset.tab))}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['imports','internetArchive','series','add','admins','stats','broadcast','settings'].forEach(t=>$('#'+t+'Tab').classList.toggle('hidden',t!==b.dataset.tab))}));
 async function refresh(){try{const d=await api('/api/admin/overview');$('#stats').innerHTML=[['Каталоги',d.catalogs??0],['Сериалы',d.series],['Эпизоды',d.episodes],['Черновики',d.drafts]].map(([a,b])=>'<div class="stat"><b>'+b+'</b><span>'+a+'</span></div>').join('');await Promise.all([loadImports(),loadCatalogs(),loadSeries(),loadSeasons(),loadEpisodes(),loadAdmins(),loadBroadcasts(),loadSettings()]);renderQualityStats(d)}catch(e){$('#accessMessage').textContent=e.message;$('#loginPanel').classList.remove('hidden');$('#dashboard').classList.add('hidden')}}
 async function loadImports(){const d=await api('/api/admin/imports');importsCache=d.imports;$('#importsList').innerHTML=d.imports.map(x=>'<article class="import-card"><div><b>'+esc(x.caption||('Telegram · '+x.media_kind))+'</b><p>'+esc(x.source_chat||'Неизвестный источник')+' · '+new Date(x.created_at).toLocaleString('ru-RU')+'</p><small>'+esc(x.source_type)+' · '+esc(x.media_kind)+' · '+esc(x.status)+'</small><p>ID файла: '+esc(x.telegram_file_id||'—')+'</p></div><div class="import-actions"><button data-status="'+x.id+'" data-value="reviewed">Проверено</button><button data-copy="'+x.id+'">Копировать ID</button><button data-status="'+x.id+'" data-value="archived">В архив</button></div></article>').join('')||'<div class="empty-state">Пока нет входящих файлов. Отправьте видео боту в личные сообщения.</div>';$('#episodeImport').innerHTML='<option value="">Выберите видео, отправленное боту</option>'+d.imports.filter(x=>x.telegram_file_id&&['video','animation','document'].includes(x.media_kind)).map(x=>'<option value="'+x.id+'">'+esc(x.caption||x.media_kind+' · '+x.id)+' · '+esc(x.media_kind)+'</option>').join('');$('#posterImport').innerHTML='<option value="">Постер: выберите загруженное фото</option>'+d.imports.filter(x=>x.telegram_file_id&&x.media_kind==='photo').map(x=>'<option value="'+x.id+'">'+esc(x.caption||'Фото · '+x.id)+'</option>').join('');document.querySelectorAll('[data-status]').forEach(b=>b.onclick=async()=>{await api('/api/admin/imports/'+b.dataset.status,{method:'PATCH',body:JSON.stringify({status:b.dataset.value})});toast('Статус обновлён');loadImports()});document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const x=d.imports.find(i=>String(i.id)===b.dataset.copy);navigator.clipboard?.writeText(x.telegram_file_id||'');toast('ID файла скопирован')})}
 $('#posterImport').addEventListener('change',()=>{if($('#posterImport').value)$('#posterUrl').value='/api/media/'+$('#posterImport').value});
@@ -94,5 +94,39 @@ $('#subscriptionForm').addEventListener('submit',async e=>{e.preventDefault();co
 $('#broadcastForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);const scheduled_at=new Date(f.get('scheduled_at'));if(scheduled_at.getTime()<Date.now()-30000){toast('Выберите время в будущем');return}try{await api('/api/admin/broadcasts',{method:'POST',body:JSON.stringify({message:f.get('message'),scheduled_at:scheduled_at.toISOString()})});e.target.reset();toast('Рассылка запланирована');loadBroadcasts()}catch(err){toast(err.message)}});
 
 function esc(v=''){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+$('#iaSearchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = String(new FormData(e.target).get('q') || '').trim();
+  const status = $('#iaSearchStatus'), results = $('#iaResults'), btn = $('#iaSearchBtn');
+  if (q.length < 2) { toast('Введите минимум 2 символа'); return; }
+  btn.disabled = true; status.textContent = 'Ищем в Internet Archive и проверяем лицензии…'; results.innerHTML = '';
+  try {
+    const d = await api('/api/admin/internet-archive/search?q=' + encodeURIComponent(q));
+    status.textContent = d.note || 'Результаты Internet Archive';
+    results.innerHTML = (d.results || []).map((x, i) => '<article class="import-card"><div><b>' + esc(x.title) + '</b><p>' + esc(x.year || 'Год не указан') + ' · ' + esc(x.license_name) + ' · ' + (Number(x.file_size || 0) / 1048576).toFixed(1) + ' МБ</p><small>' + esc(x.filename) + (x.telegram_remote_upload_eligible ? ' · до 50 МБ' : ' · большой файл: внешний просмотр') + '</small><p>' + esc(x.description || 'Описание отсутствует') + '</p><a href="' + esc(x.details_url) + '" target="_blank" rel="noopener">Карточка Internet Archive</a></div><div class="import-actions"><button type="button" data-ia-use="' + i + '">Вставить в эпизод</button></div></article>').join('') || '<div class="empty-state">Не найдено видео с подходящей открытой лицензией и оригинальным видеофайлом.</div>';
+    window.__yupikxIAResults = d.results || [];
+    results.querySelectorAll('[data-ia-use]').forEach(b => b.addEventListener('click', () => {
+      const x = window.__yupikxIAResults[Number(b.dataset.iaUse)];
+      if (!x) return;
+      $('#episodeForm').elements.source_url.value = x.source_url;
+      $('#episodeForm').elements.title.value = x.title + (x.year ? ' (' + x.year + ')' : '');
+      $('#episodeForm').elements.description.value = x.description || '';
+      $('#episodeForm').elements.duration.value = x.duration || '';
+      $('#episodeSourceType').value = 'internet_archive';
+      $('#episodeFileId').value = '';
+      $('#episodeSourceKey').value = '';
+      $('#episodeImport').value = '';
+      $('#episodeVideoFile').value = '';
+      document.querySelector('[data-tab="add"]').click();
+      $('#episodeForm').scrollIntoView({behavior:'smooth',block:'start'});
+      toast('Ссылка и метаданные вставлены. Выберите сезон и номер серии.');
+    }));
+  } catch (err) {
+    status.textContent = 'Ошибка поиска: ' + err.message;
+    results.innerHTML = '';
+  } finally { btn.disabled = false; }
+});
+
 showDashboard();
 
