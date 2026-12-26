@@ -136,11 +136,35 @@ if (process.env.BOT_TOKEN && appUrl) {
 } else {
   console.log("Telegram bot is not started yet. Add BOT_TOKEN and APP_URL in Render.");
 }
+let httpServer;
 async function start() {
-  await pool.query("SELECT 1");
-  if (bot) await bot.launch();
-  app.listen(port, "0.0.0.0", () => console.log("REFLEX SCRIPTS listening on " + port));
+  // Bind the HTTP port first: a Telegram polling problem must never keep Render from seeing the web service.
+  httpServer = app.listen(port, "0.0.0.0", () => {
+    console.log("REFLEX SCRIPTS listening on " + port);
+  });
+
+  try {
+    await pool.query("SELECT 1");
+    console.log("Database connection ready.");
+  } catch (error) {
+    console.error("Database connection check failed:", error.message);
+  }
+
+  if (bot && appUrl && process.env.BOT_TOKEN) {
+    bot.launch()
+      .then(() => console.log("Telegram bot polling started."))
+      .catch((error) => console.error("Telegram bot launch failed:", error.message));
+  } else {
+    console.log("Telegram bot is disabled until BOT_TOKEN and APP_URL are configured.");
+  }
 }
-start().catch((error) => { console.error("Startup failed:", error); process.exit(1); });
-process.once("SIGINT", () => { if (bot) bot.stop("SIGINT"); });
-process.once("SIGTERM", () => bot.stop("SIGTERM"));
+start().catch((error) => {
+  console.error("Startup failed:", error);
+});
+async function shutdown(signal) {
+  if (bot) bot.stop(signal);
+  if (httpServer) httpServer.close();
+  await pool.end().catch(() => {});
+}
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
