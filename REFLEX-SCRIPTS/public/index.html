@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100b1c"><title>REFLEX SCRIPTS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"><script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+<main class="app-shell">
+<header class="topbar"><a class="brand" href="#"><span class="brand-mark">R</span><span>REFLEX<span class="brand-muted"> SCRIPTS</span></span></a><button class="avatar" id="profileButton">R</button></header>
+<section class="hero"><div class="eyebrow"><span class="pulse"></span> DELTA SCRIPT LIBRARY</div><h1>ТВОЯ БИБЛИОТЕКА<br><span>ИНСТРУМЕНТОВ</span></h1><p>Находи полезные инструменты, изучай возможности и собирай свою коллекцию.</p><div class="hero-stats"><div><b id="scriptCount">—</b><small>МАТЕРИАЛОВ</small></div><i></i><div><b id="categoryCount">—</b><small>КАТЕГОРИЙ</small></div></div></section>
+<section class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="Поиск по библиотеке..." autocomplete="off"><kbd>⌘ K</kbd></section>
+<nav class="tabs" id="categoryTabs"><button class="tab active" data-category="all">Все</button></nav>
+<section class="section-head"><div><span class="eyebrow">DISCOVER</span><h2>Библиотека</h2></div><span class="result-count" id="resultCount"></span></section>
+<section class="script-grid" id="scriptGrid"><div class="empty-state">Загружаем библиотеку<span class="loader"></span></div></section>
+<footer><span class="footer-mark">R</span><span>REFLEX SCRIPTS</span><small>TOOLS • TESTING • COMMUNITY</small></footer>
+</main>
+<dialog id="detailDialog" class="detail-dialog"><button class="dialog-close" id="closeDialog">×</button><div id="detailContent"></div></dialog><div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+</body></html>
