@@ -467,7 +467,7 @@ if (bot) {
     pendingBotEdits.set(String(ctx.from.id), { setting, kind: 'button' });
     return ctx.reply('Отправьте новую надпись кнопки одним сообщением. Для отмены: /cancel');
   });
-  bot.command('cancel', async ctx => { pendingBotEdits.delete(String(ctx.from?.id)); if (typeof pendingSetVideo !== 'undefined') pendingSetVideo.delete(String(ctx.from?.id)); return ctx.reply('Изменение отменено.'); });
+  bot.command('cancel', async ctx => { pendingBotEdits.delete(String(ctx.from?.id)); pendingTvmaze.delete(String(ctx.from?.id)); if (typeof pendingSetVideo !== 'undefined') pendingSetVideo.delete(String(ctx.from?.id)); return ctx.reply('Изменение отменено.'); });
   bot.on('message:text', async (ctx, next) => {
     const pending = pendingBotEdits.get(String(ctx.from?.id));
     if (!pending || ctx.message.text.trim().startsWith('/')) return next();
