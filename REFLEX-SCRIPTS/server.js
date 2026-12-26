@@ -34,7 +34,9 @@ function verifyTelegramInitData(initData) {
   if (!authDate || Date.now() / 1000 - authDate > 86400) return null;
   const check = Array.from(params.entries()).sort((a, b) => a[0].localeCompare(b[0]))
     .map(([key, value]) => key + "=" + value).join("\n");
-  const secret = crypto.createHmac("sha256", "WebAppData").update(process.env.BOT_TOKEN).digest();
+  const botToken = process.env.BOT_TOKEN;
+  if (!botToken) return null;
+  const secret = crypto.createHmac("sha256", "WebAppData").update(botToken).digest();
   const expected = crypto.createHmac("sha256", secret).update(check).digest("hex");
   const actualBuffer = Buffer.from(hash, "hex");
   const expectedBuffer = Buffer.from(expected, "hex");
