@@ -991,6 +991,85 @@ app.post('/api/admin/broadcasts',adminAuth,async(req,res)=>{
  const q=await pool.query('INSERT INTO broadcasts(message,scheduled_at,created_by) VALUES($1,$2,$3) RETURNING id,status,scheduled_at',[message,when,req.telegramUser.id]);res.status(201).json({broadcast:q.rows[0]});
 });
 app.post('/api/admin/broadcasts/:id/cancel',adminAuth,async(req,res)=>{const q=await pool.query("UPDATE broadcasts SET status='cancelled' WHERE id=$1 AND status IN ('scheduled','sending') RETURNING id",[req.params.id]);if(!q.rowCount)return res.status(409).json({error:'Рассылку уже нельзя отменить.'});res.json({ok:true});});
+
+const IA_ALLOWED_LICENSES = new Set([
+  'https://creativecommons.org/publicdomain/zero/1.0/',
+  'https://creativecommons.org/publicdomain/mark/1.0/',
+  'https://creativecommons.org/licenses/by/2.0/',
+  'https://creativecommons.org/licenses/by/2.5/',
+  'https://creativecommons.org/licenses/by/3.0/',
+  'https://creativecommons.org/licenses/by/4.0/',
+  'https://creativecommons.org/licenses/by-sa/2.0/',
+  'https://creativecommons.org/licenses/by-sa/2.5/',
+  'https://creativecommons.org/licenses/by-sa/3.0/',
+  'https://creativecommons.org/licenses/by-sa/4.0/'
+]);
+function normalizeIALicense(value) {
+  return String(Array.isArray(value) ? value[0] : value || '').trim().replace(/^http:/i, 'https:').replace(/\/?$/, '/');
+}
+app.get('/api/admin/internet-archive/search', adminAuth, async (req, res) => {
+  const term = String(req.query.q || '').trim().slice(0, 100);
+  if (term.length < 2) return res.status(400).json({ error: 'Введите минимум 2 символа для поиска.' });
+  try {
+    const escaped = term.replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, '\\$1');
+    const params = new URLSearchParams();
+    params.set('q', 'mediatype:movies AND title:"' + escaped + '"');
+    for (const field of ['identifier','title','year','licenseurl','description']) params.append('fl[]', field);
+    params.set('rows', '12');
+    params.set('page', '1');
+    params.set('output', 'json');
+    const searchResponse = await fetch('https://archive.org/advancedsearch.php?' + params.toString(), { headers: { 'Accept': 'application/json', 'User-Agent': 'YupikxLibrary/1.0 (metadata search)' } });
+    if (!searchResponse.ok) throw new Error('Internet Archive search HTTP ' + searchResponse.status);
+    const searchData = await searchResponse.json();
+    const docs = Array.isArray(searchData?.response?.docs) ? searchData.response.docs : [];
+    const checked = await Promise.all(docs.slice(0, 12).map(async doc => {
+      try {
+        const mr = await fetch('https://archive.org/metadata/' + encodeURIComponent(doc.identifier), { headers: { 'Accept': 'application/json', 'User-Agent': 'YupikxLibrary/1.0 (metadata search)' } });
+        if (!mr.ok) return null;
+        const item = await mr.json();
+        const metadata = item?.metadata || {};
+        const license = normalizeIALicense(metadata.licenseurl || doc.licenseurl);
+        if (!IA_ALLOWED_LICENSES.has(license)) return null;
+        const files = (Array.isArray(item.files) ? item.files : []).filter(file =>
+          file && file.source === 'original' && /\.(mp4|m4v|webm)$/i.test(String(file.name || '')) &&
+          Number(file.size || 0) > 0
+        );
+        if (!files.length) return null;
+        const file = files.sort((a,b) => Number(a.size || 0) - Number(b.size || 0))[0];
+        const encodedName = String(file.name).split('/').map(encodeURIComponent).join('/');
+        const description = String(metadata.description || doc.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1200);
+        return {
+          identifier: doc.identifier,
+          title: String(metadata.title || doc.title || doc.identifier),
+          year: String(metadata.year || doc.year || ''),
+          description,
+          license_url: license,
+          license_name: license.includes('/publicdomain/') ? 'Public Domain / CC0' : license.includes('/by-sa/') ? 'CC BY-SA' : 'CC BY',
+          details_url: 'https://archive.org/details/' + encodeURIComponent(doc.identifier),
+          filename: file.name,
+          file_size: Number(file.size || 0),
+          duration: String(metadata.runtime || ''),
+          source_url: 'https://archive.org/download/' + encodeURIComponent(doc.identifier) + '/' + encodedName,
+          telegram_remote_upload_eligible: Number(file.size || 0) <= 50 * 1024 * 1024
+        };
+      } catch (error) {
+        console.warn('Internet Archive item metadata skipped:', doc.identifier, error.message);
+        return null;
+      }
+    }));
+    const results = checked.filter(Boolean);
+    res.json({
+      source: 'Internet Archive',
+      query: term,
+      results,
+      note: 'Показаны только оригинальные MP4/M4V/WebM с распознанной лицензией CC0, CC BY, CC BY-SA или Public Domain Mark. Проверяйте условия конкретной лицензии перед публикацией.'
+    });
+  } catch (error) {
+    console.error('Internet Archive search failed:', error);
+    res.status(502).json({ error: 'Не удалось получить результаты Internet Archive. Попробуйте позже.' });
+  }
+});
+
 app.get('/api/admin/imports', adminAuth, async (_req, res) => {
   const q = await pool.query('SELECT * FROM media_imports ORDER BY created_at DESC LIMIT 100');
   res.json({ imports: q.rows });
