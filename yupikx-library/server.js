@@ -358,7 +358,19 @@ if (bot) {
       return ctx.reply('Неверный диапазон. Пример: /tvmaze Ladybug 1-5');
     try {
       const results = await fetchTvmazeJson('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(query));
-      const found = (Array.isArray(results) ? results : []).slice(0, 6);
+      let found = (Array.isArray(results) ? results : []).slice(0, 6);
+      // TVmaze search is inconsistent for localized Russian titles; use the verified
+      // Miraculous show ID when the query clearly refers to Ladybug and Cat Noir.
+      if (!found.length) {
+        const normalized = query.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '');
+        const isMiraculous = normalized.includes('ледибаг') ||
+          normalized.includes('суперкот') || normalized.includes('miraculous') ||
+          normalized.includes('ladybug') || normalized.includes('catnoir');
+        if (isMiraculous) {
+          const knownShow = await fetchTvmazeJson('https://api.tvmaze.com/shows/5557');
+          found = [{ show: knownShow }];
+        }
+      }
       if (!found.length) return ctx.reply('TVmaze ничего не нашёл: ' + query);
       pendingTvmaze.set(String(ctx.from.id), { query: query, seasonFrom: seasonFrom, seasonTo: seasonTo });
       const kb = new InlineKeyboard();
