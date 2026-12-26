@@ -6,7 +6,7 @@ const helmet = require("helmet");
 const { Pool } = require("pg");
 const { Telegraf, Markup } = require("telegraf");
 
-const required = ["BOT_TOKEN", "APP_URL", "DATABASE_URL"];
+const required = ["DATABASE_URL"];
 const missing = required.filter((key) => !process.env[key]);
 if (missing.length) {
   console.error("Missing environment variables: " + missing.join(", "));
@@ -14,7 +14,7 @@ if (missing.length) {
 }
 const app = express();
 const port = Number(process.env.PORT || 10000);
-const appUrl = process.env.APP_URL.replace(/\/$/, "");
+const appUrl = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PG_SSL === "false" ? false : { rejectUnauthorized: false },
@@ -122,18 +122,23 @@ app.post("/api/admin/scripts", telegramAuth, async (req, res) => {
 });
 app.get("*", (_req, res) => res.sendFile(path.join(process.cwd(), "public", "index.html")));
 
-const bot = new Telegraf(process.env.BOT_TOKEN);
-bot.start((ctx) => ctx.reply(
-  "✦ REFLEX SCRIPTS\n\nБиблиотека инструментов для Delta Executor. Выбирай категорию, изучай описание и сохраняй полезное в избранное.",
-  Markup.inlineKeyboard([[Markup.button.webApp("✦ Открыть REFLEX SCRIPTS", appUrl)]])
-));
-bot.command("help", (ctx) => ctx.reply("Команды:\n/start — открыть библиотеку\n/help — помощь"));
-bot.catch((error) => console.error("Telegram bot error:", error));
+let bot = null;
+if (process.env.BOT_TOKEN && appUrl) {
+  bot = new Telegraf(process.env.BOT_TOKEN);
+  bot.start((ctx) => ctx.reply(
+    "✦ REFLEX SCRIPTS\\n\\nБиблиотека инструментов для Delta Executor. Выбирай категорию, изучай описание и сохраняй полезное в избранное.",
+    Markup.inlineKeyboard([[Markup.button.webApp("✦ Открыть REFLEX SCRIPTS", appUrl)]])
+  ));
+  bot.command("help", (ctx) => ctx.reply("Команды:\\n/start — открыть библиотеку\\n/help — помощь"));
+  bot.catch((error) => console.error("Telegram bot error:", error));
+} else {
+  console.log("Telegram bot is not started yet. Add BOT_TOKEN and APP_URL in Render.");
+}
 async function start() {
   await pool.query("SELECT 1");
-  await bot.launch();
+  if (bot) await bot.launch();
   app.listen(port, "0.0.0.0", () => console.log("REFLEX SCRIPTS listening on " + port));
 }
 start().catch((error) => { console.error("Startup failed:", error); process.exit(1); });
-process.once("SIGINT", () => bot.stop("SIGINT"));
+process.once("SIGINT", () => { if (bot) bot.stop("SIGINT"); });
 process.once("SIGTERM", () => bot.stop("SIGTERM"));
