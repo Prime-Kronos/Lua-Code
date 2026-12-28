@@ -1260,6 +1260,10 @@ app.post('/api/admin/episodes', adminAuth, async (req, res) => {
     [b.season_id,b.episode_number || 1,b.title,b.description || '',b.duration || '',
      b.telegram_file_id || null,b.source_url || null,b.source_key || null,b.source_key ? 'b2' : (b.source_type || 'manual'),!!b.published,delaySeconds]);
   if (b.import_id) await pool.query("UPDATE media_imports SET status='published' WHERE id=$1", [b.import_id]);
+  if(b.published && !q.rows[0].release_at){
+    const owner=await pool.query('SELECT series_id FROM seasons WHERE id=$1',[b.season_id]);
+    if(owner.rowCount)void notifySeriesSubscribers(owner.rows[0].series_id,b.title).catch(e=>console.warn('Episode notification dispatch failed:',e.message));
+  }
   res.status(201).json({ episode: q.rows[0] });
 });
 app.patch('/api/admin/imports/:id', adminAuth, async (req, res) => {
