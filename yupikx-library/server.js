@@ -924,12 +924,18 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     if (!ep.telegram_file_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Для этой серии не привязан Telegram-видеофайл. Администратору нужно добавить видео из Telegram.' }); }
     const deliveryLabel = ep.series_title === 'Твоё имя' ? 'Фильм' : 'Серия ' + ep.episode_number;
     const caption = '🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' + ep.title;
+    const activeDelivery=await client.query('SELECT id FROM episode_deliveries WHERE user_id=$1 AND episode_id=$2 AND deleted_at IS NULL AND delete_at>NOW() ORDER BY created_at DESC LIMIT 1',[user.id,episodeId]);
+    if(activeDelivery.rowCount){await client.query('COMMIT');return res.json({ok:true,already_sent:true,message:'Эта серия уже отправлена. Проверьте чат с Yupikx.'});}
     const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, {
       caption,
       protect_content: true,
       supports_streaming: true,
       reply_markup: await buildEpisodeKeyboard(episodeId)
     });
+    const ttl=Math.max(1,Math.min(1440,Number(ep.message_ttl_minutes)||30));
+    await client.query("INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at) VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))",[user.id,episodeId,user.id,sent.message_id,ttl]);
+    const seriesId=await client.query('SELECT series_id FROM seasons WHERE id=(SELECT season_id FROM episodes WHERE id=$1)',[episodeId]);
+    if(seriesId.rowCount)await client.query('INSERT INTO watch_progress(user_id,series_id,episode_id,last_requested_at,updated_at) VALUES($1,$2,$3,NOW(),NOW()) ON CONFLICT(user_id,episode_id) DO UPDATE SET last_requested_at=NOW(),updated_at=NOW()',[user.id,seriesId.rows[0].series_id,episodeId]);
     await client.query('COMMIT');
     return res.json({ ok: true, already_sent: false, message: 'Видео отправлено в чат с Yupikx.' });
   } catch (e) {
@@ -939,9 +945,12 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
   } finally { client.release(); }
 });
 app.get('/api/episodes/:id/stream', async (req, res) => {
-  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
+  const streamUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
+  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).end('Not found');
+  if(!streamUser?.id)return res.status(401).end('Open Yupikx inside Telegram.');
   if (Number(q.rows[0].min_age || 0) >= 16) return res.status(403).end('Материалы 16+ доступны только через Telegram-бота после подтверждения возраста.');
+  if(q.rows[0].release_at&&new Date(q.rows[0].release_at)>new Date())return res.status(423).end('Episode is not released yet.');
   const row = q.rows[0];
   if (row.source_key && b2 && B2_BUCKET) {
     try {
@@ -1278,6 +1287,10 @@ app.patch('/api/admin/episodes/:id', adminAuth, async (req,res) => {
     WHERE id=$8 RETURNING *`,
     [title,String(b.description||''),String(b.duration||''),fileId,!!b.publish,hasTimer,delay,req.params.id]);
   if(!q.rowCount)return res.status(404).json({error:'Эпизод не найден.'});
+  if(b.publish) {
+    const owner=await pool.query('SELECT se.series_id FROM seasons se JOIN episodes e ON e.season_id=se.id WHERE e.id=$1',[req.params.id]);
+    if(owner.rowCount)void notifySeriesSubscribers(owner.rows[0].series_id,title).catch(e=>console.warn('Episode notification dispatch failed:',e.message));
+  }
   res.json({episode:q.rows[0]});
 });
 app.delete('/api/admin/episodes/:id', adminAuth, async (req,res) => {
@@ -1309,16 +1322,26 @@ startupReady = initDb().then(async () => {
   setInterval(()=>syncYupikxLadybugSeason6().catch(e=>console.error('Yupikx catalog sync failed',e.message)),43200000).unref();
   if (bot) {
     console.log('Telegram bot is running in webhook mode.');
-    const runBroadcasts=async()=>{try{
+    let broadcastWorkerBusy=false;
+    const runBroadcasts=async()=>{if(broadcastWorkerBusy)return;broadcastWorkerBusy=true;try{
       const due=await pool.query("SELECT id,message,cursor_id FROM broadcasts WHERE status IN ('scheduled','sending') AND scheduled_at<=NOW() ORDER BY scheduled_at LIMIT 1");if(!due.rowCount)return;
       const job=due.rows[0];await pool.query("UPDATE broadcasts SET status='sending',started_at=COALESCE(started_at,NOW()) WHERE id=$1",[job.id]);
       const batch=await pool.query('SELECT telegram_id FROM users WHERE telegram_id>$1 ORDER BY telegram_id LIMIT 12',[job.cursor_id||0]);
       if(!batch.rowCount){await pool.query("UPDATE broadcasts SET status='completed',completed_at=NOW() WHERE id=$1",[job.id]);return;}
       let cursor=job.cursor_id||0,sent=0,failed=0;for(const u of batch.rows){try{await bot.api.sendMessage(u.telegram_id,job.message);sent++;}catch{failed++;}cursor=u.telegram_id;}
       await pool.query('UPDATE broadcasts SET cursor_id=$2,sent_count=sent_count+$3,failed_count=failed_count+$4 WHERE id=$1',[job.id,cursor,sent,failed]);await new Promise(r=>setTimeout(r,1000));
-    }catch(e){console.error('Broadcast worker:',e);}};
+    }catch(e){console.error('Broadcast worker:',e);}finally{broadcastWorkerBusy=false;}};
     setInterval(runBroadcasts,1500).unref();runBroadcasts();
-    // Automatic deletion of delivered episode messages is disabled globally.
+    let deliveryCleanupBusy=false;
+    const cleanupEpisodeDeliveries=async()=>{if(deliveryCleanupBusy)return;deliveryCleanupBusy=true;try{
+      const due=await pool.query('SELECT id,chat_id,message_id FROM episode_deliveries WHERE deleted_at IS NULL AND delete_at<=NOW() ORDER BY delete_at LIMIT 30');
+      for(const item of due.rows){
+        try{await bot.api.deleteMessage(item.chat_id,Number(item.message_id));}
+        catch(error){console.warn('Expired episode message cleanup:',item.id,error.description||error.message);}
+        await pool.query('UPDATE episode_deliveries SET deleted_at=NOW() WHERE id=$1 AND deleted_at IS NULL',[item.id]);
+      }
+    }catch(error){console.error('Episode delivery cleanup failed:',error.message);}finally{deliveryCleanupBusy=false;}};
+    setInterval(cleanupEpisodeDeliveries,30000).unref();void cleanupEpisodeDeliveries();
   }
 }).then(async () => {
   if (bot) {
