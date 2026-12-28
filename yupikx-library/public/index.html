@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261229-yupikx-1-2">
+  <link rel="stylesheet" href="/styles.css?v=20261229-yupikx-community-1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261229-yupikx-1-2a"></script>
+  <script defer src="/app.js?v=20261229-yupikx-community-1"></script>
 </head>
 <body>
   <div class="yx-terms-overlay" id="yxTerms" role="dialog" aria-modal="true" aria-labelledby="yxTermsTitle">
@@ -96,6 +96,7 @@
       <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>Избранное</button>
       <button class="nav-item" data-view="history"><span class="ico" data-icon="clock"></span>История просмотров</button>
       <button class="nav-item" data-view="profile"><span class="ico" data-icon="shield"></span>Мой профиль</button>
+      <button class="nav-item" data-view="community"><span class="ico" data-icon="users"></span>Сообщество <span class="guard-mini">GUARD</span></button>
       <div class="side-bottom">
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
@@ -193,12 +194,21 @@
         <div class="series-grid" id="historyGrid"></div>
       </section>
       <section id="profileView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">YOUR YUPIKX SPACE</div><h1>Твой <em>профиль</em></h1><p>Личная статистика и твоя коллекция историй.</p></div><div id="profileContent"></div></section>
+      <section id="communityView" class="view hidden">
+        <div class="community-hero"><div class="guard-mark">G</div><div><div class="eyebrow muted">YUPIKX COMMUNITY</div><h1>Наше <em>сообщество</em></h1><p>Общайтесь уважительно. Guard следит за порядком и помогает поддерживать безопасную атмосферу.</p></div><span class="guard-status">GUARD ACTIVE</span></div>
+        <div class="community-rules"><b>Правила сообщества</b><span>Без оскорблений, травли, угроз, спама и публикации личных данных.</span><span>3 подтверждённых предупреждения — блокировка именно в сообществе.</span></div>
+        <div id="communityStatus" class="community-status"></div>
+        <div id="communityComposer" class="community-composer"><textarea id="communityMessage" maxlength="500" rows="3" placeholder="Напишите что-нибудь хорошее…"></textarea><div><small>До 500 символов · уважительное общение</small><button class="primary-btn" id="communitySend">Опубликовать</button></div></div>
+        <section id="guardModPanel" class="guard-mod-panel hidden"><div class="guard-mod-head"><div><div class="eyebrow muted">GUARD CONTROL</div><h2>Панель модератора</h2></div><span class="guard-status">MODERATOR</span></div><div id="guardModContent"></div></section>
+        <div class="community-feed-head"><h2>Обсуждения</h2><button class="outline-btn" id="communityRefresh">Обновить</button></div>
+        <div id="communityFeed" class="community-feed"></div>
+      </section>
 
       <section id="detailView" class="view hidden"><button class="back-btn" id="backBtn">← Вернуться в библиотеку</button><div id="detailContent"></div></section>
       <footer class="footer"><span>ЮПИКС<span>.</span> LIBRARY</span><span>СОБРАНО ДЛЯ ЛЮБИТЕЛЕЙ ИСТОРИЙ <b>✦</b></span></footer>
     </main>
   </div>
-  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button><button data-view="profile"><span data-icon="shield"></span>Профиль</button></nav>
+  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="profile"><span data-icon="shield"></span>Профиль</button></nav>
   <div class="toast" id="toast"></div>
 
 \n</body>
