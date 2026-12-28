@@ -174,6 +174,9 @@ async function initDb() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS series_views_series_idx ON series_views(series_id,created_at DESC);
+    CREATE TABLE IF NOT EXISTS series_reviews (id BIGSERIAL PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,series_id BIGINT NOT NULL REFERENCES series(id) ON DELETE CASCADE,rating SMALLINT NOT NULL CHECK(rating BETWEEN 1 AND 5),body TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW(),UNIQUE(user_id,series_id));
+    CREATE INDEX IF NOT EXISTS series_reviews_public_idx ON series_reviews(series_id,status,created_at DESC);
+    CREATE INDEX IF NOT EXISTS series_reviews_pending_idx ON series_reviews(status,created_at DESC);
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS source_key TEXT;
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS release_at TIMESTAMPTZ;
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS message_ttl_minutes INTEGER;
@@ -894,6 +897,59 @@ app.get('/api/series/:slug', async (req, res) => {
   if(webUser?.id)await pool.query('INSERT INTO series_views(user_id,series_id) VALUES($1,$2)',[webUser.id,q.rows[0].id]);
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
 });
+
+app.get('/api/releases', telegramAuth, async (req,res) => {
+  const allowed=await hasAge16Access(req.telegramUser.id);
+  const q=await pool.query(`SELECT s.title AS series_title,s.slug,e.title AS episode_title,e.episode_number,se.season_number,e.release_at
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    LEFT JOIN catalogs c ON c.id=s.catalog_id
+    WHERE e.published=true AND e.release_at>NOW() AND e.release_at<=NOW()+INTERVAL '45 days'
+      AND s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $2::boolean))
+    ORDER BY e.release_at ASC LIMIT 30`,[[...AGE_16_ALLOWED_SLUGS],allowed]);
+  res.json({releases:q.rows});
+});
+app.get('/api/series/:id/reviews', telegramAuth, async (req,res) => {
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Некорректная карточка.'});
+  const series=await pool.query('SELECT s.id,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
+  if(!series.rowCount)return res.status(404).json({error:'Карточка не найдена.'});
+  if(!(await hasCatalogAgeAccess(req.telegramUser.id,series.rows[0].min_age)))return res.status(403).json({error:'Нет доступа к этой карточке.'});
+  const [stats,reviews]=await Promise.all([
+    pool.query("SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM series_reviews WHERE series_id=$1 AND status<>'rejected'",[id]),
+    pool.query(`SELECT r.rating,r.body,r.created_at,COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Пользователь Yupikx') AS display_name
+      FROM series_reviews r JOIN users u ON u.telegram_id=r.user_id
+      WHERE r.series_id=$1 AND r.status='approved' AND r.body<>'' ORDER BY r.created_at DESC LIMIT 30`,[id])
+  ]);
+  res.json({average:stats.rows[0]?.average||0,count:stats.rows[0]?.count||0,reviews:reviews.rows});
+});
+app.post('/api/series/:id/reviews', telegramAuth, async (req,res) => {
+  const id=Number(req.params.id),rating=Number(req.body?.rating),body=String(req.body?.body||'').trim().slice(0,600);
+  if(!Number.isSafeInteger(id)||id<1||!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({error:'Выберите оценку от 1 до 5.'});
+  const series=await pool.query('SELECT s.id,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
+  if(!series.rowCount)return res.status(404).json({error:'Карточка не найдена.'});
+  if(!(await hasCatalogAgeAccess(req.telegramUser.id,series.rows[0].min_age)))return res.status(403).json({error:'Нет доступа к этой карточке.'});
+  await saveUser(req.telegramUser);
+  const status=body?'pending':'approved';
+  await pool.query(`INSERT INTO series_reviews(user_id,series_id,rating,body,status)
+    VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,series_id) DO UPDATE SET
+    rating=EXCLUDED.rating,body=EXCLUDED.body,status=EXCLUDED.status,updated_at=NOW()`,
+    [req.telegramUser.id,id,rating,body,status]);
+  res.json({ok:true,status});
+});
+app.get('/api/admin/reviews', adminAuth, async (_req,res) => {
+  const q=await pool.query(`SELECT r.id,r.rating,r.body,r.created_at,u.username,u.first_name,s.title AS series_title
+    FROM series_reviews r JOIN users u ON u.telegram_id=r.user_id JOIN series s ON s.id=r.series_id
+    WHERE r.status='pending' AND r.body<>'' ORDER BY r.created_at ASC LIMIT 100`);
+  res.json({reviews:q.rows});
+});
+app.patch('/api/admin/reviews/:id', adminAuth, async (req,res) => {
+  const id=Number(req.params.id),status=String(req.body?.status||'');
+  if(!Number.isSafeInteger(id)||id<1||!['approved','rejected'].includes(status))return res.status(400).json({error:'Некорректный статус отзыва.'});
+  const q=await pool.query("UPDATE series_reviews SET status=$2,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING id,status",[id,status]);
+  if(!q.rowCount)return res.status(404).json({error:'Отзыв не найден или уже обработан.'});
+  res.json({ok:true,review:q.rows[0]});
+});
+
 app.get('/api/media/:id', async (req,res) => {
   if(!bot)return res.status(503).end('Telegram bot unavailable');
   const q=await pool.query("SELECT telegram_file_id,media_kind FROM media_imports WHERE id=$1 AND status<>'archived'",[req.params.id]);
