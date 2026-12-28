@@ -898,3 +898,25 @@ body:after{
 .review-list{display:grid;gap:10px}.review-item{padding:14px 15px;border:1px solid var(--line,rgba(255,255,255,.08));border-radius:14px}
 .review-item>div{display:flex;justify-content:space-between;gap:12px;align-items:center}.review-item p{margin:9px 0;font-size:13px;line-height:1.55}.review-item small{color:var(--muted);font-size:10px}.review-stars{color:#ffbf55;letter-spacing:2px}
 @media(max-width:650px){.release-item{gap:10px;padding:12px}.release-badge{display:none}.community-panel{padding:16px}.hero-actions .secondary-btn{min-height:44px}}
+
+/* Yupikx Community + Guard */
+.guard-mini{margin-left:auto;font-size:8px;letter-spacing:1px;color:var(--gold);border:1px solid rgba(255,207,90,.28);padding:4px 6px;border-radius:6px}
+.community-hero{display:flex;align-items:center;gap:18px;padding:28px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(120deg,rgba(228,72,60,.12),rgba(255,207,90,.04));position:relative;overflow:hidden}
+.guard-mark{width:58px;height:58px;flex:none;border-radius:18px;display:grid;place-items:center;background:var(--accent);color:#fff;font:800 28px Unbounded,sans-serif;box-shadow:0 10px 30px rgba(228,72,60,.22)}
+.community-hero h1{font:800 clamp(24px,4vw,38px) Unbounded,sans-serif;margin:7px 0}
+.community-hero h1 em{color:var(--accent);font-style:normal}.community-hero p{color:var(--muted);max-width:620px;line-height:1.7;margin:8px 0 0}
+.guard-status{margin-left:auto;align-self:flex-start;font-size:9px;font-weight:800;letter-spacing:1.3px;color:#9fdbb4;border:1px solid rgba(95,190,130,.3);background:rgba(95,190,130,.08);padding:8px 10px;border-radius:20px;white-space:nowrap}
+.community-rules{display:grid;gap:7px;padding:17px 20px;margin:16px 0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--muted);font-size:12px}
+.community-rules b{color:var(--text);font-size:13px}.community-status{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin:12px 0;border-radius:12px;background:var(--panel2);font-size:12px}.community-status span{color:var(--muted)}
+.community-composer{padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);margin:14px 0}
+.community-composer textarea{width:100%;resize:vertical;min-height:84px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--text);padding:13px;outline:none}
+.community-composer>div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}.community-composer small,.community-post small,.guard-queue-item small{color:var(--muted);font-size:10px}
+.community-feed-head,.guard-mod-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:25px 0 12px}.community-feed-head h2,.guard-mod-head h2{font:700 18px Unbounded,sans-serif;margin:0}
+.community-feed{display:grid;gap:12px}.community-post,.guard-queue-item{padding:17px;border:1px solid var(--line);border-radius:15px;background:var(--panel)}
+.community-post-top{display:flex;align-items:center;gap:10px}.community-avatar{width:36px;height:36px;border-radius:12px;background:var(--panel2);display:grid;place-items:center;font-weight:800;color:var(--accent)}
+.community-post-author{display:grid;gap:3px;min-width:0}.community-post-author b{font-size:12px}.community-post p,.guard-queue-item p{line-height:1.7;overflow-wrap:anywhere;margin:13px 0 0}
+.report-post{margin-left:auto;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--muted)}.report-post:disabled{opacity:.3}
+.guard-mod-panel{margin:22px 0;padding:18px;border:1px solid rgba(255,207,90,.25);border-radius:16px;background:rgba(255,207,90,.035)}
+.guard-mod-panel h3{font-size:12px;margin:18px 0 9px;color:var(--gold)}.guard-queue-item{margin:8px 0;padding:13px}.guard-queue-item>div{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.guard-queue-item button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--panel2);font-size:10px}.guard-queue-item button:hover{border-color:var(--accent)}
+@media(max-width:760px){.community-hero{padding:19px;align-items:flex-start;flex-wrap:wrap}.community-hero .guard-status{margin-left:0}.community-composer>div{align-items:flex-start;flex-direction:column}.community-composer .primary-btn{width:100%}.community-status{display:grid}}
