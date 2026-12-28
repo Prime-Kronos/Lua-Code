@@ -78,6 +78,13 @@ async function initDb() {
       last_seen_at TIMESTAMPTZ DEFAULT NOW()
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS age16_confirmed_at TIMESTAMPTZ;
+    CREATE TABLE IF NOT EXISTS user_referrals (
+      referred_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+      referrer_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (referred_id <> referrer_id)
+    );
+    CREATE INDEX IF NOT EXISTS user_referrals_referrer_idx ON user_referrals(referrer_id, created_at DESC);
     CREATE TABLE IF NOT EXISTS series (
       id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, slug TEXT UNIQUE NOT NULL,
       description TEXT DEFAULT '', poster_url TEXT DEFAULT '', banner_url TEXT DEFAULT '',
@@ -544,7 +551,18 @@ async function subscriptionState(userId){
     catch(e){console.warn('Subscription check failed:',e.description||e.message);return {required:true,subscribed:false,channel,unavailable:true};}
   }
   bot.command('start',async ctx=>{
+    const existed = await pool.query('SELECT 1 FROM users WHERE telegram_id=$1', [ctx.from.id]);
     await saveUser(ctx.from);
+    const startArg = String(ctx.match || '').trim();
+    const referralMatch = startArg.match(/^ref_(\\d{1,20})$/);
+    if (!existed.rowCount && referralMatch) {
+      const referrerId = referralMatch[1];
+      if (referrerId !== String(ctx.from.id)) {
+        await pool.query(`INSERT INTO user_referrals(referred_id,referrer_id)
+          SELECT $1,$2 WHERE EXISTS(SELECT 1 FROM users WHERE telegram_id=$2)
+          ON CONFLICT(referred_id) DO NOTHING`, [ctx.from.id, referrerId]);
+      }
+    }
     const previous = await pool.query('SELECT chat_id,message_id FROM bot_start_messages WHERE user_id=$1', [ctx.from.id]);
     if (previous.rowCount) {
       try { await bot.api.deleteMessage(previous.rows[0].chat_id, Number(previous.rows[0].message_id)); }
@@ -571,14 +589,19 @@ async function subscriptionState(userId){
       const message=fillBotContent(await getBotContent('welcome_sub'), { channel: sub.channel, name: ctx.from.first_name || '' });
       return sendStart(() => sendWelcome(message,{reply_markup:kb}));
     }
-    const startArg=String(ctx.match||'').trim();
     const kb=new InlineKeyboard();
     if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);
-    kb.url(await getBotContent('button_chat'),'https://t.me/c/1481416214/419965').row().url(await getBotContent('button_channel'),'https://t.me/Yupikex_tg');
-    const message=fillBotContent(await getBotContent('welcome_main'), { name: ctx.from.first_name || '' });
+    const botUsername = bot.botInfo?.username || 'YupikxLibary_bot';
+    const referralLink = 'https://t.me/' + botUsername + '?start=ref_' + ctx.from.id;
+    const shareLink = 'https://t.me/share/url?url=' + encodeURIComponent(referralLink) + '&text=' + encodeURIComponent('🦉 Загляни в Yupikx Library — фильмы, сериалы и аниме в Telegram!');
+    kb.url(await getBotContent('button_chat'),'https://t.me/c/1481416214/419965').row()
+      .url('🎁 Пригласить друга', shareLink).row()
+      .url(await getBotContent('button_channel'),'https://t.me/ShriftoGrammer');
+    const message=fillBotContent(await getBotContent('welcome_main'), { name: ctx.from.first_name || '' })
+      .replaceAll('https://t.me/Yupikex_tg','https://t.me/ShriftoGrammer');
     return sendStart(() => sendWelcome(message,{reply_markup:kb}));
   });
-  bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);kb.url(await getBotContent('button_channel'),'https://t.me/Yupikex_tg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
+  bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);const botUsername=bot.botInfo?.username||'YupikxLibary_bot';const referralLink='https://t.me/'+botUsername+'?start=ref_'+ctx.from.id;const shareLink='https://t.me/share/url?url='+encodeURIComponent(referralLink)+'&text='+encodeURIComponent('🦉 Загляни в Yupikx Library — фильмы, сериалы и аниме в Telegram!');kb.url('🎁 Пригласить друга',shareLink).row().url(await getBotContent('button_channel'),'https://t.me/ShriftoGrammer');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
   bot.callbackQuery(/^yxnav:(\d+):open$/, async ctx => {
     const targetId = Number(ctx.match[1]);
     const oldMessageId = ctx.callbackQuery.message?.message_id;
