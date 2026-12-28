@@ -848,3 +848,28 @@ body:after{
 #yxTermsSwipe{position:relative!important;z-index:100011!important;display:flex!important;pointer-events:auto!important;touch-action:manipulation!important;-webkit-user-select:none!important;user-select:none!important;cursor:pointer!important}
 #yxTermsSwipe>*{pointer-events:none!important}
 .yx-terms-overlay,.yx-terms-card,.yx-terms-footer{pointer-events:auto!important}
+
+
+/* Yupikx Library 1.1 — discovery, requests and notifications */
+.detail-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}
+.detail-actions .primary-btn,.detail-actions .secondary-btn{min-height:44px}
+.advanced-filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0 20px}
+.advanced-filters label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px;font-weight:700}
+.advanced-filters select{min-width:118px}
+.requests-panel{margin:46px 0 22px;padding:24px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:22px;background:var(--panel,rgba(255,255,255,.035))}
+.requests-panel h2{margin:7px 0;font-size:clamp(22px,3vw,32px);letter-spacing:-.045em}
+.requests-panel>p{color:var(--muted);font-size:13px;line-height:1.6}
+.request-form{display:grid;grid-template-columns:1fr;gap:10px;margin:18px 0 22px}
+.request-form input,.request-form textarea{width:100%;padding:13px 15px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:12px;background:var(--surface,rgba(255,255,255,.04));color:var(--text);font:inherit;outline:none}
+.request-form input:focus,.request-form textarea:focus{border-color:var(--accent,#ef655b)}
+.request-form textarea{resize:vertical;min-height:65px}
+.request-form button{justify-self:start}
+.requests-list{display:grid;gap:10px}
+.request-card{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px;border:1px solid var(--line,rgba(255,255,255,.08));border-radius:14px;background:var(--surface,rgba(255,255,255,.025))}
+.request-card b{font-size:13px}
+.request-card p{margin:5px 0;color:var(--muted);font-size:11px;line-height:1.5}
+.request-card small{color:var(--muted);font-size:10px}
+.request-vote{flex:0 0 auto;min-width:58px;padding:9px 12px;border:1px solid var(--line,rgba(255,255,255,.13));border-radius:999px;background:transparent;color:var(--text);font-weight:800;cursor:pointer}
+.request-vote.voted{border-color:#e36a6a;background:rgba(227,106,106,.12);color:#ff8a83}
+.request-vote:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:600px){.detail-actions{display:grid;grid-template-columns:1fr}.detail-actions>*{width:100%}.requests-panel{padding:18px 14px;margin-top:32px}.request-card{align-items:flex-start}.advanced-filters{align-items:stretch}.advanced-filters label{flex:1;flex-direction:column;align-items:flex-start}.advanced-filters select{width:100%}}
