@@ -884,6 +884,7 @@ app.get('/api/series/:slug', async (req, res) => {
   const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
     FROM episodes e JOIN seasons s ON s.id=e.season_id
     WHERE s.series_id=$1 AND e.published=true ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
+  if(webUser?.id)await pool.query('INSERT INTO series_views(user_id,series_id) VALUES($1,$2)',[webUser.id,q.rows[0].id]);
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
 });
 app.get('/api/media/:id', async (req,res) => {
@@ -980,6 +981,67 @@ app.get('/api/favorites', telegramAuth, async (req, res) => {
   const q = await pool.query(`SELECT s.* FROM favorites f JOIN series s ON s.id=f.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE f.user_id=$1 AND s.slug=ANY($2::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $3::boolean)) ORDER BY f.created_at DESC`, [req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS],age16Allowed]);
   res.json({ series: q.rows });
 });
+
+app.get('/api/progress', telegramAuth, async (req,res) => {
+  const q=await pool.query(`SELECT wp.series_id,wp.episode_id,wp.position_seconds,wp.duration_seconds,wp.completed,wp.last_requested_at,wp.updated_at,
+    s.title AS series_title,s.slug,s.poster_url,e.title AS episode_title,e.episode_number,se.season_number
+    FROM watch_progress wp JOIN series s ON s.id=wp.series_id JOIN episodes e ON e.id=wp.episode_id
+    JOIN seasons se ON se.id=e.season_id WHERE wp.user_id=$1 AND s.slug=ANY($2::text[])
+    ORDER BY wp.updated_at DESC LIMIT 20`,[req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS]]);
+  res.json({progress:q.rows});
+});
+app.get('/api/requests', telegramAuth, async (req,res) => {
+  const q=await pool.query(`SELECT r.id,r.title,r.details,r.status,r.created_at,
+    COUNT(v.user_id)::int AS votes,COALESCE(BOOL_OR(v.user_id=$1),false) AS voted
+    FROM content_requests r LEFT JOIN request_votes v ON v.request_id=r.id
+    GROUP BY r.id ORDER BY CASE r.status WHEN 'open' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 60`,[req.telegramUser.id]);
+  res.json({requests:q.rows});
+});
+app.post('/api/requests', telegramAuth, async (req,res) => {
+  const title=String(req.body?.title||'').trim().slice(0,120);
+  const details=String(req.body?.details||'').trim().slice(0,500);
+  if(title.length<3)return res.status(400).json({error:'Название должно содержать минимум 3 символа.'});
+  await saveUser(req.telegramUser);
+  const q=await pool.query('INSERT INTO content_requests(user_id,title,details) VALUES($1,$2,$3) RETURNING id,title,details,status,created_at',[req.telegramUser.id,title,details]);
+  res.status(201).json({request:{...q.rows[0],votes:0,voted:false}});
+});
+app.post('/api/requests/:id/vote', telegramAuth, async (req,res) => {
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Некорректная заявка.'});
+  const exists=await pool.query("SELECT 1 FROM content_requests WHERE id=$1 AND status='open'",[id]);
+  if(!exists.rowCount)return res.status(404).json({error:'Заявка больше не принимает голоса.'});
+  const old=await pool.query('DELETE FROM request_votes WHERE request_id=$1 AND user_id=$2 RETURNING user_id',[id,req.telegramUser.id]);
+  const voted=!old.rowCount;
+  if(voted)await pool.query('INSERT INTO request_votes(request_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,req.telegramUser.id]);
+  const count=await pool.query('SELECT COUNT(*)::int AS votes FROM request_votes WHERE request_id=$1',[id]);
+  res.json({voted,votes:count.rows[0].votes});
+});
+app.get('/api/series/:id/notifications', telegramAuth, async (req,res) => {
+  const id=Number(req.params.id);
+  const q=await pool.query('SELECT 1 FROM series WHERE id=$1 AND slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
+  if(!q.rowCount)return res.status(404).json({error:'Карточка не найдена.'});
+  const sub=await pool.query('SELECT 1 FROM series_subscriptions WHERE user_id=$1 AND series_id=$2',[req.telegramUser.id,id]);
+  res.json({subscribed:!!sub.rowCount});
+});
+app.post('/api/series/:id/notifications', telegramAuth, async (req,res) => {
+  const id=Number(req.params.id);
+  const q=await pool.query('SELECT 1 FROM series WHERE id=$1 AND slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
+  if(!q.rowCount)return res.status(404).json({error:'Карточка не найдена.'});
+  await saveUser(req.telegramUser);
+  const old=await pool.query('DELETE FROM series_subscriptions WHERE user_id=$1 AND series_id=$2 RETURNING user_id',[req.telegramUser.id,id]);
+  const subscribed=!old.rowCount;
+  if(subscribed)await pool.query('INSERT INTO series_subscriptions(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[req.telegramUser.id,id]);
+  res.json({subscribed});
+});
+async function notifySeriesSubscribers(seriesId, episodeTitle) {
+  if(!bot)return;
+  const q=await pool.query('SELECT ss.user_id,s.title FROM series_subscriptions ss JOIN series s ON s.id=ss.series_id WHERE ss.series_id=$1',[seriesId]);
+  const escapeHtml=v=>String(v||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  for(const row of q.rows){
+    try{await bot.api.sendMessage(row.user_id,'🔔 <b>Новая серия в Yupikx!</b>\\n\\n<b>'+escapeHtml(row.title)+'</b>\\n'+escapeHtml(episodeTitle||'Новая серия')+'\\n\\nОткройте библиотеку: @YupikxLibary_bot',{parse_mode:'HTML'});}
+    catch(error){console.warn('Series notification failed:',row.user_id,error.description||error.message);}
+  }
+}
 app.get('/api/admin/admins', adminAuth, async (_req,res) => {
   const q=await pool.query('SELECT a.telegram_id,a.username,a.created_at,u.first_name,u.last_name FROM admin_users a LEFT JOIN users u ON u.telegram_id=a.telegram_id ORDER BY a.created_at');
   res.json({admins:q.rows,owner:OWNER_USERNAME});
@@ -1002,9 +1064,9 @@ app.delete('/api/admin/admins/:id', adminAuth, async (req,res) => {
   await pool.query('DELETE FROM admin_users WHERE telegram_id=$1',[String(req.params.id)]);res.json({ok:true});
 });
 app.get('/api/admin/overview',adminAuth,async(_req,res)=>{
- const [catalogs,series,episodes,users,imports,a7,a30,n7,deliveries]=await Promise.all([
- pool.query('SELECT COUNT(*)::int AS n FROM catalogs'),pool.query('SELECT COUNT(*)::int AS n FROM series'),pool.query('SELECT COUNT(*)::int AS n FROM episodes'),pool.query('SELECT COUNT(*)::int AS n FROM users'),pool.query("SELECT COUNT(*)::int AS n FROM media_imports WHERE status='draft'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE last_seen_at>NOW()-INTERVAL '7 days'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE last_seen_at>NOW()-INTERVAL '30 days'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE created_at>NOW()-INTERVAL '7 days'"),pool.query('SELECT COUNT(*)::int AS n FROM episode_deliveries')]);
- res.json({catalogs:catalogs.rows[0].n,series:series.rows[0].n,episodes:episodes.rows[0].n,users:users.rows[0].n,drafts:imports.rows[0].n,active7:a7.rows[0].n,active30:a30.rows[0].n,new7:n7.rows[0].n,deliveries:deliveries.rows[0].n});
+ const [catalogs,series,episodes,users,imports,a7,a30,n7,deliveries,requests,subscribers,views,top]=await Promise.all([
+ pool.query('SELECT COUNT(*)::int AS n FROM catalogs'),pool.query('SELECT COUNT(*)::int AS n FROM series'),pool.query('SELECT COUNT(*)::int AS n FROM episodes'),pool.query('SELECT COUNT(*)::int AS n FROM users'),pool.query("SELECT COUNT(*)::int AS n FROM media_imports WHERE status='draft'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE last_seen_at>NOW()-INTERVAL '7 days'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE last_seen_at>NOW()-INTERVAL '30 days'"),pool.query("SELECT COUNT(*)::int AS n FROM users WHERE created_at>NOW()-INTERVAL '7 days'"),pool.query('SELECT COUNT(*)::int AS n FROM episode_deliveries'),pool.query("SELECT COUNT(*)::int AS n FROM content_requests WHERE status='open'"),pool.query('SELECT COUNT(*)::int AS n FROM series_subscriptions'),pool.query('SELECT COUNT(*)::int AS n FROM series_views'),pool.query('SELECT s.title,COUNT(v.id)::int AS views FROM series s LEFT JOIN series_views v ON v.series_id=s.id GROUP BY s.id ORDER BY views DESC,s.title LIMIT 5')]);
+ res.json({catalogs:catalogs.rows[0].n,series:series.rows[0].n,episodes:episodes.rows[0].n,users:users.rows[0].n,drafts:imports.rows[0].n,active7:a7.rows[0].n,active30:a30.rows[0].n,new7:n7.rows[0].n,deliveries:deliveries.rows[0].n,openRequests:requests.rows[0].n,subscribers:subscribers.rows[0].n,seriesViews:views.rows[0].n,topSeries:top.rows});
 });
 app.get('/api/admin/settings',adminAuth,async(_req,res)=>{const q=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');res.json({required_channel:q.rows[0]?.required_channel||''});});
 app.put('/api/admin/settings',adminAuth,async(req,res)=>{
