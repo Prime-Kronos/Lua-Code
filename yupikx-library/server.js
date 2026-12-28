@@ -14,13 +14,13 @@ const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const APP_URL = process.env.APP_URL || '';
 const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'Yupikex_tg').replace(/^@/, '').toLowerCase();
 const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
-const OWNER_USERNAME = 'elvarqceo';
+const OWNER_USERNAME = 'rost1ksofficial';
 const AGE_16_ALLOWED_SLUGS = new Set([
   'ledi-bag-i-super-kot','gravity-falls','your-name-2016','a-silent-voice-2016',
   'jujutsu-kaisen','death-note-2006','solo-leveling','horimiya',
   'tsukimichi-moonlit-fantasy','tonikaku-kawaii','tonikaku-kawaii-high-school-days',
   'tower-of-god','loki','shikimoris-not-just-a-cutie','owari-no-seraph',
-  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland','avengers-doomsday','coraline','harry-potter','the-mentalist','home-alone','black-clover','spirited-away','kusuriya-no-hitorigoto','coco','grinch','big-hero-6','klaus','corpse-bride','shawshank-redemption','to-your-eternity','tokyo-revengers','daddys-home','daddys-home-2','goosebumps-2015','house-of-wax-2005'
+  'frieren-beyond-journeys-end','classroom-of-the-elite','berserk','it-welcome-to-derry','wednesday','weak-hero','attack-on-titan','spider-man','darling-in-the-franxx','металл-фемели','bleach','my-hero-academia','the-promised-neverland','avengers-doomsday','coraline','harry-potter','the-mentalist','home-alone','black-clover','spirited-away','kusuriya-no-hitorigoto','coco','grinch','big-hero-6','klaus','corpse-bride','shawshank-redemption','to-your-eternity','tokyo-revengers','daddys-home','daddys-home-2','goosebumps-2015','house-of-wax-2005','cyberpunk-edgerunners','маг-целитель-новый-старт','all-of-us-are-dead','akame-ga-kill','monkart'
 ]);
 
 const pool = new Pool({
@@ -65,20 +65,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 
 async function initDb() {
-  try {
-    const assets = await pool.query('SELECT bucket_name,object_key FROM watch_media_assets');
-    if (watchCleanupStorage) {
-      for (const asset of assets.rows) {
-        try { await watchCleanupStorage.send(new DeleteObjectCommand({ Bucket: asset.bucket_name, Key: asset.object_key })); }
-        catch (error) { console.error('Could not delete an old Watch Party object:', error.message); }
-      }
-    } else if (assets.rowCount) {
-      console.warn('Watch Party database records will be removed; old storage objects could not be deleted because storage credentials are unavailable.');
-    }
-  } catch (error) {
-    if (error.code !== '42P01') throw error;
-  }
-  await pool.query('DROP TABLE IF EXISTS watch_messages, watch_participants, watch_rooms, watch_media_assets CASCADE');
+  // Additive migrations only. Never delete existing Watch Party, catalog, or user data.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS app_settings (id INTEGER PRIMARY KEY DEFAULT 1 CHECK(id=1), required_channel TEXT DEFAULT '', updated_at TIMESTAMPTZ DEFAULT NOW());
     ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS welcome_photo_file_id TEXT;
@@ -144,6 +131,49 @@ async function initDb() {
       series_id BIGINT REFERENCES series(id) ON DELETE CASCADE,
       created_at TIMESTAMPTZ DEFAULT NOW(), PRIMARY KEY(user_id, series_id)
     );
+
+    CREATE TABLE IF NOT EXISTS series_subscriptions (
+      user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      series_id BIGINT NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY(user_id,series_id)
+    );
+    CREATE INDEX IF NOT EXISTS series_subscriptions_series_idx ON series_subscriptions(series_id);
+    CREATE TABLE IF NOT EXISTS content_requests (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      details TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','approved','rejected','added')),
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS content_requests_created_idx ON content_requests(created_at DESC);
+    CREATE TABLE IF NOT EXISTS request_votes (
+      request_id BIGINT NOT NULL REFERENCES content_requests(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY(request_id,user_id)
+    );
+    CREATE TABLE IF NOT EXISTS watch_progress (
+      user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      series_id BIGINT NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+      episode_id BIGINT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+      position_seconds INTEGER NOT NULL DEFAULT 0,
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      completed BOOLEAN NOT NULL DEFAULT FALSE,
+      last_requested_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY(user_id,episode_id)
+    );
+    CREATE INDEX IF NOT EXISTS watch_progress_user_idx ON watch_progress(user_id,updated_at DESC);
+    CREATE TABLE IF NOT EXISTS series_views (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT REFERENCES users(telegram_id) ON DELETE SET NULL,
+      series_id BIGINT NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS series_views_series_idx ON series_views(series_id,created_at DESC);
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS source_key TEXT;
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS release_at TIMESTAMPTZ;
     ALTER TABLE episodes ADD COLUMN IF NOT EXISTS message_ttl_minutes INTEGER;
