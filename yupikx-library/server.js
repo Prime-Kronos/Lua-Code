@@ -325,6 +325,8 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
     caption, protect_content: true, supports_streaming: true,
     reply_markup: await buildEpisodeKeyboard(episodeId)
   });
+  const ttl=Math.max(1,Math.min(1440,Number(ep.message_ttl_minutes)||30));
+  await pool.query("INSERT INTO episode_deliveries(user_id,episode_id,chat_id,message_id,delete_at) VALUES($1,$2,$3,$4,NOW()+($5 * INTERVAL '1 minute'))",[userId,episodeId,chatId,sent.message_id,ttl]);
   if (oldMessageId) {    try { await bot.api.deleteMessage(chatId, Number(oldMessageId)); }
     catch (e) { console.warn('Previous episode message could not be deleted:', e.description || e.message); }
     await pool.query('UPDATE episode_deliveries SET deleted_at=NOW() WHERE chat_id=$1 AND message_id=$2 AND deleted_at IS NULL', [chatId, oldMessageId]);
@@ -1051,6 +1053,21 @@ async function notifySeriesSubscribers(seriesId, episodeTitle) {
     catch(error){console.warn('Series notification failed:',row.user_id,error.description||error.message);}
   }
 }
+app.get('/api/admin/requests',adminAuth,async(_req,res)=>{
+ const q=await pool.query(`SELECT r.id,r.title,r.details,r.status,r.created_at,u.username,u.first_name,
+   COUNT(v.user_id)::int AS votes
+   FROM content_requests r JOIN users u ON u.telegram_id=r.user_id
+   LEFT JOIN request_votes v ON v.request_id=r.id
+   GROUP BY r.id,u.username,u.first_name ORDER BY r.created_at DESC LIMIT 100`);
+ res.json({requests:q.rows});
+});
+app.patch('/api/admin/requests/:id',adminAuth,async(req,res)=>{
+ const status=String(req.body?.status||'');
+ if(!['open','approved','rejected','added'].includes(status))return res.status(400).json({error:'Недопустимый статус предложения.'});
+ const q=await pool.query('UPDATE content_requests SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING id,status',[status,req.params.id]);
+ if(!q.rowCount)return res.status(404).json({error:'Предложение не найдено.'});
+ res.json({request:q.rows[0]});
+});
 app.get('/api/admin/admins', adminAuth, async (_req,res) => {
   const q=await pool.query('SELECT a.telegram_id,a.username,a.created_at,u.first_name,u.last_name FROM admin_users a LEFT JOIN users u ON u.telegram_id=a.telegram_id ORDER BY a.created_at');
   res.json({admins:q.rows,owner:OWNER_USERNAME});
