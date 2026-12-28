@@ -85,6 +85,31 @@ async function initDb() {
       CHECK (referred_id <> referrer_id)
     );
     CREATE INDEX IF NOT EXISTS user_referrals_referrer_idx ON user_referrals(referrer_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS community_posts (
+      id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      body TEXT NOT NULL CHECK(char_length(body) BETWEEN 1 AND 500),
+      status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible','hidden')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS community_posts_feed_idx ON community_posts(status,created_at DESC);
+    CREATE TABLE IF NOT EXISTS community_warnings (
+      id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      post_id BIGINT REFERENCES community_posts(id) ON DELETE SET NULL,
+      reason TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS community_warnings_user_idx ON community_warnings(user_id,created_at DESC);
+    CREATE TABLE IF NOT EXISTS community_bans (
+      user_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+      reason TEXT NOT NULL DEFAULT '3 предупреждения Guard', banned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      banned_by BIGINT
+    );
+    CREATE TABLE IF NOT EXISTS community_reports (
+      id BIGSERIAL PRIMARY KEY, post_id BIGINT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+      reporter_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      reason TEXT NOT NULL DEFAULT 'Нарушение правил', status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved','dismissed')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(post_id,reporter_id)
+    );
+    CREATE INDEX IF NOT EXISTS community_reports_status_idx ON community_reports(status,created_at DESC);
     CREATE TABLE IF NOT EXISTS series (
       id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, slug TEXT UNIQUE NOT NULL,
       description TEXT DEFAULT '', poster_url TEXT DEFAULT '', banner_url TEXT DEFAULT '',
@@ -971,6 +996,98 @@ app.patch('/api/admin/reviews/:id', adminAuth, async (req,res) => {
   const q=await pool.query("UPDATE series_reviews SET status=$2,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING id,status",[id,status]);
   if(!q.rowCount)return res.status(404).json({error:'Отзыв не найден или уже обработан.'});
   res.json({ok:true,review:q.rows[0]});
+});
+
+const COMMUNITY_BAD_WORDS = [
+  'бля','бляд','хуй','хуе','хуё','пизд','еба','ебл','ебу','мудак','мудил','долбо','гандон','сука','сучар',
+  'уеб','заеб','нахуй','похуй','чмо','мраз','шлюх','пидор','педик','f u c k','fuck','shit','bitch','asshole'
+];
+function communityViolation(body) {
+  const normalized=String(body||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ');
+  return COMMUNITY_BAD_WORDS.some(word=>normalized.replace(/\s+/g,'').includes(word.replace(/\s+/g,'')));
+}
+async function communityModerator(userId) {
+  const q=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[userId]);
+  return q.rowCount>0;
+}
+app.get('/api/community', telegramAuth, async (req,res) => {
+  const [ban,warnings,posts,moderator]=await Promise.all([
+    pool.query('SELECT reason,banned_at FROM community_bans WHERE user_id=$1',[req.telegramUser.id]),
+    pool.query('SELECT COUNT(*)::int AS count FROM community_warnings WHERE user_id=$1',[req.telegramUser.id]),
+    pool.query(`SELECT p.id,p.body,p.created_at,p.user_id,COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Участник') AS display_name,
+      EXISTS(SELECT 1 FROM community_reports r WHERE r.post_id=p.id AND r.reporter_id=$1) AS reported
+      FROM community_posts p JOIN users u ON u.telegram_id=p.user_id
+      WHERE p.status='visible' ORDER BY p.created_at DESC LIMIT 100`,[req.telegramUser.id]),
+    communityModerator(req.telegramUser.id)
+  ]);
+  const postsForUser=posts.rows.map(p=>({...p,is_mine:String(p.user_id)===String(req.telegramUser.id)}));
+  res.json({posts:postsForUser,warnings:warnings.rows[0]?.count||0,banned:!!ban.rowCount,ban:ban.rows[0]||null,moderator});
+});
+app.post('/api/community/posts', telegramAuth, async (req,res) => {
+  const body=String(req.body?.body||'').trim();
+  if(!body||body.length>500)return res.status(400).json({error:'Сообщение должно содержать от 1 до 500 символов.'});
+  const userId=req.telegramUser.id;
+  const ban=await pool.query('SELECT 1 FROM community_bans WHERE user_id=$1',[userId]);
+  if(ban.rowCount)return res.status(403).json({error:'Доступ к сообществу заблокирован Guard.'});
+  const recent=await pool.query('SELECT 1 FROM community_posts WHERE user_id=$1 AND created_at>NOW()-INTERVAL \'8 seconds\' LIMIT 1',[userId]);
+  if(recent.rowCount)return res.status(429).json({error:'Не отправляйте сообщения так часто. Подождите несколько секунд.'});
+  if(communityViolation(body)){
+    const count=await pool.query('INSERT INTO community_warnings(user_id,reason) VALUES($1,$2) RETURNING id',[userId,'Оскорбления или ненормативная лексика']);
+    const total=await pool.query('SELECT COUNT(*)::int AS count FROM community_warnings WHERE user_id=$1',[userId]);
+    const warnings=Number(total.rows[0].count||0);
+    if(warnings>=3)await pool.query(`INSERT INTO community_bans(user_id,reason) VALUES($1,'3 предупреждения Guard') ON CONFLICT(user_id) DO NOTHING`,[userId]);
+    return res.status(422).json({warning:true,warnings,banned:warnings>=3,error:warnings>=3?'Guard заблокировал доступ к сообществу после 3 предупреждений.':'Guard обнаружил оскорбление. Предупреждение '+warnings+'/3.'});
+  }
+  const q=await pool.query('INSERT INTO community_posts(user_id,body) VALUES($1,$2) RETURNING id,body,created_at',[userId,body]);
+  res.status(201).json({post:{...q.rows[0],display_name:req.telegramUser.first_name||'Участник',is_mine:true}});
+});
+app.post('/api/community/posts/:id/report', telegramAuth, async (req,res) => {
+  const id=Number(req.params.id),reason=String(req.body?.reason||'Нарушение правил').trim().slice(0,160);
+  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Некорректная публикация.'});
+  const exists=await pool.query("SELECT id,user_id FROM community_posts WHERE id=$1 AND status='visible'",[id]);
+  if(!exists.rowCount)return res.status(404).json({error:'Публикация уже недоступна.'});
+  if(String(exists.rows[0].user_id)===String(req.telegramUser.id))return res.status(400).json({error:'Нельзя пожаловаться на собственную публикацию.'});
+  try{await pool.query('INSERT INTO community_reports(post_id,reporter_id,reason) VALUES($1,$2,$3)',[id,req.telegramUser.id,reason]);}
+  catch(e){if(e.code==='23505')return res.status(409).json({error:'Вы уже отправили жалобу на эту публикацию.'});throw e;}
+  res.json({ok:true});
+});
+app.get('/api/community/moderation', telegramAuth, async (req,res) => {
+  if(!await communityModerator(req.telegramUser.id))return res.status(403).json({error:'Доступ только для модераторов Guard.'});
+  const [reports,posts,bans]=await Promise.all([
+    pool.query(`SELECT r.id AS report_id,r.reason AS report_reason,r.created_at AS reported_at,p.id AS post_id,p.body,p.user_id,
+      COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Участник') AS display_name
+      FROM community_reports r JOIN community_posts p ON p.id=r.post_id JOIN users u ON u.telegram_id=p.user_id
+      WHERE r.status='open' ORDER BY r.created_at ASC LIMIT 100`),
+    pool.query(`SELECT p.id,p.body,p.user_id,p.created_at,COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Участник') AS display_name
+      FROM community_posts p JOIN users u ON u.telegram_id=p.user_id WHERE p.status='visible'
+      ORDER BY p.created_at DESC LIMIT 100`),
+    pool.query(`SELECT b.user_id,b.reason,b.banned_at,COALESCE(NULLIF(u.username,''),u.first_name,'Участник') AS display_name,
+      (SELECT COUNT(*)::int FROM community_warnings w WHERE w.user_id=b.user_id) AS warnings
+      FROM community_bans b JOIN users u ON u.telegram_id=b.user_id ORDER BY b.banned_at DESC LIMIT 100`)
+  ]);
+  res.json({reports:reports.rows,posts:posts.rows,bans:bans.rows});
+});
+app.patch('/api/community/moderation/reports/:id', telegramAuth, async (req,res) => {
+  if(!await communityModerator(req.telegramUser.id))return res.status(403).json({error:'Доступ только для модераторов Guard.'});
+  const status=String(req.body?.status||'');
+  if(!['resolved','dismissed'].includes(status))return res.status(400).json({error:'Некорректное действие.'});
+  const q=await pool.query("UPDATE community_reports SET status=$1 WHERE id=$2 AND status='open' RETURNING id",[status,req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Жалоба уже обработана.'});
+  res.json({ok:true});
+});
+app.patch('/api/community/moderation/posts/:id', telegramAuth, async (req,res) => {
+  if(!await communityModerator(req.telegramUser.id))return res.status(403).json({error:'Доступ только для модераторов Guard.'});
+  const q=await pool.query("UPDATE community_posts SET status='hidden' WHERE id=$1 AND status='visible' RETURNING id,user_id",[req.params.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Публикация уже скрыта или не найдена.'});
+  await pool.query("INSERT INTO community_warnings(user_id,post_id,reason) VALUES($1,$2,'Нарушение правил, подтвержденное модератором')",[q.rows[0].user_id,q.rows[0].id]);
+  const count=await pool.query('SELECT COUNT(*)::int AS count FROM community_warnings WHERE user_id=$1',[q.rows[0].user_id]);
+  if(Number(count.rows[0].count)>=3)await pool.query("INSERT INTO community_bans(user_id,reason,banned_by) VALUES($1,'3 предупреждения Guard',$2) ON CONFLICT(user_id) DO NOTHING",[q.rows[0].user_id,req.telegramUser.id]);
+  res.json({ok:true,warnings:Number(count.rows[0].count)});
+});
+app.delete('/api/community/moderation/bans/:userId', telegramAuth, async (req,res) => {
+  if(!await communityModerator(req.telegramUser.id))return res.status(403).json({error:'Доступ только для модераторов Guard.'});
+  await pool.query('DELETE FROM community_bans WHERE user_id=$1',[req.params.userId]);
+  res.json({ok:true});
 });
 
 app.get('/api/media/:id', async (req,res) => {
