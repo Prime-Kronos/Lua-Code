@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261229-yupikx-1-1">
+  <link rel="stylesheet" href="/styles.css?v=20261229-yupikx-1-2">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script defer src="/app.js?v=20261229-yupikx-fix2"></script>
+  <script defer src="/app.js?v=20261229-yupikx-1-2"></script>
 </head>
 <body>
   <div class="yx-terms-overlay" id="yxTerms" role="dialog" aria-modal="true" aria-labelledby="yxTermsTitle">
@@ -54,7 +54,7 @@
           </details>
           <details class="yx-terms-item">
             <summary><span class="yx-terms-index">04</span><b>Ответственность и поддержка</b><span class="yx-terms-chevron">⌄</span></summary>
-            <div class="yx-terms-copy"><p>Пользователь обязан соблюдать применимое законодательство и самостоятельно отвечает за свои действия. Администрация рассматривает обращения о нарушениях и может ограничить доступ к спорным материалам. Эти условия не отменяют прав и обязанностей, предусмотренных законом.</p><p>По вопросам работы сервиса напишите в <a href="https://t.me/YupikxLibary_bot" target="_blank" rel="noopener">@YupikxLibary_bot</a>. Официальный канал: <a href="https://t.me/Yupikex_tg" target="_blank" rel="noopener">@Yupikex_tg</a>.</p></div>
+            <div class="yx-terms-copy"><p>Пользователь обязан соблюдать применимое законодательство и самостоятельно отвечает за свои действия. Администрация рассматривает обращения о нарушениях и может ограничить доступ к спорным материалам. Эти условия не отменяют прав и обязанностей, предусмотренных законом.</p><p>По вопросам работы сервиса напишите в <a href="https://t.me/YupikxLibary_bot" target="_blank" rel="noopener">@YupikxLibary_bot</a>. Официальный канал: <a href="https://t.me/ShriftoGrammer" target="_blank" rel="noopener">@ShriftoGrammer</a>.</p></div>
           </details>
         </div>
       </div>
@@ -100,7 +100,7 @@
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
 
-        <div class="channel-link"><span class="ico" data-icon="sparkles"></span>В стиле Юпикс <span class="brand-dot">●</span></div>
+        <a class="channel-link" href="https://t.me/ShriftoGrammer" target="_blank" rel="noopener"><span class="ico" data-icon="megaphone"></span>Официальный канал <span class="brand-dot">↗</span></a>
         <div class="sidebar-foot">Истории, которые хочется пересматривать.</div>
       </div>
     </aside>
@@ -132,7 +132,7 @@
             <div class="winter-banner"><span class="winter-snowflake">✦</span><span>НОВОГОДНЕЕ ОБНОВЛЕНИЕ</span><i>ЗИМА 2026 / 27</i><span class="winter-snowflake">✦</span></div>
             <h1>Истории,<br><em>которые остаются.</em></h1>
             <p>Собрали библиотеку в одном месте. Выбирай любимые истории, открывай новые серии и возвращайся к тому, что нравится.</p>
-            <div class="hero-actions"><button class="primary-btn" id="exploreBtn"><span data-icon="play"></span>Открыть каталог <span class="btn-arrow">↗</span></button></div>
+            <div class="hero-actions"><button class="primary-btn" id="exploreBtn"><span data-icon="play"></span>Открыть каталог <span class="btn-arrow">↗</span></button><a class="secondary-btn" href="https://t.me/ShriftoGrammer" target="_blank" rel="noopener"><span data-icon="megaphone"></span>Официальный канал</a></div>
           </div>
           <div class="hero-art" aria-hidden="true">
             <div class="owl-halo"></div>
@@ -157,10 +157,10 @@
 
         <div class="section-head"><div><div class="eyebrow muted">ВЫБОР РЕДАКЦИИ</div><h2>Популярные <em>истории</em></h2></div><button class="text-btn" data-goto="catalog">Весь каталог <span>↗</span></button></div>
         <div class="series-grid" id="featuredGrid"><div class="empty-state">Загружаем библиотеку…</div></div>
-        <div class="section-head continue-head"><div><div class="eyebrow muted">ТВОЯ ЛЕНТА</div><h2>Последние <em>серии</em></h2></div><button class="text-btn" data-goto="history">Вся история <span>↗</span></button></div>
+        <section class="v12-recommendations"><div class="section-head"><div><div class="eyebrow muted">YUPIKX FOR YOU</div><h2>Подобрано <em>для тебя</em></h2></div></div><div class="series-grid" id="recommendationsGrid"><div class="empty-state">Подбираем истории…</div></div></section><div class="section-head continue-head"><div><div class="eyebrow muted">ТВОЯ ЛЕНТА</div><h2>Последние <em>серии</em></h2></div><button class="text-btn" data-goto="history">Вся история <span>↗</span></button></div>
         <div class="series-grid compact-grid" id="continueGrid"><div class="empty-state">Открытые истории появятся здесь.</div></div>
         <div class="section-head latest-head"><div><div class="eyebrow muted">СВЕЖИЕ ОБНОВЛЕНИЯ</div><h2>Недавно <em>добавлено</em></h2></div></div>
-        <div class="series-grid compact-grid" id="latestGrid"></div>
+        <div class="series-grid compact-grid" id="latestGrid"></div><section class="release-calendar"><div class="section-head"><div><div class="eyebrow muted">UPCOMING / YUPIKX</div><h2>Календарь <em>релизов</em></h2></div><span class="calendar-period">Ближайшие премьеры</span></div><div id="releaseCalendarList" class="release-list"><div class="empty-state">Загружаем расписание…</div></div></section>
       </section>
 
       <section id="catalogView" class="view hidden">
