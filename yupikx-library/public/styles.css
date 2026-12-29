@@ -2082,3 +2082,11 @@ button svg,[data-icon] svg{pointer-events:none}
 .search-rating b{color:#e8b84b;font-size:10px}
 .search-rating-empty{color:var(--muted-2)}
 @media(max-width:420px){.search-results{width:calc(100vw - 20px)!important;top:calc(env(safe-area-inset-top,0px) + 68px)!important}.search-result{padding:8px;gap:8px}.search-result img,.search-result-placeholder{width:38px;height:52px;flex-basis:38px}}
+
+
+/* Search dropdown: hard-centered and fully visible in Telegram WebView */
+.search-results{position:fixed!important;top:calc(env(safe-area-inset-top,0px) + 72px)!important;left:12px!important;right:12px!important;transform:none!important;width:auto!important;max-width:430px!important;max-height:min(62dvh,520px)!important;margin-inline:auto!important;box-sizing:border-box!important;overflow-x:hidden!important;overflow-y:auto!important;z-index:99999!important}
+.search-result{display:flex!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;min-width:0!important;overflow:hidden!important}
+.search-result-copy{min-width:0!important;flex:1 1 auto!important;overflow:hidden!important}
+.search-result>i{flex:0 0 auto!important}
+@media(max-width:420px){.search-results{top:calc(env(safe-area-inset-top,0px) + 68px)!important;left:10px!important;right:10px!important;width:auto!important;max-height:62dvh!important}.search-result{padding:8px!important}}
