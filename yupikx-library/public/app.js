@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s);
 const tg = window.Telegram?.WebApp;
 const initData = tg?.initData || '';
-let allSeries = [], allCatalogs = [], searchIndex = [], searchDebounceTimer = null, currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
+let allSeries = [], allCatalogs = [], searchIndex = [], searchDebounceTimer = null, catalogResults = [], currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
 const HISTORY_KEY='yupikx-watch-history-v1';
 function readHistory(){try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]').filter(x=>x&&x.id).slice(0,30)}catch{return []}}
 function saveHistory(items){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(items.slice(0,30)))}catch{}}
@@ -216,7 +216,35 @@ function render(){const librarySeries=allSeries;const visits=new Map(readHistory
 function renderRecommendations(){const el=$('#recommendationsGrid');if(!el)return;const signals=[...favorites].map(id=>allSeries.find(s=>Number(s.id)===Number(id))).concat(historySeries());const counts={};signals.forEach(s=>(s?.genres||[]).forEach(g=>counts[g]=(counts[g]||0)+1));const preferred=Object.entries(counts).sort((x,y)=>y[1]-x[1]).slice(0,3).map(x=>x[0]);let picks=allSeries.filter(s=>!signals.some(x=>String(x?.id)===String(s.id)));if(preferred.length)picks.sort((x,y)=>(y.genres||[]).filter(g=>preferred.includes(g)).length-(x.genres||[]).filter(g=>preferred.includes(g)).length||Number(!!y.featured)-Number(!!x.featured));else picks.sort((x,y)=>Number(!!y.featured)-Number(!!x.featured));picks=picks.slice(0,6);el.innerHTML=picks.length?picks.map(card).join(''):'<div class="empty-state">Добавьте истории в избранное или откройте несколько карточек — здесь появятся рекомендации.</div>';bindCards()}
 async function loadReleaseCalendar(){const el=$('#releaseCalendarList');if(!el)return;try{const d=await api('/api/releases');const rows=d.releases||[];el.innerHTML=rows.length?rows.map(x=>'<article class="release-item"><span class="release-date"><b>'+new Date(x.release_at).toLocaleDateString('ru-RU',{day:'2-digit',month:'short'})+'</b><small>'+new Date(x.release_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</small></span><span class="release-copy"><b>'+escapeHtml(x.series_title)+'</b><small>'+escapeHtml(x.episode_title||('Серия '+x.episode_number))+' · '+(x.season_number?'Сезон '+x.season_number+' · ':'')+'Серия '+x.episode_number+'</small></span><span class="release-badge">Скоро</span></article>').join(''):'<div class="empty-state">Пока нет запланированных премьер. Новые даты появятся здесь автоматически.</div>'}catch{el.innerHTML='<div class="empty-state">Не удалось загрузить календарь. Попробуйте позже.</div>'}}
 function renderCategoryFilters(){const el=$('#categoryFilters');if(!el)return;const cats=[{id:'all',title:'Все каталоги'},...allCatalogs];el.innerHTML=cats.map(c=>'<button class="category-chip '+(String(selectedCatalog)===String(c.id)?'active':'')+'" data-category="'+c.id+'">'+escapeHtml(c.title)+'</button>').join('');el.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{selectedCatalog=b.dataset.category;renderCategoryFilters();renderCatalog()}));const genres=[...new Set(allSeries.flatMap(x=>x.genres||[]))].sort((a,b)=>a.localeCompare(b,'ru'));const years=[...new Set(allSeries.map(x=>Number(x.year)).filter(Boolean))].sort((a,b)=>b-a);const genre=$('#genreFilter'),year=$('#yearFilter');if(genre){const old=selectedGenre;genre.innerHTML='<option value="">Все жанры</option>'+genres.map(g=>'<option value="'+escapeHtml(g)+'">'+escapeHtml(g)+'</option>').join('');genre.value=old}if(year){const old=selectedYear;year.innerHTML='<option value="">Любой год</option>'+years.map(y=>'<option value="'+y+'">'+y+'</option>').join('');year.value=old}}
-function renderCatalog(){let list=selectedCatalog==='all'?[...allSeries]:allSeries.filter(s=>String(s.catalog_id)===String(selectedCatalog));if(selectedGenre)list=list.filter(s=>(s.genres||[]).includes(selectedGenre));if(selectedYear)list=list.filter(s=>String(s.year||'')===String(selectedYear));const sort=$('#sortSelect')?.value;const recent=new Map(readHistory().map((x,i)=>[String(x.id),i]));if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'ru'));else if(sort==='newest')list.sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')));else if(sort==='recent')list.sort((a,b)=>(recent.get(String(a.id))??999)-(recent.get(String(b.id))??999));else list.sort((a,b)=>Number(!!b.featured)-Number(!!a.featured)||(recent.get(String(a.id))??999)-(recent.get(String(b.id))??999));$('#catalogGrid').innerHTML=list.map(card).join('')||'<div class="empty-state">По выбранным фильтрам ничего не найдено.</div>';$('#catalogCount').textContent=list.length+' материалов';bindCards()}
+function renderCatalog(){
+  let list=selectedCatalog==='all'?[...allSeries]:allSeries.filter(s=>String(s.catalog_id)===String(selectedCatalog));
+  if(selectedGenre)list=list.filter(s=>(s.genres||[]).includes(selectedGenre));
+  if(selectedYear)list=list.filter(s=>String(s.year||'')===String(selectedYear));
+  const sort=$('#sortSelect')?.value,recent=new Map(readHistory().map((x,i)=>[String(x.id),i]));
+  if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'ru'));
+  else if(sort==='newest')list.sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')));
+  else if(sort==='recent')list.sort((a,b)=>(recent.get(String(a.id))??999)-(recent.get(String(b.id))??999));
+  else list.sort((a,b)=>Number(!!b.featured)-Number(!!a.featured)||(recent.get(String(a.id))??999)-(recent.get(String(b.id))??999));
+  catalogResults=list;
+  const grid=$('#catalogGrid');grid.innerHTML=list.length?list.slice(0,24).map(card).join(''):'<div class="empty-state">По выбранным фильтрам ничего не найдено.</div>';
+  $('#catalogCount').textContent=list.length+' материалов';
+  appendCatalogMore();bindCards();
+}
+function appendCatalogMore(){
+  const grid=$('#catalogGrid');if(!grid)return;
+  grid.querySelector('#catalogLoadMore')?.remove();
+  const shown=grid.querySelectorAll('.series-card').length;
+  if(shown>=catalogResults.length)return;
+  const button=document.createElement('button');button.id='catalogLoadMore';button.className='catalog-load-more';button.type='button';
+  const remaining=catalogResults.length-shown;button.textContent='Показать ещё · '+Math.min(24,remaining)+' из '+remaining;
+  button.addEventListener('click',()=>{
+    const current=grid.querySelectorAll('.series-card').length;
+    grid.querySelector('#catalogLoadMore')?.remove();
+    grid.insertAdjacentHTML('beforeend',catalogResults.slice(current,current+24).map(card).join(''));
+    appendCatalogMore();bindCards();
+  });
+  grid.appendChild(button);
+}
 function bindCards(){document.querySelectorAll('.series-card').forEach(el=>{if(el.dataset.bound)return;el.dataset.bound='1';el.addEventListener('click',e=>{if(e.target.closest('[data-fav]'))return;openSeries(el.dataset.id)})});document.querySelectorAll('[data-fav]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async e=>{e.stopPropagation();try{const r=await api('/api/favorites/'+b.dataset.fav,{method:'POST'});r.favorite?favorites.add(Number(b.dataset.fav)):favorites.delete(Number(b.dataset.fav));renderRecommendations();renderProfile();document.querySelectorAll('[data-fav="'+b.dataset.fav+'"]').forEach(btn=>{btn.classList.toggle('is-favorite',!!r.favorite);btn.setAttribute('aria-pressed',String(!!r.favorite));btn.setAttribute('aria-label',r.favorite?'Убрать из избранного':'Добавить в избранное')});toast(r.favorite?'Добавлено в избранное':'Удалено из избранного');if(currentView==='favorites')loadFavorites()}catch(err){toast(err.message)}})})}
 function animate(){/* Keep card rendering lightweight on mobile WebViews. */}
 
