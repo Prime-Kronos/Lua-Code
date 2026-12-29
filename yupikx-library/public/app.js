@@ -335,14 +335,42 @@ function runRandomPick(){
   const reveal=()=>{
     if(!overlay.isConnected)return;
     overlay.classList.add('is-revealed');
-    overlay.querySelector('.yx-random-status').innerHTML='ТВОЙ ВЫБОР <span>✦</span>';
-    overlay.querySelector('.yx-random-subtitle').textContent=winner.title;
+    overlay.querySelector('.yx-random-status').innerHTML='YUPIKX НАШЁЛ ТВОЮ ИСТОРИЮ <span>✦</span>';
+    overlay.querySelector('.yx-random-subtitle').textContent='Карточка уже в руках…';
     const win=overlay.querySelector('.is-winner');
     if(win)win.classList.add('winner-glow');
+    const scene=document.createElement('div');
+    scene.className='yx-card-reveal';
+    scene.innerHTML=
+      '<div class="yx-card-reveal-halo"></div>'+
+      '<div class="yx-card-reveal-label">YOUR NEXT STORY</div>'+
+      '<div class="yx-picked-card">'+
+        (winner.poster_url?'<div class="yx-picked-card-front"><img src="'+escapeHtml(winner.poster_url)+'" alt=""></div>':'<div class="yx-picked-card-front yx-picked-placeholder">Y.</div>')+
+        '<div class="yx-picked-card-back"><span>ВЫПАЛО</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><i>YUPIKX SELECTION</i></div>'+
+      '</div>'+
+      '<svg class="yx-pick-hand" viewBox="0 0 260 300" aria-hidden="true">'+
+        '<defs><linearGradient id="yxHandSkin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c9a5"/><stop offset=".55" stop-color="#d99b78"/><stop offset="1" stop-color="#a96550"/></linearGradient><linearGradient id="yxHandSleeve" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#34343b"/><stop offset="1" stop-color="#101014"/></linearGradient></defs>'+
+        '<path class="yx-hand-arm" d="M145 300 165 219 211 197 260 222 260 300Z" fill="url(#yxHandSleeve)"/>'+
+        '<path class="yx-hand-shape" d="M157 236c-8-13-10-28-6-42l12-52c2-9 10-14 18-11 8 3 10 10 8 18l-7 31 12-71c2-10 10-15 19-12 8 3 11 10 9 19l-10 65 17-54c3-9 11-13 19-9 8 4 9 11 6 20l-17 62 10-25c4-8 12-10 19-6 7 5 7 12 3 20l-26 56c-8 17-25 28-44 27l-23-2Z" fill="url(#yxHandSkin)" stroke="#8f5747" stroke-width="2.5" stroke-linejoin="round"/>'+
+        '<path d="m166 173 10-35m22 32 9-47m14 57 13-40m7 58 10-22" fill="none" stroke="#f9d8bd" stroke-width="3" stroke-linecap="round" opacity=".6"/>'+
+        '<path d="M150 237q28 13 55 2" fill="none" stroke="#70463e" stroke-width="3" opacity=".45"/>'+
+      '</svg>'+
+      '<div class="yx-picked-caption"><span>ВЫПАЛО</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><small>СЕЙЧАС ОТКРОЕМ ДЛЯ ТЕБЯ</small></div>';
+    overlay.querySelector('.yx-random-content').appendChild(scene);
+    overlay.classList.add('has-card-reveal');
     setTimeout(()=>{
-      overlay.classList.add('is-leaving');
-      setTimeout(()=>{overlay.remove();randomPickRunning=false;if(button){button.disabled=false;button.removeAttribute('aria-busy')}openSeries(winner.id)},320);
-    },reduced?450:1050);
+      if(!overlay.isConnected)return;
+      overlay.classList.add('is-card-flipped');
+      overlay.querySelector('.yx-random-status').innerHTML='ТВОЯ СЛЕДУЮЩАЯ ИСТОРИЯ <span>✦</span>';
+    },reduced?0:1250);
+    setTimeout(()=>{
+      if(!overlay.isConnected)return;
+      overlay.classList.add('is-card-launching');
+      setTimeout(()=>{
+        overlay.classList.add('is-leaving');
+        setTimeout(()=>{overlay.remove();randomPickRunning=false;if(button){button.disabled=false;button.removeAttribute('aria-busy')}openSeries(winner.id)},reduced?0:380);
+      },reduced?0:720);
+    },reduced?250:2850);
   };
   const finish=()=>{track.style.transition='none';track.style.transform='translate3d('+target+'px,0,0)';reveal()};
   overlay.querySelector('.yx-random-skip').addEventListener('click',finish,{once:true});
