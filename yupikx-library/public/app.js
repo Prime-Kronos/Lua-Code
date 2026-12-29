@@ -90,6 +90,16 @@ window.yxAcceptTerms=async function(event){
       :'Библиотека открыта. Не удалось синхронизировать подтверждение — попробуйте позже.');
   }
 };
+// Reliable tap/click binding for Telegram Android WebView. The inline handler is
+// intentionally removed from the markup; this delegated handler survives DOM
+// repainting and prevents taps being swallowed by nested SVG/text elements.
+document.addEventListener('click',function(event){
+  const target=event.target instanceof Element?event.target.closest('#yxTermsSwipe'):null;
+  if(!target)return;
+  event.preventDefault();
+  event.stopPropagation();
+  if(typeof window.yxAcceptTerms==='function')window.yxAcceptTerms(event);
+},true);
 // Retry syncing a locally accepted agreement after a temporary network failure.
 if(termsAccepted&&initData){
   api('/api/age-confirm',{method:'POST',headers:{'X-Telegram-Init-Data':initData},body:JSON.stringify({confirmed:true})})
