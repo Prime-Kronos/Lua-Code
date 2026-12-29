@@ -348,10 +348,14 @@ function runRandomPick(){
     scene.innerHTML=
       '<div class="yx-card-reveal-halo"></div>'+
       '<div class="yx-card-reveal-label">YOUR NEXT STORY</div>'+
-      '<div class="yx-picked-card">'+
-        '<div class="yx-picked-card-inner">'+
-          (winner.poster_url?'<div class="yx-picked-card-front"><img src="'+escapeHtml(winner.poster_url)+'" alt=""></div>':'<div class="yx-picked-card-front yx-picked-placeholder">Y.</div>')+
-          '<div class="yx-picked-card-back"><span>ВЫПАЛО В YUPIKX</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><small class="yx-card-info-meta">'+escapeHtml(info.join('  /  ')||'YUPIKX SELECTION')+'</small><p>'+escapeHtml(description)+'</p><i>YUPIKX SELECTION</i></div>'+
+      '<div class="yx-picked-card yx-picked-card-static">'+
+        '<div class="yx-picked-card-back yx-picked-card-static-face">'+
+          (winner.poster_url?'<img class="yx-picked-card-thumb" src="'+escapeHtml(winner.poster_url)+'" alt="">':'<div class="yx-picked-card-thumb yx-picked-placeholder">Y.</div>')+
+          '<span>ВЫПАЛО В YUPIKX</span>'+
+          '<b>'+escapeHtml(winner.title||'Твоя история')+'</b>'+
+          '<small class="yx-card-info-meta">'+escapeHtml(info.join('  /  ')||'YUPIKX SELECTION')+'</small>'+
+          '<p>'+escapeHtml(description)+'</p>'+
+          '<i>YUPIKX SELECTION</i>'+
         '</div>'+
       '</div>'+
       '<div class="yx-picked-caption">'+
@@ -361,61 +365,14 @@ function runRandomPick(){
         '<small class="yx-talk-line yx-talk-four">Удачи, посмотри обязательно!</small>'+
       '</div>';
     overlay.querySelector('.yx-random-content').appendChild(scene);
-    const flipInner=scene.querySelector('.yx-picked-card-inner');
-    const flipFront=scene.querySelector('.yx-picked-card-front');
-    const flipBack=scene.querySelector('.yx-picked-card-back');
-    const pickedCard=scene.querySelector('.yx-picked-card');
-    if(pickedCard){
-      pickedCard.style.animation='none';
-      pickedCard.style.transform='translate(-50%,-50%) scale(1)';
-    }
-    if(flipInner){
-      flipInner.style.transform='scaleX(1)';
-      flipInner.style.transformStyle='flat';
-      flipInner.style.transition='none';
-    }
-    if(flipFront){
-      flipFront.style.setProperty('display','block','important');
-      flipFront.style.setProperty('opacity','1','important');
-      flipFront.style.setProperty('visibility','visible','important');
-      flipFront.style.setProperty('z-index','2','important');
-    }
-    if(flipBack){
-      flipBack.style.setProperty('display','none','important');
-      flipBack.style.setProperty('opacity','0','important');
-      flipBack.style.setProperty('visibility','hidden','important');
-      flipBack.style.setProperty('z-index','1','important');
-    }
     overlay.classList.add('has-card-reveal');
-    setTimeout(()=>{
-      if(!overlay.isConnected)return;
-      overlay.classList.add('is-card-flipped');
-      if(flipInner){
-        flipInner.style.transition='transform 240ms cubic-bezier(.2,.75,.2,1)';
-        flipInner.style.transform='scaleX(.015)';
-      }
-      setTimeout(()=>{
-        if(!overlay.isConnected)return;
-        // Switch the faces directly; this does not depend on 3D/backface CSS.
-        if(flipFront){
-          flipFront.style.setProperty('display','none','important');
-          flipFront.style.setProperty('opacity','0','important');
-          flipFront.style.setProperty('visibility','hidden','important');
-        }
-        if(flipBack){
-          flipBack.style.setProperty('display','flex','important');
-          flipBack.style.setProperty('opacity','1','important');
-          flipBack.style.setProperty('visibility','visible','important');
-          flipBack.style.setProperty('z-index','2','important');
-        }
-        if(flipInner)flipInner.style.transform='scaleX(1)';
-      },245);
-      overlay.querySelector('.yx-random-status').innerHTML='YUPIKX ВЫБРАЛ <span>✦</span>';
-      const lines=[...overlay.querySelectorAll('.yx-talk-line')];
-      [350,1250,2450,3650].forEach((delay,index)=>setTimeout(()=>{
-        if(overlay.isConnected)lines[index]?.classList.add('is-speaking');
-      },delay));
-    },reduced?0:1450);
+    overlay.querySelector('.yx-random-status').innerHTML='YUPIKX ВЫБРАЛ <span>✦</span>';
+    const pickedCard=scene.querySelector('.yx-picked-card');
+    if(pickedCard)pickedCard.classList.add('is-visible');
+    const lines=[...overlay.querySelectorAll('.yx-talk-line')];
+    [350,1250,2450,3650].forEach((delay,index)=>setTimeout(()=>{
+      if(overlay.isConnected)lines[index]?.classList.add('is-speaking');
+    },delay));
     setTimeout(()=>{
       if(!overlay.isConnected)return;
       overlay.classList.add('is-leaving');
