@@ -118,6 +118,7 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS bot_content_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW());
     ALTER TABLE series ADD COLUMN IF NOT EXISTS catalog_id BIGINT REFERENCES catalogs(id) ON DELETE SET NULL;
     ALTER TABLE series ADD COLUMN IF NOT EXISTS min_age INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE series ALTER COLUMN min_age SET DEFAULT 16;
     UPDATE series SET min_age=18 WHERE slug IN ('annabelle-2014','annabelle-creation-2017');
     UPDATE series SET min_age=16 WHERE slug='annabelle-comes-home-2019';
     ALTER TABLE catalogs ADD COLUMN IF NOT EXISTS badge_label TEXT DEFAULT '';
@@ -918,6 +919,7 @@ app.get('/api/catalog', async (req, res) => {
       LEFT JOIN seasons se ON se.series_id=s.id
       LEFT JOIN series_reviews r ON r.series_id=s.id AND r.status<>'rejected'
       WHERE (GREATEST(COALESCE(s.min_age,0),COALESCE(c.min_age,0))<16 OR (GREATEST(COALESCE(s.min_age,0),COALESCE(c.min_age,0))<18 AND $1::boolean))
+        AND EXISTS (SELECT 1 FROM seasons sx JOIN episodes ex ON ex.season_id=sx.id WHERE sx.series_id=s.id AND ex.published=true)
       GROUP BY s.id,c.id
       ORDER BY s.featured DESC,s.updated_at DESC`, [age16Allowed])
   ]);
@@ -944,7 +946,7 @@ app.get('/api/series/:slug', async (req, res) => {
       return res.status(503).json({ error: 'Не удалось проверить подписку на @ShriftoGrammer. Попробуйте позже.' });
     }
   }
-  const q = await pool.query('SELECT s.*,GREATEST(COALESCE(s.min_age,0),COALESCE(c.min_age,0)) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1', [req.params.slug]);
+  const q = await pool.query('SELECT s.*,GREATEST(COALESCE(s.min_age,0),COALESCE(c.min_age,0)) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1 AND EXISTS (SELECT 1 FROM seasons sx JOIN episodes ex ON ex.season_id=sx.id WHERE sx.series_id=s.id AND ex.published=true)', [req.params.slug]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
