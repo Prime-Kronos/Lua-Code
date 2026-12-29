@@ -2154,3 +2154,6 @@ button svg,[data-icon] svg{pointer-events:none}
 }
 .search-results:not(.hidden){animation:none!important}
 .search-result{transition:none!important}
+
+.catalog-load-more{grid-column:1/-1;justify-self:center;min-width:min(260px,90%);margin:14px auto 22px;padding:13px 20px;border:1px solid var(--border,rgba(255,255,255,.14));border-radius:14px;background:rgba(255,255,255,.045);color:var(--text);font:600 12px Manrope,sans-serif;cursor:pointer}
+.catalog-load-more:active{transform:scale(.985)}
