@@ -1708,3 +1708,47 @@ button svg,[data-icon] svg{pointer-events:none}
   .hero-discovery p{margin-bottom:13px}
   .hero-discovery small{margin-top:10px}
 }
+
+
+/* Brand + mobile navigation polish: keep the mark clean and icons crisp */
+.brand-mark{
+  background:transparent!important;
+  box-shadow:none!important;
+  border:0!important;
+  border-radius:0!important;
+}
+.brand-mark svg{filter:none!important;overflow:visible}
+.mobile-brand .brand-mark{
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.mobile-nav button{
+  border:0!important;
+  box-shadow:none!important;
+  background:transparent!important;
+}
+.mobile-nav button.active{
+  border:0!important;
+  border-top:0!important;
+  background:rgba(229,9,20,.08)!important;
+  color:#fff!important;
+  box-shadow:none!important;
+}
+.mobile-nav button [data-icon],
+.mobile-nav button.active [data-icon]{
+  width:22px!important;
+  height:22px!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  color:inherit!important;
+}
+.mobile-nav button svg{
+  display:block;
+  width:20px!important;
+  height:20px!important;
+  filter:none!important;
+  stroke-width:1.8!important;
+}
+.mobile-nav button.active svg{color:#ff6870!important}
