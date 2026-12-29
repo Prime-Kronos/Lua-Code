@@ -364,27 +364,31 @@ function runRandomPick(){
     const flipInner=scene.querySelector('.yx-picked-card-inner');
     const flipFront=scene.querySelector('.yx-picked-card-front');
     const flipBack=scene.querySelector('.yx-picked-card-back');
+    const pickedCard=scene.querySelector('.yx-picked-card');
+    if(pickedCard){
+      pickedCard.style.animation='none';
+      pickedCard.style.transform='translate(-50%,-50%) scale(1)';
+    }
     if(flipInner){
       flipInner.style.transform='scaleX(1)';
       flipInner.style.transformStyle='flat';
       flipInner.style.transition='none';
     }
-    if(flipFront){flipFront.style.opacity='1';flipFront.style.visibility='visible';}
-    if(flipBack){flipBack.style.opacity='0';flipBack.style.visibility='hidden';}
+    if(flipFront){flipFront.style.opacity='1';flipFront.style.visibility='visible';flipFront.style.zIndex='2';}
+    if(flipBack){flipBack.style.opacity='0';flipBack.style.visibility='hidden';flipBack.style.zIndex='1';}
     overlay.classList.add('has-card-reveal');
     setTimeout(()=>{
       if(!overlay.isConnected)return;
       overlay.classList.add('is-card-flipped');
       if(flipInner){
-        flipInner.animate(
-          [{transform:'scaleX(1)'},{transform:'scaleX(0.025)'},{transform:'scaleX(1)'}],
-          {duration:920,easing:'cubic-bezier(.2,.75,.2,1)',fill:'none'}
-        );
+        flipInner.style.transition='transform 240ms cubic-bezier(.2,.75,.2,1)';
+        flipInner.style.transform='scaleX(.015)';
         setTimeout(()=>{
           if(!overlay.isConnected)return;
-          if(flipFront){flipFront.style.opacity='0';flipFront.style.visibility='hidden';}
-          if(flipBack){flipBack.style.opacity='1';flipBack.style.visibility='visible';}
-        },455);
+          if(flipFront){flipFront.style.opacity='0';flipFront.style.visibility='hidden';flipFront.style.zIndex='1';}
+          if(flipBack){flipBack.style.opacity='1';flipBack.style.visibility='visible';flipBack.style.zIndex='2';}
+          flipInner.style.transform='scaleX(1)';
+        },245);
       }
       overlay.querySelector('.yx-random-status').innerHTML='YUPIKX ВЫБРАЛ <span>✦</span>';
       const lines=[...overlay.querySelectorAll('.yx-talk-line')];
