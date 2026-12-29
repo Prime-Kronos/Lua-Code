@@ -2145,3 +2145,12 @@ button svg,[data-icon] svg{pointer-events:none}
   .search-result{gap:9px!important;padding:9px!important}
 }
 @media(prefers-reduced-motion:reduce){.search-results:not(.hidden){animation:none!important}}
+
+/* Low-cost search panel for mobile WebViews */
+.search-results{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  box-shadow:0 12px 28px rgba(0,0,0,.32)!important;
+}
+.search-results:not(.hidden){animation:none!important}
+.search-result{transition:none!important}
