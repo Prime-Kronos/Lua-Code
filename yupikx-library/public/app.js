@@ -374,8 +374,18 @@ function runRandomPick(){
       flipInner.style.transformStyle='flat';
       flipInner.style.transition='none';
     }
-    if(flipFront){flipFront.style.opacity='1';flipFront.style.visibility='visible';flipFront.style.zIndex='2';}
-    if(flipBack){flipBack.style.opacity='0';flipBack.style.visibility='hidden';flipBack.style.zIndex='1';}
+    if(flipFront){
+      flipFront.style.setProperty('display','block','important');
+      flipFront.style.setProperty('opacity','1','important');
+      flipFront.style.setProperty('visibility','visible','important');
+      flipFront.style.setProperty('z-index','2','important');
+    }
+    if(flipBack){
+      flipBack.style.setProperty('display','none','important');
+      flipBack.style.setProperty('opacity','0','important');
+      flipBack.style.setProperty('visibility','hidden','important');
+      flipBack.style.setProperty('z-index','1','important');
+    }
     overlay.classList.add('has-card-reveal');
     setTimeout(()=>{
       if(!overlay.isConnected)return;
@@ -383,13 +393,23 @@ function runRandomPick(){
       if(flipInner){
         flipInner.style.transition='transform 240ms cubic-bezier(.2,.75,.2,1)';
         flipInner.style.transform='scaleX(.015)';
-        setTimeout(()=>{
-          if(!overlay.isConnected)return;
-          if(flipFront){flipFront.style.opacity='0';flipFront.style.visibility='hidden';flipFront.style.zIndex='1';}
-          if(flipBack){flipBack.style.opacity='1';flipBack.style.visibility='visible';flipBack.style.zIndex='2';}
-          flipInner.style.transform='scaleX(1)';
-        },245);
       }
+      setTimeout(()=>{
+        if(!overlay.isConnected)return;
+        // Switch the faces directly; this does not depend on 3D/backface CSS.
+        if(flipFront){
+          flipFront.style.setProperty('display','none','important');
+          flipFront.style.setProperty('opacity','0','important');
+          flipFront.style.setProperty('visibility','hidden','important');
+        }
+        if(flipBack){
+          flipBack.style.setProperty('display','flex','important');
+          flipBack.style.setProperty('opacity','1','important');
+          flipBack.style.setProperty('visibility','visible','important');
+          flipBack.style.setProperty('z-index','2','important');
+        }
+        if(flipInner)flipInner.style.transform='scaleX(1)';
+      },245);
       overlay.querySelector('.yx-random-status').innerHTML='YUPIKX ВЫБРАЛ <span>✦</span>';
       const lines=[...overlay.querySelectorAll('.yx-talk-line')];
       [350,1250,2450,3650].forEach((delay,index)=>setTimeout(()=>{
