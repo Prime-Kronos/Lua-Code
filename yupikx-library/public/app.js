@@ -402,8 +402,67 @@ function syncThemeIcon(){const name=document.documentElement.dataset.theme==='da
 function toggleTheme(){const html=document.documentElement;html.dataset.theme=html.dataset.theme==='dark'?'light':'dark';localStorage.setItem('yupikx-theme-v2',html.dataset.theme);syncThemeIcon()}
 $('#themeToggle').addEventListener('click',toggleTheme);$('#themeToggleMobile').addEventListener('click',toggleTheme);
 const saved=localStorage.getItem('yupikx-theme-v2');if(saved)document.documentElement.dataset.theme=saved;syncThemeIcon();
-function normalizeSearchText(value){return String(value||'').normalize('NFKC').toLocaleLowerCase('ru').replace(/[ё]/g,'е').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim().replace(/\\s+/g,' ')}
-function renderSearchResults(query){const box=$('#searchResults');if(!box)return;const q=normalizeSearchText(query);if(!q){box.classList.add('hidden');box.innerHTML='';return}const results=allSeries.filter(s=>normalizeSearchText([s.title,(s.genres||[]).join(' '),s.year||''].join(' ')).includes(q)).sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0)).slice(0,12);box.innerHTML=results.length?results.map(s=>{const rating=Number(s.user_rating||0),count=Number(s.rating_count||0);const score=count?'<small class="search-rating"><b>★ '+rating.toFixed(1)+'/5</b><span>YUPIKX · '+count+' '+(count===1?'оценка':count<5?'оценки':'оценок')+'</span></small>':'<small class="search-rating search-rating-empty">☆ Пока без оценок</small>';return '<button type="button" class="search-result" data-search-series="'+s.id+'">'+(s.poster_url?'<img src="'+escapeHtml(s.poster_url)+'" alt="">':'<span class="search-result-placeholder">Y</span>')+'<span class="search-result-copy"><b>'+escapeHtml(s.title)+'</b><small>'+escapeHtml([s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join(' / '))+'</small>'+score+'</span><i>↗</i></button>'}).join(''):'<div class="search-empty">Ничего не найдено. Попробуйте другое название.</div>';box.classList.remove('hidden');box.querySelectorAll('[data-search-series]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.searchSeries;$('#searchInput').value='';box.classList.add('hidden');openSeries(id)}))}
+function normalizeSearchText(value){return String(value||'').normalize('NFKC').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ')}
+function detectSearchIntent(query){
+  const aliases=[
+    {type:'horror',words:['хоррор','хорор','ужас','ужасы','ужастик','ужастики','horror']},
+    {type:'series',words:['сериал','сериалы','series','tv show','tv shows']},
+    {type:'cartoon',words:['мультфильм','мультфильмы','мультик','мультики','анимация','cartoon','cartoons']},
+    {type:'anime',words:['аниме','anime']}
+  ];
+  for(const item of aliases){
+    for(const word of item.words){
+      if(query===word)return {type:item.type,term:''};
+      if(query.startsWith(word+' '))return {type:item.type,term:query.slice(word.length).trim()};
+    }
+  }
+  return {type:'title',term:query};
+}
+function searchSeriesType(series){
+  const genres=normalizeSearchText((series.genres||[]).join(' '));
+  const title=normalizeSearchText(series.title||'');
+  const seasons=(series.seasons||[]).map(x=>normalizeSearchText(x.title||''));
+  const combined=genres+' '+title+' '+seasons.join(' ');
+  const anime=/\banime\b|\bаниме\b/.test(combined);
+  const cartoon=!anime&&(/мультфильм|мультик|анимац|cartoon|animation/.test(combined));
+  const horror=/ужас|хоррор|horror/.test(genres);
+  const isFilm=seasons.some(x=>/фильм|полная версия|полный фильм|все фильмы|movie/.test(x));
+  const hasSeriesSeason=seasons.some(x=>/сезон|season|серия|серии|series|оригинальный сериал|ona/.test(x));
+  const seriesType=!anime&&!cartoon&&!isFilm&&(hasSeriesSeason||/сериал|tv show/.test(genres));
+  return {anime,cartoon,horror,series:seriesType};
+}
+function renderSearchResults(query){
+  const box=$('#searchResults');if(!box)return;
+  const q=normalizeSearchText(query);
+  if(!q){box.classList.add('hidden');box.innerHTML='';return}
+  const intent=detectSearchIntent(q);
+  let results=allSeries.filter(s=>{
+    const type=searchSeriesType(s);
+    if(intent.type==='horror'&&!type.horror)return false;
+    if(intent.type==='series'&&!type.series)return false;
+    if(intent.type==='cartoon'&&!type.cartoon)return false;
+    if(intent.type==='anime'&&!type.anime)return false;
+    const term=intent.term|| (intent.type==='title'?q:'');
+    if(!term)return true;
+    return normalizeSearchText([s.title,(s.genres||[]).join(' '),s.year||''].join(' ')).includes(term);
+  });
+  results.sort((a,b)=>{
+    const aa=normalizeSearchText(a.title),bb=normalizeSearchText(b.title);
+    const term=intent.term||(intent.type==='title'?q:'');
+    const rank=x=>!term?0:normalizeSearchText(x.title)===term?3:normalizeSearchText(x.title).startsWith(term)?2:1;
+    return rank(b)-rank(a)||new Date(b.updated_at||0)-new Date(a.updated_at||0);
+  });
+  results=results.slice(0,20);
+  box.innerHTML=results.length?results.map(s=>{
+    const rating=Number(s.user_rating||0),count=Number(s.rating_count||0);
+    const score=count?'<small class="search-rating"><b>★ '+rating.toFixed(1)+'/5</b><span>YUPIKX · '+count+' '+(count===1?'оценка':count<5?'оценки':'оценок')+'</span></small>':'<small class="search-rating search-rating-empty">☆ Пока без оценок</small>';
+    return '<button type="button" class="search-result" data-search-series="'+s.id+'">'+(s.poster_url?'<img src="'+escapeHtml(s.poster_url)+'" alt="">':'<span class="search-result-placeholder">Y</span>')+'<span class="search-result-copy"><b>'+escapeHtml(s.title)+'</b><small>'+escapeHtml([s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join(' / '))+'</small>'+score+'</span><i>↗</i></button>';
+  }).join(''):'<div class="search-empty">Ничего не найдено. Попробуйте другое название.</div>';
+  box.classList.remove('hidden');
+  box.querySelectorAll('[data-search-series]').forEach(b=>b.addEventListener('click',()=>{
+    const id=b.dataset.searchSeries;$('#searchInput').value='';box.classList.add('hidden');openSeries(id)
+  }));
+}
 $('#searchInput').addEventListener('input',e=>renderSearchResults(e.target.value));
 $('#searchInput').addEventListener('keydown',e=>{if(e.key==='Escape')$('#searchResults')?.classList.add('hidden');if(e.key==='Enter'){const first=$('#searchResults [data-search-series]');if(first)first.click();else if(e.target.value.trim())showView('catalog')}});
 document.addEventListener('click',e=>{if(!e.target.closest('.search-wrap'))$('#searchResults')?.classList.add('hidden')});
