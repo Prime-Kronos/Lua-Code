@@ -50,16 +50,20 @@ const watchCleanupStorage = process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SEC
 
 app.use(express.json({ limit: '3mb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
-  maxAge: '1h',
+  maxAge: '7d',
   etag: true,
   lastModified: true,
   setHeaders(res, filePath) {
-    if (path.basename(filePath) === 'index.html') {
+    const name = path.basename(filePath);
+    if (name === 'index.html') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
+    } else if (/\.(?:css|js)$/.test(name)) {
+      // CSS/JS URLs carry a version query string; cache immutable versions for one year.
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     } else {
-      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=2592000');
     }
   }
 }));
@@ -913,7 +917,7 @@ app.get('/api/catalog', async (req, res) => {
       ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed])
   ]);
   const payload = { series: series.rows, catalogs: catalogs.rows };
-  catalogCache[cacheKey] = { payload, expiresAt: Date.now() + 15000 };
+  catalogCache[cacheKey] = { payload, expiresAt: Date.now() + 60000 };
   return res.json(payload);});
 app.get('/api/series/:slug', async (req, res) => {
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
