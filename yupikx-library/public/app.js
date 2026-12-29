@@ -478,8 +478,8 @@ function renderSearchResults(query){
     const rank=x=>!term?0:x.title===term?3:x.title.startsWith(term)?2:1;
     return rank(b)-rank(a)||b.updated-a.updated;
   });
-  // Horror genre queries show the complete matching catalog; other searches stay compact.
-  if(intent.type!=='horror')results=results.slice(0,12);
+  // Show every matching result for all categories and title searches.
+  // The dropdown is scrollable, so the full catalog remains searchable without truncation.
   box.innerHTML=results.length?results.map(({series:s})=>{
     const rating=Number(s.user_rating||0),count=Number(s.rating_count||0);
     const score=count?'<small class="search-rating"><b>★ '+rating.toFixed(1)+'/5</b><span>YUPIKX · '+count+' '+(count===1?'оценка':count<5?'оценки':'оценок')+'</span></small>':'<small class="search-rating search-rating-empty">☆ Пока без оценок</small>';
