@@ -1644,3 +1644,39 @@ html[data-theme=light] .topbar{background:rgba(245,245,245,.93)}
  .detail-heading{padding:32px 18px 15px}
 }
 @media(max-width:390px){#homeView #featuredGrid>.series-card,#homeView #recommendationsGrid>.series-card,#homeView #continueGrid>.series-card,#homeView #latestGrid>.series-card{flex-basis:132px;width:132px}}
+
+
+/* Yupikx performance pass — reduce paint/compositing work on mobile WebViews */
+.hero{min-height:clamp(360px,42vw,470px);background:linear-gradient(105deg,#090909 0%,#151011 58%,#211214 100%)!important}
+.hero:before{background:radial-gradient(ellipse at 82% 45%,rgba(229,9,20,.17),transparent 42%)!important}
+.hero-grid{display:none!important}
+.hero-label{display:flex;align-items:center;gap:9px;margin:0 0 17px;color:#ff777e;font-size:10px;font-weight:800;letter-spacing:.12em}
+.hero-label>span:not(.hero-label-dot){color:#777}
+.hero-label-dot{width:7px;height:7px;border-radius:50%;background:#e50914;box-shadow:0 0 10px rgba(229,9,20,.45)}
+.hero-art{right:7%;width:290px;height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:translateY(-50%);opacity:.9}
+.hero-visual-mark{font-size:clamp(120px,18vw,210px);font-weight:900;line-height:.8;letter-spacing:-.12em;color:#f5f5f5;text-shadow:0 18px 60px rgba(229,9,20,.2)}
+.hero-visual-mark span{color:#e50914}
+.hero-visual-rule{width:78%;height:1px;margin:24px 0 13px;background:linear-gradient(90deg,transparent,rgba(229,9,20,.8),transparent)}
+.hero-visual-caption{text-align:center;color:#aaa;font-size:9px;line-height:1.8;letter-spacing:.28em}
+.hero-visual-caption b{color:#fff;font-size:12px;letter-spacing:.42em}
+.winter-banner,.winter-snowflake,.owl-halo,.owl-ring,.hero-mascot,.art-tag{display:none!important}
+body:before,body:after{display:none!important;animation:none!important}
+.ticker-track{animation:none!important;transform:none!important}
+.ticker{content-visibility:auto}
+.series-card,.poster,.hero,.spotlight{backface-visibility:hidden}
+.series-card{transition:transform .16s ease,border-color .16s ease!important}
+.series-card:hover{transform:translateY(-2px)!important}
+.poster img{display:block;width:100%;height:100%;object-fit:cover}
+@media(max-width:700px){
+  .hero{min-height:390px;padding:28px 22px 34px!important}
+  .hero-copy{max-width:100%}
+  .hero-art{right:14px;top:auto;bottom:8px;width:115px;height:105px;transform:none;opacity:.16;pointer-events:none}
+  .hero-visual-mark{font-size:100px}
+  .hero-visual-rule,.hero-visual-caption{display:none}
+  .hero h1{font-size:clamp(36px,10vw,48px);letter-spacing:-2px}
+  .hero p{max-width:95%}
+  .ticker{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
