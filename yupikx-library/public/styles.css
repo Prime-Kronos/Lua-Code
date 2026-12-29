@@ -1981,3 +1981,11 @@ button svg,[data-icon] svg{pointer-events:none}
  .yx-picked-card-back{padding:17px;gap:9px}
  .yx-picked-card-back p{-webkit-line-clamp:5}
 }
+
+/* Hardening: explicit 3D card faces and stacking context for mobile WebViews */
+.yx-card-reveal{perspective:1600px!important;transform-style:preserve-3d!important;-webkit-perspective:1600px!important}
+.yx-picked-card{perspective:1600px!important;transform-style:preserve-3d!important;-webkit-transform-style:preserve-3d!important}
+.yx-picked-card-inner{display:block!important;position:relative!important;transform-origin:50% 50%!important;transform-style:preserve-3d!important;-webkit-transform-style:preserve-3d!important;will-change:transform;backface-visibility:visible!important;-webkit-backface-visibility:visible!important}
+.yx-picked-card-front,.yx-picked-card-back{position:absolute!important;inset:0!important;backface-visibility:hidden!important;-webkit-backface-visibility:hidden!important}
+.yx-picked-card-front{transform:rotateY(0deg) translateZ(1px)!important}
+.yx-picked-card-back{transform:rotateY(180deg) translateZ(1px)!important}
