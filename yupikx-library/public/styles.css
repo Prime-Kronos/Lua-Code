@@ -1954,3 +1954,30 @@ button svg,[data-icon] svg{pointer-events:none}
     transform:translate(-50%,-50%) rotateY(180deg) scale(1)!important;
   }
 }
+
+/* Yupikx random reveal v3: no arm; centered card flips itself to show title + catalog info */
+.yx-pick-hand{display:none!important}
+.yx-card-reveal{perspective:1400px;overflow:visible!important}
+.yx-picked-card{position:absolute;left:50%;top:43%;width:min( min(68vw,340px), 340px);height:min( min(62vh,470px), 470px);transform:translate(-50%,-50%);z-index:3;perspective:1400px;animation:yxCardSelfIntro .7s cubic-bezier(.2,.8,.2,1) both}
+.yx-picked-card-inner{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .95s cubic-bezier(.2,.75,.2,1);border-radius:20px}
+.yx-random-overlay.is-card-flipped .yx-picked-card-inner{transform:rotateY(180deg)}
+.yx-picked-card-front,.yx-picked-card-back{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;border-radius:20px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 24px 70px rgba(0,0,0,.48)}
+.yx-picked-card-front img{width:100%;height:100%;object-fit:cover;display:block}
+.yx-picked-card-back{transform:rotateY(180deg);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;padding:clamp(18px,4vw,28px);box-sizing:border-box;text-align:left;background:radial-gradient(circle at 90% 5%,rgba(255,72,82,.24),transparent 42%),linear-gradient(145deg,#26232a,#111116 72%);border:1px solid rgba(255,255,255,.16)}
+.yx-picked-card-back span{font-size:10px;letter-spacing:.2em;color:#ff777e;font-weight:900}
+.yx-picked-card-back b{font-size:clamp(19px,3.6vw,27px);line-height:1.15;color:#fff}
+.yx-picked-card-back .yx-card-info-meta{font-size:11px;line-height:1.5;color:#ffb2b5;font-weight:800;letter-spacing:.04em}
+.yx-picked-card-back p{margin:0;color:#d3cbd0;font-size:clamp(11px,1.7vw,13px);line-height:1.55;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.yx-picked-card-back i{margin-top:auto;font-size:9px;color:#a99a9c;font-style:normal;letter-spacing:.18em}
+.yx-picked-caption{z-index:5;bottom:2%!important;gap:8px!important}
+.yx-picked-caption .yx-talk-line{opacity:0;transform:translateY(9px);transition:opacity .35s ease,transform .35s ease}
+.yx-picked-caption .yx-talk-line.is-speaking{opacity:1;transform:translateY(0)}
+.yx-random-overlay.is-leaving .yx-card-reveal{animation:yxRevealOut .38s ease forwards}
+@keyframes yxCardSelfIntro{from{opacity:0;transform:translate(-50%,-44%) scale(.88)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes yxRevealOut{to{opacity:0;transform:translateY(-18px) scale(.97)}}
+@media(max-width:600px){
+ .yx-picked-card{top:41%;width:min(70vw,280px);height:min(48vh,390px)}
+ .yx-picked-caption{bottom:1%!important;gap:7px!important}
+ .yx-picked-card-back{padding:17px;gap:9px}
+ .yx-picked-card-back p{-webkit-line-clamp:5}
+}
