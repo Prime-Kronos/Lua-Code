@@ -435,6 +435,7 @@ function detectSearchIntent(query){
   const aliases=[
     {type:'horror',words:['хоррор','хорор','ужас','ужасы','ужастик','ужастики','horror']},
     {type:'series',words:['сериал','сериалы','series','tv show','tv shows']},
+    {type:'film',words:['фильм','фильмы','кино','movie','movies','film','films']},
     {type:'cartoon',words:['мультфильм','мультфильмы','мультик','мультики','анимация','cartoon','cartoons']},
     {type:'anime',words:['аниме','anime']}
   ];
@@ -451,7 +452,7 @@ function searchSeriesType(series){
   const isFilm=seasons.some(x=>/фильм|полная версия|полный фильм|все фильмы|movie/.test(x));
   const hasSeriesSeason=seasons.some(x=>/сезон|season|серия|серии|series|оригинальный сериал|ona/.test(x));
   const isSeries=!anime&&!cartoon&&!isFilm&&(hasSeriesSeason||/сериал|tv show/.test(genres));
-  return {anime,cartoon,horror,series:isSeries};
+  return {anime,cartoon,horror,series:isSeries,film:isFilm};
 }
 function buildSearchIndex(){
   searchIndex=allSeries.map(series=>({
@@ -470,6 +471,7 @@ function renderSearchResults(query){
   let results=searchIndex.filter(item=>{
     if(intent.type==='horror'&&!item.type.horror)return false;
     if(intent.type==='series'&&!item.type.series)return false;
+    if(intent.type==='film'&&!item.type.film)return false;
     if(intent.type==='cartoon'&&!item.type.cartoon)return false;
     if(intent.type==='anime'&&!item.type.anime)return false;
     return !term||item.text.includes(term);
