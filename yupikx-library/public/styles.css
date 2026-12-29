@@ -1793,3 +1793,49 @@ button svg,[data-icon] svg{pointer-events:none}
 @media(prefers-reduced-motion:reduce){
  .yx-random-overlay,.yx-random-overlay *{animation:none!important;transition:none!important}
 }
+
+
+/* Hand-picked card reveal — grab, turn, present, launch */
+.yx-card-reveal{position:absolute;z-index:8;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;perspective:1100px;overflow:hidden}
+.yx-card-reveal-halo{position:absolute;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(229,9,20,.28),rgba(229,9,20,.06) 42%,transparent 70%);filter:blur(8px);animation:yxHaloPulse 2.2s ease-in-out infinite alternate}
+.yx-card-reveal-label{position:absolute;top:9%;color:#ff8b90;font-size:9px;font-weight:900;letter-spacing:.28em;opacity:0;animation:yxLabelIn .45s .25s ease forwards}
+.yx-picked-card{position:absolute;z-index:2;left:50%;top:48%;width:clamp(142px,25vw,205px);height:clamp(205px,36vw,292px);transform:translate(-50%,-50%) translateY(70px) rotate(-13deg) scale(.76);transform-style:preserve-3d;opacity:0;animation:yxCardLift .85s .35s cubic-bezier(.2,.8,.2,1) forwards}
+.yx-picked-card-front,.yx-picked-card-back{position:absolute;inset:0;overflow:hidden;border:1px solid rgba(255,255,255,.28);border-radius:12px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 22px 70px rgba(0,0,0,.65)}
+.yx-picked-card-front{background:#1c1718}
+.yx-picked-card-front img{width:100%;height:100%;display:block;object-fit:cover}
+.yx-picked-card-front:after{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.62))}
+.yx-picked-placeholder{display:grid;place-items:center;color:#e50914;font-size:70px;font-weight:900}
+.yx-picked-card-back{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;padding:18px;text-align:center;background:radial-gradient(circle at 50% 35%,#422025,#171316 68%);transform:rotateY(180deg);border-color:rgba(255,110,118,.65)}
+.yx-picked-card-back:before{content:"";position:absolute;inset:9px;border:1px solid rgba(255,255,255,.15);border-radius:7px}
+.yx-picked-card-back span{color:#ff858b;font-size:10px;font-weight:900;letter-spacing:.22em}
+.yx-picked-card-back b{position:relative;color:#fff;font-size:clamp(15px,2vw,21px);line-height:1.2}
+.yx-picked-card-back i{color:#a99a9c;font-size:8px;font-style:normal;letter-spacing:.18em}
+.yx-pick-hand{position:absolute;z-index:4;width:clamp(170px,28vw,250px);height:auto;left:calc(50% + 35px);top:calc(50% + 10px);opacity:0;filter:drop-shadow(0 14px 22px rgba(0,0,0,.5));transform:translate(95px,150px) rotate(19deg) scale(.72);transform-origin:70% 80%;animation:yxHandReach 1.05s .15s cubic-bezier(.2,.8,.2,1) forwards}
+.yx-hand-arm{transform-origin:80% 80%;animation:yxHandWrist .8s .4s ease-in-out both}
+.yx-picked-caption{position:absolute;bottom:8%;left:16px;right:16px;display:flex;flex-direction:column;align-items:center;gap:7px;opacity:0;transform:translateY(10px);animation:yxCaptionIn .45s 1.25s ease forwards}
+.yx-picked-caption span{color:#ff777e;font-size:9px;font-weight:900;letter-spacing:.24em}
+.yx-picked-caption b{max-width:90%;color:#fff;font-size:clamp(17px,3vw,25px);font-weight:900;line-height:1.15;text-shadow:0 4px 20px #000}
+.yx-picked-caption small{color:#95898c;font-size:8px;font-weight:800;letter-spacing:.2em}
+.yx-random-overlay.has-card-reveal .yx-random-track,.yx-random-overlay.has-card-reveal .yx-random-marker,.yx-random-overlay.has-card-reveal .yx-random-skip{opacity:0;transition:opacity .3s}
+.yx-random-overlay.has-card-reveal .yx-random-content h2{opacity:0;transition:opacity .25s}
+.yx-random-overlay.is-card-flipped .yx-picked-card{transform:translate(-50%,-50%) rotateY(180deg) rotate(0) scale(1);transition:transform .8s cubic-bezier(.2,.75,.2,1)}
+.yx-random-overlay.is-card-flipped .yx-pick-hand{transform:translate(0,0) rotate(-5deg) scale(1);transition:transform .5s ease}
+.yx-random-overlay.is-card-launching .yx-picked-card{transform:translate(-50%,-50%) translateY(-12vh) scale(2.35) rotate(-2deg);opacity:0;filter:brightness(1.8);transition:transform .72s cubic-bezier(.15,.8,.25,1),opacity .72s,filter .72s}
+.yx-random-overlay.is-card-launching .yx-pick-hand{transform:translate(90px,-110px) rotate(-18deg) scale(.75);opacity:0;transition:transform .6s ease,opacity .5s}
+.yx-random-overlay.is-card-launching .yx-picked-caption{opacity:0;transition:opacity .2s}
+@keyframes yxHaloPulse{to{transform:scale(1.22);opacity:.7}}
+@keyframes yxLabelIn{to{opacity:1;transform:translateY(0)}}
+@keyframes yxCardLift{to{opacity:1;transform:translate(-50%,-50%) rotate(-8deg) scale(1)}}
+@keyframes yxHandReach{0%{opacity:0;transform:translate(95px,150px) rotate(19deg) scale(.72)}65%{opacity:1;transform:translate(-9px,2px) rotate(-8deg) scale(1.03)}100%{opacity:1;transform:translate(0,0) rotate(-5deg) scale(1)}}
+@keyframes yxHandWrist{0%,100%{transform:rotate(0)}50%{transform:rotate(-5deg)}}
+@keyframes yxCaptionIn{to{opacity:1;transform:translateY(0)}}
+@media(max-width:600px){
+ .yx-card-reveal-label{top:12%}
+ .yx-picked-card{top:46%;width:148px;height:218px}
+ .yx-pick-hand{width:190px;left:calc(50% + 12px);top:calc(50% + 15px)}
+ .yx-picked-caption{bottom:9%}
+}
+@media(prefers-reduced-motion:reduce){
+ .yx-card-reveal-halo,.yx-card-reveal-label,.yx-picked-card,.yx-pick-hand,.yx-picked-caption{animation:none!important;opacity:1!important;transform:translate(-50%,-50%)!important}
+ .yx-picked-card{transform:translate(-50%,-50%)!important}
+}
