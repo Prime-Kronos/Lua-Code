@@ -423,7 +423,7 @@ function searchSeriesType(series){
   const title=normalizeSearchText(series.title||'');
   const seasons=(series.seasons||[]).map(x=>normalizeSearchText(x.title||''));
   const combined=genres+' '+title+' '+seasons.join(' ');
-  const anime=/\banime\b|\bаниме\b/.test(combined);
+  const anime=/anime|аниме/.test(combined);
   const cartoon=!anime&&(/мультфильм|мультик|анимац|cartoon|animation/.test(combined));
   const horror=/ужас|хоррор|horror/.test(genres);
   const isFilm=seasons.some(x=>/фильм|полная версия|полный фильм|все фильмы|movie/.test(x));
