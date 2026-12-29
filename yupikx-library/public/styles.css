@@ -2026,3 +2026,47 @@ button svg,[data-icon] svg{pointer-events:none}
 }
 .yx-picked-card-front{z-index:2}
 .yx-picked-card-back{z-index:1;display:flex!important}
+
+
+/* Random result card: static information face, no rotation or side swap */
+.yx-picked-card.yx-picked-card-static{
+  animation:yxStaticCardIn .65s cubic-bezier(.2,.8,.2,1) both!important;
+  transform:translate(-50%,-50%)!important;
+  opacity:1!important;
+}
+.yx-picked-card-static-face{
+  display:flex!important;
+  position:absolute!important;
+  inset:0!important;
+  transform:none!important;
+  opacity:1!important;
+  visibility:visible!important;
+  overflow:hidden!important;
+  align-items:flex-start!important;
+  justify-content:flex-start!important;
+  gap:10px!important;
+  padding:16px!important;
+  box-sizing:border-box!important;
+}
+.yx-picked-card-thumb{
+  display:block;
+  width:76px;
+  height:104px;
+  flex:0 0 76px;
+  object-fit:cover;
+  border-radius:10px;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+}
+.yx-picked-card-static-face span{margin-top:2px}
+.yx-picked-card-static-face b{display:block}
+.yx-picked-card-static-face p{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+.yx-picked-card-static-face i{margin-top:auto}
+@keyframes yxStaticCardIn{
+  from{opacity:0;transform:translate(-50%,-44%) scale(.9)}
+  to{opacity:1;transform:translate(-50%,-50%) scale(1)}
+}
+@media(max-width:600px){
+  .yx-picked-card.yx-picked-card-static{top:40%;width:min(86vw,340px);height:min(44vh,360px)}
+  .yx-picked-card-static-face{padding:13px!important;gap:8px!important}
+  .yx-picked-card-thumb{width:66px;height:90px;flex-basis:66px}
+}
