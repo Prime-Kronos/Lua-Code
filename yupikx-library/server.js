@@ -324,6 +324,11 @@ async function getBotContent(key) {
 function fillBotContent(template, values = {}) {
   return ['series','number','title','channel','name'].reduce((text, key) => text.replaceAll('{' + key + '}', String(values[key] ?? '')), String(template));
 }
+function withAuthorSupport(caption) {
+  const footer = '\n\n💛 Если вам понравилось видео, поддержите автора Yupikx: @Rost1ksOfficial';
+  const base = String(caption || '');
+  return base.slice(0, Math.max(0, 1024 - footer.length)) + footer;
+}
 async function buildEpisodeKeyboard(episodeId) {
   const current = await pool.query(`SELECT e.id,e.episode_number,se.season_number,s.id AS series_id
     FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
@@ -351,6 +356,7 @@ async function buildEpisodeKeyboard(episodeId) {
   ].join('\n');
   const shareUrl = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/YupikxLibary_bot') + '&text=' + encodeURIComponent(shareText);
   kb.url(shareLabel, shareUrl);
+  kb.row().url('🎁 Поддержать автора', 'https://t.me/Rost1ksOfficial');
   return kb;
 }
 async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null) {
@@ -361,7 +367,7 @@ async function sendEpisodeToChat(chatId, userId, episodeId, oldMessageId = null)
   if (!q.rowCount || !q.rows[0].telegram_file_id) throw new Error('Видео этой серии сейчас недоступно.');
   const ep = q.rows[0];
   if (!(await hasCatalogAgeAccess(userId, ep.min_age))) throw new Error(Number(ep.min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.');
-  const caption = fillBotContent(await getBotContent('video_caption'), { series: ep.series_title, number: ep.episode_number, title: ep.title });
+  const caption = withAuthorSupport(fillBotContent(await getBotContent('video_caption'), { series: ep.series_title, number: ep.episode_number, title: ep.title }));
   const sent = await bot.api.sendVideo(chatId, ep.telegram_file_id, {
     caption, protect_content: true, supports_streaming: true,
     reply_markup: await buildEpisodeKeyboard(episodeId)
@@ -1135,7 +1141,7 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     if (!ep.telegram_file_id && ep.source_url) { await client.query('COMMIT'); return res.json({ok:true,external:true,url:ep.source_url,message:'Открываем официальный просмотр на Yupikx.'}); }
     if (!ep.telegram_file_id) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Для этой серии не привязан Telegram-видеофайл. Администратору нужно добавить видео из Telegram.' }); }
     const deliveryLabel = ep.series_title === 'Твоё имя' ? 'Фильм' : 'Серия ' + ep.episode_number;
-    const caption = '🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' + ep.title;
+    const caption = withAuthorSupport('🦉 ' + ep.series_title + ' · ' + deliveryLabel + '\n' + ep.title);
     const activeDelivery=await client.query('SELECT id FROM episode_deliveries WHERE user_id=$1 AND episode_id=$2 AND deleted_at IS NULL AND delete_at>NOW() ORDER BY created_at DESC LIMIT 1',[user.id,episodeId]);
     if(activeDelivery.rowCount){await client.query('COMMIT');return res.json({ok:true,already_sent:true,message:'Эта серия уже отправлена. Проверьте чат с Yupikx.'});}
     const sent = await bot.api.sendVideo(user.id, ep.telegram_file_id, {
