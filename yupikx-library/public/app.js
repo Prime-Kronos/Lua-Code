@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s);
 const tg = window.Telegram?.WebApp;
 const initData = tg?.initData || '';
-let allSeries = [], allCatalogs = [], currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
+let allSeries = [], allCatalogs = [], searchIndex = [], searchDebounceTimer = null, currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
 const HISTORY_KEY='yupikx-watch-history-v1';
 function readHistory(){try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]').filter(x=>x&&x.id).slice(0,30)}catch{return []}}
 function saveHistory(items){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(items.slice(0,30)))}catch{}}
@@ -184,7 +184,7 @@ function statusLabel(value){const key=String(value||'').trim().toLowerCase();con
 function card(s){const tag=s.catalog_badge_label?'<span class="catalog-card-tag tag-'+escapeHtml(s.catalog_badge_color||'gold')+'">'+escapeHtml(s.catalog_badge_label)+'</span>':'';const ageTag=Number(s.min_age||0)>=16?'<span class="catalog-card-tag tag-red">16+</span>':'';const isFav=favorites.has(Number(s.id));return '<article class="series-card'+(s.slug==='home-alone'?' home-alone-card':'')+'" data-id="'+s.id+'"><div class="poster">'+poster(s)+'<span class="poster-badge">'+escapeHtml(statusLabel(s.status))+'</span>'+ageTag+tag+'<button class="favorite-btn'+(isFav?' is-favorite':'')+'" data-fav="'+s.id+'" aria-label="'+(isFav?'Убрать из избранного':'Добавить в избранное')+'" aria-pressed="'+isFav+'">'+icon('heart')+'</button></div><div class="card-meta"><h3>'+escapeHtml(s.title)+'</h3><p>'+[s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join('  /  ')+'</p></div></article>'}
 const apiCache=new Map(),apiInflight=new Map();
 function apiCacheTtl(url){
-  if(url==='/api/catalog')return 60000;
+  if(url==='/api/catalog')return 180000;
   if(url.startsWith('/api/progress'))return 20000;
   if(url==='/api/favorites')return 30000;
   if(url==='/api/releases')return 60000;
@@ -211,7 +211,7 @@ async function api(url,opts={}){
   if(cacheable&&ttl)apiInflight.set(key,request);
   try{return await request}finally{if(apiInflight.get(key)===request)apiInflight.delete(key)}
 }
-async function load(){try{const data=await api('/api/catalog');allSeries=data.series||[];allCatalogs=data.catalogs||[];const count=$('#heroCount');if(count)count.textContent=allSeries.length+' ИСТОРИЙ В КАТАЛОГЕ';render();document.documentElement.dataset.libraryReady='true'}catch(e){if(e.status===403&&e.payload?.open_bot){tg?.close();return}const m=e.message||'Не удалось загрузить библиотеку.';const ch=m.match(/@([a-zA-Z0-9_]{5,32})/);$('#featuredGrid').innerHTML=e.message.includes('подпишитесь на канал')?'<div class="empty-state"><h2>🔒 Нужна подписка</h2><p>'+escapeHtml(m)+'</p><a class="primary-btn" href="https://t.me/'+(ch?ch[1]:'ShriftoGrammer')+'" target="_blank" rel="noopener">Подписаться на канал</a><button type="button" onclick="location.reload()">Проверить подписку</button></div>':'<div class="empty-state">Не удалось загрузить библиотеку. '+escapeHtml(m)+' <button type="button" onclick="location.reload()">Повторить</button></div>';console.error('Yupikx catalog load failed:',e)}}
+async function load(){try{const data=await api('/api/catalog');allSeries=data.series||[];allCatalogs=data.catalogs||[];buildSearchIndex();const count=$('#heroCount');if(count)count.textContent=allSeries.length+' ИСТОРИЙ В КАТАЛОГЕ';render();document.documentElement.dataset.libraryReady='true'}catch(e){if(e.status===403&&e.payload?.open_bot){tg?.close();return}const m=e.message||'Не удалось загрузить библиотеку.';const ch=m.match(/@([a-zA-Z0-9_]{5,32})/);$('#featuredGrid').innerHTML=e.message.includes('подпишитесь на канал')?'<div class="empty-state"><h2>🔒 Нужна подписка</h2><p>'+escapeHtml(m)+'</p><a class="primary-btn" href="https://t.me/'+(ch?ch[1]:'ShriftoGrammer')+'" target="_blank" rel="noopener">Подписаться на канал</a><button type="button" onclick="location.reload()">Проверить подписку</button></div>':'<div class="empty-state">Не удалось загрузить библиотеку. '+escapeHtml(m)+' <button type="button" onclick="location.reload()">Повторить</button></div>';console.error('Yupikx catalog load failed:',e)}}
 function render(){const librarySeries=allSeries;const visits=new Map(readHistory().map((x,i)=>[String(x.id),readHistory().length-i]));const featured=[...librarySeries].sort((a,b)=>Number(!!b.featured)-Number(!!a.featured)||(visits.get(String(b.id))||0)-(visits.get(String(a.id))||0)).slice(0,4);$('#featuredGrid').innerHTML=featured.length?featured.map(card).join(''):'<div class="empty-state">Скоро здесь появятся первые истории. Загляните немного позже!</div>';$('#latestGrid').innerHTML=[...librarySeries].sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))).slice(0,5).map(card).join('');renderSpotlight();renderCategoryFilters();renderCatalog();renderContinue();renderProfile();renderRecommendations();loadReleaseCalendar();animate()}
 function renderRecommendations(){const el=$('#recommendationsGrid');if(!el)return;const signals=[...favorites].map(id=>allSeries.find(s=>Number(s.id)===Number(id))).concat(historySeries());const counts={};signals.forEach(s=>(s?.genres||[]).forEach(g=>counts[g]=(counts[g]||0)+1));const preferred=Object.entries(counts).sort((x,y)=>y[1]-x[1]).slice(0,3).map(x=>x[0]);let picks=allSeries.filter(s=>!signals.some(x=>String(x?.id)===String(s.id)));if(preferred.length)picks.sort((x,y)=>(y.genres||[]).filter(g=>preferred.includes(g)).length-(x.genres||[]).filter(g=>preferred.includes(g)).length||Number(!!y.featured)-Number(!!x.featured));else picks.sort((x,y)=>Number(!!y.featured)-Number(!!x.featured));picks=picks.slice(0,6);el.innerHTML=picks.length?picks.map(card).join(''):'<div class="empty-state">Добавьте истории в избранное или откройте несколько карточек — здесь появятся рекомендации.</div>';bindCards()}
 async function loadReleaseCalendar(){const el=$('#releaseCalendarList');if(!el)return;try{const d=await api('/api/releases');const rows=d.releases||[];el.innerHTML=rows.length?rows.map(x=>'<article class="release-item"><span class="release-date"><b>'+new Date(x.release_at).toLocaleDateString('ru-RU',{day:'2-digit',month:'short'})+'</b><small>'+new Date(x.release_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</small></span><span class="release-copy"><b>'+escapeHtml(x.series_title)+'</b><small>'+escapeHtml(x.episode_title||('Серия '+x.episode_number))+' · '+(x.season_number?'Сезон '+x.season_number+' · ':'')+'Серия '+x.episode_number+'</small></span><span class="release-badge">Скоро</span></article>').join(''):'<div class="empty-state">Пока нет запланированных премьер. Новые даты появятся здесь автоматически.</div>'}catch{el.innerHTML='<div class="empty-state">Не удалось загрузить календарь. Попробуйте позже.</div>'}}
@@ -410,61 +410,64 @@ function detectSearchIntent(query){
     {type:'cartoon',words:['мультфильм','мультфильмы','мультик','мультики','анимация','cartoon','cartoons']},
     {type:'anime',words:['аниме','anime']}
   ];
-  for(const item of aliases){
-    for(const word of item.words){
-      if(query===word)return {type:item.type,term:''};
-      if(query.startsWith(word+' '))return {type:item.type,term:query.slice(word.length).trim()};
-    }
-  }
+  for(const item of aliases)for(const word of item.words){if(query===word)return {type:item.type,term:''};if(query.startsWith(word+' '))return {type:item.type,term:query.slice(word.length).trim()}}
   return {type:'title',term:query};
 }
 function searchSeriesType(series){
   const genres=normalizeSearchText((series.genres||[]).join(' '));
-  const title=normalizeSearchText(series.title||'');
   const seasons=(series.seasons||[]).map(x=>normalizeSearchText(x.title||''));
-  const combined=genres+' '+title+' '+seasons.join(' ');
+  const combined=genres+' '+normalizeSearchText(series.title||'')+' '+seasons.join(' ');
   const anime=/anime|аниме/.test(combined)||/^(your-name-2016|a-silent-voice-2016|cyberpunk-edgerunners|jujutsu-kaisen|death-note-2006|solo-leveling|horimiya|tsukimichi-moonlit-fantasy|tonikaku-kawaii|tonikaku-kawaii-high-school-days|tower-of-god|shikimoris-not-just-a-cutie|owari-no-seraph|frieren-beyond-journeys-end|classroom-of-the-elite|berserk|attack-on-titan|darling-in-the-franxx|bleach|my-hero-academia|black-clover|the-promised-neverland|akame-ga-kill|to-your-eternity|tokyo-revengers|kusuriya-no-hitorigoto|demon-slayer-kimetsu-no-yaiba|howls-moving-castle|маг-целитель-новый-старт)$/.test(String(series.slug||''));
   const cartoon=!anime&&(/мультфильм|мультик|анимац|cartoon|animation/.test(combined));
   const horror=/ужас|хоррор|horror/.test(genres);
   const isFilm=seasons.some(x=>/фильм|полная версия|полный фильм|все фильмы|movie/.test(x));
   const hasSeriesSeason=seasons.some(x=>/сезон|season|серия|серии|series|оригинальный сериал|ona/.test(x));
-  const seriesType=!anime&&!cartoon&&!isFilm&&(hasSeriesSeason||/сериал|tv show/.test(genres));
-  return {anime,cartoon,horror,series:seriesType};
+  const isSeries=!anime&&!cartoon&&!isFilm&&(hasSeriesSeason||/сериал|tv show/.test(genres));
+  return {anime,cartoon,horror,series:isSeries};
+}
+function buildSearchIndex(){
+  searchIndex=allSeries.map(series=>({
+    series,
+    title:normalizeSearchText(series.title),
+    text:normalizeSearchText([series.title,(series.genres||[]).join(' '),series.year||''].join(' ')),
+    type:searchSeriesType(series),
+    updated:Number(new Date(series.updated_at||0))||0
+  }));
 }
 function renderSearchResults(query){
   const box=$('#searchResults');if(!box)return;
   const q=normalizeSearchText(query);
   if(!q){box.classList.add('hidden');box.innerHTML='';return}
-  const intent=detectSearchIntent(q);
-  let results=allSeries.filter(s=>{
-    const type=searchSeriesType(s);
-    if(intent.type==='horror'&&!type.horror)return false;
-    if(intent.type==='series'&&!type.series)return false;
-    if(intent.type==='cartoon'&&!type.cartoon)return false;
-    if(intent.type==='anime'&&!type.anime)return false;
-    const term=intent.term|| (intent.type==='title'?q:'');
-    if(!term)return true;
-    return normalizeSearchText([s.title,(s.genres||[]).join(' '),s.year||''].join(' ')).includes(term);
+  const intent=detectSearchIntent(q),term=intent.term||(intent.type==='title'?q:'');
+  let results=searchIndex.filter(item=>{
+    if(intent.type==='horror'&&!item.type.horror)return false;
+    if(intent.type==='series'&&!item.type.series)return false;
+    if(intent.type==='cartoon'&&!item.type.cartoon)return false;
+    if(intent.type==='anime'&&!item.type.anime)return false;
+    return !term||item.text.includes(term);
   });
   results.sort((a,b)=>{
-    const aa=normalizeSearchText(a.title),bb=normalizeSearchText(b.title);
-    const term=intent.term||(intent.type==='title'?q:'');
-    const rank=x=>!term?0:normalizeSearchText(x.title)===term?3:normalizeSearchText(x.title).startsWith(term)?2:1;
-    return rank(b)-rank(a)||new Date(b.updated_at||0)-new Date(a.updated_at||0);
+    const rank=x=>!term?0:x.title===term?3:x.title.startsWith(term)?2:1;
+    return rank(b)-rank(a)||b.updated-a.updated;
   });
-  results=results.slice(0,20);
-  box.innerHTML=results.length?results.map(s=>{
+  results=results.slice(0,12);
+  box.innerHTML=results.length?results.map(({series:s})=>{
     const rating=Number(s.user_rating||0),count=Number(s.rating_count||0);
     const score=count?'<small class="search-rating"><b>★ '+rating.toFixed(1)+'/5</b><span>YUPIKX · '+count+' '+(count===1?'оценка':count<5?'оценки':'оценок')+'</span></small>':'<small class="search-rating search-rating-empty">☆ Пока без оценок</small>';
-    return '<button type="button" class="search-result" data-search-series="'+s.id+'">'+(s.poster_url?'<img src="'+escapeHtml(s.poster_url)+'" alt="">':'<span class="search-result-placeholder">Y</span>')+'<span class="search-result-copy"><b>'+escapeHtml(s.title)+'</b><small>'+escapeHtml([s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join(' / '))+'</small>'+score+'</span><i>↗</i></button>';
+    return '<button type="button" class="search-result" data-search-series="'+s.id+'">'+(s.poster_url?'<img loading="lazy" decoding="async" fetchpriority="low" src="'+escapeHtml(s.poster_url)+'" alt="">':'<span class="search-result-placeholder">Y</span>')+'<span class="search-result-copy"><b>'+escapeHtml(s.title)+'</b><small>'+escapeHtml([s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join(' / '))+'</small>'+score+'</span><i>↗</i></button>';
   }).join(''):'<div class="search-empty">Ничего не найдено. Попробуйте другое название.</div>';
   box.classList.remove('hidden');
-  box.querySelectorAll('[data-search-series]').forEach(b=>b.addEventListener('click',()=>{
-    const id=b.dataset.searchSeries;$('#searchInput').value='';box.classList.add('hidden');openSeries(id)
-  }));
 }
-$('#searchInput').addEventListener('input',e=>renderSearchResults(e.target.value));
-$('#searchInput').addEventListener('keydown',e=>{if(e.key==='Escape')$('#searchResults')?.classList.add('hidden');if(e.key==='Enter'){const first=$('#searchResults [data-search-series]');if(first)first.click();else if(e.target.value.trim())showView('catalog')}});
+$('#searchResults').addEventListener('click',e=>{
+  const button=e.target.closest('[data-search-series]');if(!button)return;
+  const id=button.dataset.searchSeries;$('#searchInput').value='';$('#searchResults').classList.add('hidden');openSeries(id);
+});
+$('#searchInput').addEventListener('input',e=>{
+  clearTimeout(searchDebounceTimer);
+  const value=e.target.value;
+  searchDebounceTimer=setTimeout(()=>renderSearchResults(value),140);
+});
+$('#searchInput').addEventListener('keydown',e=>{if(e.key==='Escape')$('#searchResults')?.classList.add('hidden');if(e.key==='Enter'){clearTimeout(searchDebounceTimer);renderSearchResults(e.target.value);const first=$('#searchResults [data-search-series]');if(first)first.click();else if(e.target.value.trim())showView('catalog')}});
 document.addEventListener('click',e=>{if(!e.target.closest('.search-wrap'))$('#searchResults')?.classList.add('hidden')});
 $('#sortSelect').addEventListener('change',()=>renderCatalog());
 $('#genreFilter')?.addEventListener('change',e=>{selectedGenre=e.target.value;renderCatalog()});
