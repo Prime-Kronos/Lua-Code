@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20261229-yupikx-cinema-refresh-1">
+  <link rel="stylesheet" href="/styles.css?v=20261229-yupikx-zip-design-port-1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
@@ -107,7 +107,7 @@
     </aside>
     <main class="main">
       <header class="topbar">
-        <div class="mobile-brand">
+        <a class="mobile-brand" href="#" aria-label="Yupikx Library">
           <span class="brand-mark">
             <svg viewBox="0 0 120 80" aria-hidden="true">
               <defs><clipPath id="yx-rhalf-mobile"><rect x="58" y="0" width="62" height="80"/></clipPath></defs>
@@ -116,8 +116,16 @@
             </svg>
           </span>
           <span>ЮПИКС<span>.</span></span>
-        </div>
-        <div class="breadcrumbs">YUPIKX <span>/</span> <b id="crumb">Главная</b></div>
+        </a>
+        <nav class="yx-desktop-nav" aria-label="Основная навигация">
+          <button class="active" data-view="home">Главная</button>
+          <button data-view="catalog">Каталог</button>
+          <button data-view="favorites">Избранное</button>
+          <button data-view="history">История</button>
+          <button data-view="community">Сообщество</button>
+          <button data-view="profile">Профиль</button>
+        </nav>
+        <div class="breadcrumbs" aria-hidden="true">YUPIKX <span>/</span> <b id="crumb">Главная</b></div>
         <div class="top-actions">
           <div class="search-wrap"><label class="search"><span data-icon="search"></span><input id="searchInput" placeholder="Поиск по библиотеке..." autocomplete="off" aria-label="Поиск по библиотеке"></label><div class="search-results hidden" id="searchResults" role="listbox" aria-label="Результаты поиска"></div></div>
           <button class="icon-btn" id="themeToggleMobile" aria-label="Сменить тему"><span data-icon="sun"></span></button><button class="profile-trigger" id="profileOpen" aria-label="Мой профиль"><span id="profileAvatarMini">Y</span></button>
@@ -208,7 +216,7 @@
       <footer class="footer"><span>ЮПИКС<span>.</span> LIBRARY</span><span>СОБРАНО ДЛЯ ЛЮБИТЕЛЕЙ ИСТОРИЙ <b>✦</b></span></footer>
     </main>
   </div>
-  <nav class="mobile-nav"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="profile"><span data-icon="shield"></span>Профиль</button></nav>
+  <nav class="mobile-nav" aria-label="Нижняя навигация"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
   <div class="toast" id="toast"></div>
 
 \n</body>
