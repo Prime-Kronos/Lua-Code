@@ -350,24 +350,27 @@ function runRandomPick(){
         (winner.poster_url?'<div class="yx-picked-card-front"><img src="'+escapeHtml(winner.poster_url)+'" alt=""></div>':'<div class="yx-picked-card-front yx-picked-placeholder">Y.</div>')+
         '<div class="yx-picked-card-back"><span>ВЫПАЛО</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><i>YUPIKX SELECTION</i></div>'+
       '</div>'+
-      '<svg class="yx-pick-hand" viewBox="0 0 360 520" aria-hidden="true">'+
+      '<svg class="yx-pick-hand" viewBox="0 0 220 420" aria-hidden="true">'+
         '<defs>'+
-          '<linearGradient id="yxMetal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4f7fb"/><stop offset=".25" stop-color="#8e9aa8"/><stop offset=".48" stop-color="#e8edf2"/><stop offset=".72" stop-color="#596574"/><stop offset="1" stop-color="#c6d0da"/></linearGradient>'+
-          '<linearGradient id="yxDarkMetal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#566170"/><stop offset=".5" stop-color="#202a36"/><stop offset="1" stop-color="#8995a2"/></linearGradient>'+
-          '<linearGradient id="yxJoint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e8edf2"/><stop offset=".5" stop-color="#596574"/><stop offset="1" stop-color="#c5cdd6"/></linearGradient>'+
+          '<linearGradient id="yxMetal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f8fc"/><stop offset=".22" stop-color="#8795a5"/><stop offset=".48" stop-color="#e7edf3"/><stop offset=".72" stop-color="#465463"/><stop offset="1" stop-color="#cbd5df"/></linearGradient>'+
+          '<linearGradient id="yxDarkMetal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#647181"/><stop offset=".5" stop-color="#202a36"/><stop offset="1" stop-color="#9aa7b4"/></linearGradient>'+
+          '<linearGradient id="yxJoint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f2f6fa"/><stop offset=".5" stop-color="#687584"/><stop offset="1" stop-color="#c5ced8"/></linearGradient>'+
         '</defs>'+
-        '<g class="yx-robot-arm" stroke="#303b49" stroke-width="3" stroke-linejoin="round">'+
-          '<path d="M360 520 302 520 252 443 222 378 205 330 226 305 269 320 298 382 331 434 360 451Z" fill="url(#yxDarkMetal)"/>'+
-          '<path d="m302 520-50-77-30-65-17-48 21-25 18 9 26 57 36 67 42 39" fill="none" stroke="url(#yxMetal)" stroke-width="20"/>'+
-          '<path d="m285 493-28-45 25-18 29 45m-70-72 26-16 22 42-27 17Z" fill="url(#yxMetal)"/>'+
-          '<ellipse cx="222" cy="378" rx="23" ry="28" fill="url(#yxJoint)"/><circle cx="222" cy="378" r="10" fill="#364352" stroke="#d9e0e7" stroke-width="4"/>'+
-          '<path d="m203 352-21-24 14-28 29 5 16 25-18 28Z" fill="url(#yxDarkMetal)"/>'+
-          '<path d="m204 337-8-22 13-12 17 5 8 18-15 16Z" fill="url(#yxMetal)"/>'+
-          '<path d="M206 321c-13-6-20-18-21-33l-3-36c-1-10 5-17 13-18 9-1 14 5 15 14l4 25 1-67c0-10 7-17 16-17 10 0 15 7 15 17l-1 66 11-56c2-9 9-14 17-12 9 2 13 9 11 18l-10 60 14-38c3-9 11-12 19-9 8 4 10 12 7 20l-23 60c-7 17-21 28-39 31l-28 4Z" fill="url(#yxMetal)"/>'+
-          '<path d="M190 253 194 280q3 17 18 26m18-106 1 70m31-60-12 68m39-46-17 60" fill="none" stroke="#f8fbff" stroke-width="4" stroke-linecap="round" opacity=".9"/>'+
-          '<path d="M188 285q-12 9-19 0-8-9-2-19l18-27q6-9 15-4 9 5 4 15l-12 20q-4 7-4 15Z" fill="url(#yxMetal)" stroke="#354252" stroke-width="3"/>'+
-          '<path d="m202 326 17-5 18 7-3 12-21 7-15-9Z" fill="url(#yxDarkMetal)"/>'+
-          '<circle cx="209" cy="335" r="4" fill="#ff4652" stroke="#dbe2e9" stroke-width="2"/><circle cx="232" cy="331" r="4" fill="#ff4652" stroke="#dbe2e9" stroke-width="2"/>'+
+        '<g class="yx-robot-arm" stroke="#273342" stroke-width="3" stroke-linejoin="round">'+
+          '<path d="M92 0h36v166l-8 36H99l-7-36Z" fill="url(#yxDarkMetal)"/>'+
+          '<path d="M101 0h18v174h-18Z" fill="url(#yxMetal)" stroke="#526171"/>'+
+          '<path d="M92 32h36M92 145h36M96 158h28" fill="none" stroke="#f3f7fb" stroke-width="4" opacity=".8"/>'+
+          '<rect x="84" y="174" width="52" height="42" rx="13" fill="url(#yxJoint)"/>'+
+          '<circle cx="110" cy="195" r="13" fill="#303d4c" stroke="#dbe3eb" stroke-width="4"/>'+
+          '<circle cx="110" cy="195" r="4" fill="#ff4652"/>'+
+          '<path d="M86 211 72 238l10 35 28 12 28-12 10-35-14-27Z" fill="url(#yxDarkMetal)"/>'+
+          '<path d="M91 218h38l-7 38h-24Z" fill="url(#yxMetal)"/>'+
+          '<path d="M92 269 82 292l-4 31q-1 12 10 14 10 1 12-11l7-30 4 30q2 12 12 10 10-2 8-14l-5-34-10-19Z" fill="url(#yxMetal)"/>'+
+          '<path d="M91 278 86 320m38-42 5 42" fill="none" stroke="#f8fbff" stroke-width="4" stroke-linecap="round"/>'+
+          '<path d="M84 335q-10 8-8 21l7 28q3 11 13 8 9-3 6-14l-5-22 13-5 13 5-5 22q-3 11 6 14 10 3 13-8l7-28q2-13-8-21l-19-8h-18Z" fill="url(#yxDarkMetal)"/>'+
+          '<path d="M86 350 92 380q2 9 10 7 8-2 6-11l-4-24m30-2-6 30q-2 9-10 7-8-2-6-11l4-24" fill="none" stroke="url(#yxMetal)" stroke-width="9" stroke-linecap="round"/>'+
+          '<path d="M106 344h8v17h-8z" fill="#ff4652" stroke="#e7edf3"/>'+
+          '<circle cx="88" cy="285" r="5" fill="#ff4652" stroke="#dbe2e9"/><circle cx="132" cy="285" r="5" fill="#ff4652" stroke="#dbe2e9"/>'+
         '</g>'+
       '</svg>'+
       '<div class="yx-picked-caption">'+
