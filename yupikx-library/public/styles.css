@@ -2157,3 +2157,22 @@ button svg,[data-icon] svg{pointer-events:none}
 
 .catalog-load-more{grid-column:1/-1;justify-self:center;min-width:min(260px,90%);margin:14px auto 22px;padding:13px 20px;border:1px solid var(--border,rgba(255,255,255,.14));border-radius:14px;background:rgba(255,255,255,.045);color:var(--text);font:600 12px Manrope,sans-serif;cursor:pointer}
 .catalog-load-more:active{transform:scale(.985)}
+
+
+/* Yupikx 2.0 — fast genre discovery */
+.quick-collections{margin:34px 0 30px}
+.quick-collections-note{color:var(--muted);font-size:10px;letter-spacing:.04em}
+.quick-genre-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.quick-genre-card{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-height:112px;padding:16px;border:1px solid rgba(255,255,255,.09);border-radius:16px;overflow:hidden;text-align:left;color:var(--text);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));cursor:pointer;transition:transform .18s ease,border-color .18s ease,background .18s ease}
+.quick-genre-card:before{content:"";position:absolute;width:110px;height:110px;right:-38px;top:-48px;border-radius:50%;background:var(--quick-glow,rgba(236,78,78,.17));filter:blur(2px);pointer-events:none}
+.quick-genre-card:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.2);background:linear-gradient(145deg,rgba(255,255,255,.1),rgba(255,255,255,.035))}
+.quick-genre-1{--quick-glow:rgba(92,135,235,.2)}
+.quick-genre-2{--quick-glow:rgba(119,183,139,.19)}
+.quick-genre-3{--quick-glow:rgba(194,140,220,.2)}
+.quick-genre-index{position:absolute;top:13px;left:15px;color:var(--muted-2);font:700 9px Manrope,sans-serif;letter-spacing:.12em}
+.quick-genre-copy{position:relative;display:grid;gap:5px;min-width:0}
+.quick-genre-copy b{font:800 14px Manrope,sans-serif;line-height:1.2}
+.quick-genre-copy small{color:var(--muted);font-size:10px}
+.quick-genre-arrow{position:relative;align-self:flex-end;color:var(--accent,#f05a52);font-size:17px}
+@media(max-width:760px){.quick-genre-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-genre-card{min-height:96px;padding:13px}.quick-genre-copy b{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.quick-genre-card{transition:none!important}.quick-genre-card:hover{transform:none}}
