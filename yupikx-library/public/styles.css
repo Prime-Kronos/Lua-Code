@@ -2084,9 +2084,64 @@ button svg,[data-icon] svg{pointer-events:none}
 @media(max-width:420px){.search-results{width:calc(100vw - 20px)!important;top:calc(env(safe-area-inset-top,0px) + 68px)!important}.search-result{padding:8px;gap:8px}.search-result img,.search-result-placeholder{width:38px;height:52px;flex-basis:38px}}
 
 
-/* Search dropdown: hard-centered and fully visible in Telegram WebView */
-.search-results{position:fixed!important;top:calc(env(safe-area-inset-top,0px) + 72px)!important;left:12px!important;right:12px!important;transform:none!important;width:auto!important;max-width:430px!important;max-height:min(62dvh,520px)!important;margin-inline:auto!important;box-sizing:border-box!important;overflow-x:hidden!important;overflow-y:auto!important;z-index:99999!important}
-.search-result{display:flex!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;min-width:0!important;overflow:hidden!important}
-.search-result-copy{min-width:0!important;flex:1 1 auto!important;overflow:hidden!important}
-.search-result>i{flex:0 0 auto!important}
-@media(max-width:420px){.search-results{top:calc(env(safe-area-inset-top,0px) + 68px)!important;left:10px!important;right:10px!important;width:auto!important;max-height:62dvh!important}.search-result{padding:8px!important}}
+/* Search dropdown — exact viewport centering + polished mobile panel */
+.search-results{
+  position:fixed!important;
+  top:calc(env(safe-area-inset-top,0px) + 74px)!important;
+  left:50%!important;
+  right:auto!important;
+  width:min(430px,calc(100vw - 24px))!important;
+  max-width:none!important;
+  margin:0!important;
+  transform:translate3d(-50%,0,0)!important;
+  box-sizing:border-box!important;
+  max-height:min(62dvh,520px)!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  padding:9px!important;
+  border:1px solid rgba(255,255,255,.14)!important;
+  border-radius:19px!important;
+  background:linear-gradient(155deg,rgba(29,25,30,.985),rgba(13,13,17,.985))!important;
+  box-shadow:0 24px 70px rgba(0,0,0,.48),0 5px 18px rgba(0,0,0,.2)!important;
+  -webkit-backdrop-filter:blur(24px);
+  backdrop-filter:blur(24px);
+  z-index:99999!important;
+  scrollbar-width:thin;
+}
+.search-results:not(.hidden){animation:yxSearchDropIn .2s cubic-bezier(.2,.75,.25,1) both}
+@keyframes yxSearchDropIn{from{opacity:0;transform:translate3d(-50%,-7px,0)}to{opacity:1;transform:translate3d(-50%,0,0)}}
+.search-result{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  overflow:hidden!important;
+  gap:12px!important;
+  padding:10px!important;
+  margin:0!important;
+  border:1px solid transparent!important;
+  border-radius:13px!important;
+  background:transparent!important;
+  text-align:left!important;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease!important;
+}
+.search-result:active{transform:scale(.985)!important;background:rgba(255,255,255,.075)!important}
+.search-result:hover{background:rgba(255,255,255,.055)!important;border-color:rgba(255,255,255,.07)!important}
+.search-result img,.search-result-placeholder{
+  width:43px!important;height:58px!important;flex:0 0 43px!important;
+  object-fit:cover!important;border-radius:8px!important;
+}
+.search-result-copy{display:grid!important;gap:5px!important;min-width:0!important;flex:1 1 auto!important;overflow:hidden!important}
+.search-result-copy>b{display:-webkit-box!important;-webkit-line-clamp:2!important;-webkit-box-orient:vertical!important;overflow:hidden!important;white-space:normal!important;line-height:1.3!important;font-size:12px!important}
+.search-result-copy>small{font-size:10px!important;line-height:1.35!important;overflow-wrap:anywhere}
+.search-result>i{flex:0 0 auto!important;margin-left:auto!important;opacity:.7}
+.search-rating{display:flex!important;align-items:center!important;gap:6px!important;flex-wrap:wrap!important}
+@media(max-width:420px){
+  .search-results{top:calc(env(safe-area-inset-top,0px) + 70px)!important;width:calc(100vw - 20px)!important;max-height:64dvh!important;padding:7px!important}
+  .search-result{gap:9px!important;padding:9px!important}
+}
+@media(prefers-reduced-motion:reduce){.search-results:not(.hidden){animation:none!important}}
