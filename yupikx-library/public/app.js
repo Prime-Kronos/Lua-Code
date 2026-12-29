@@ -316,11 +316,13 @@ function runRandomPick(){
   overlay.setAttribute('role','dialog');
   overlay.setAttribute('aria-modal','true');
   overlay.setAttribute('aria-label','Случайный выбор Yupikx');
-  const count=22, winnerIndex=17, reel=[];
-  for(let i=0;i<count;i++){
-    if(i===winnerIndex)reel.push(winner);
-    else reel.push(pool[Math.floor(Math.random()*pool.length)]);
+  // Показываем весь каталог: каждая карточка участвует в прокрутке ровно один раз.
+  const reel=[...pool];
+  for(let i=reel.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [reel[i],reel[j]]=[reel[j],reel[i]];
   }
+  const winnerIndex=reel.findIndex(item=>String(item.id)===String(winner.id));
   const cards=reel.map((s,i)=>'<div class="yx-random-card'+(i===winnerIndex?' is-winner':'')+'" data-reel-index="'+i+'">'+(s.poster_url?'<img src="'+escapeHtml(s.poster_url)+'" alt="" loading="eager" decoding="async">':'<div class="yx-random-placeholder">Y.</div>')+'<span>'+escapeHtml(s.title||'История')+'</span></div>').join('');
   overlay.innerHTML='<div class="yx-random-backdrop"></div><div class="yx-random-content"><div class="yx-random-kicker"><i></i> YUPIKX RANDOM PICK</div><h2>Выбираем твою историю</h2><p class="yx-random-subtitle">Сейчас решит случай.</p><div class="yx-random-stage"><div class="yx-random-marker"></div><div class="yx-random-track">'+cards+'</div></div><div class="yx-random-status">ПЕРЕМЕШИВАЕМ КОЛЛЕКЦИЮ <span>✦</span></div><button type="button" class="yx-random-skip">Пропустить анимацию</button></div>';
   document.body.appendChild(overlay);
@@ -378,7 +380,7 @@ function runRandomPick(){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     track.style.transition='transform 4.7s cubic-bezier(.08,.72,.12,1)';
     track.style.transform='translate3d('+target+'px,0,0)';
-    setTimeout(reveal,4800);
+    setTimeout(reveal,Math.min(9000,Math.max(4800,reel.length*115)));
   }));
 }
 $('#randomPickBtn')?.addEventListener('click',runRandomPick);
