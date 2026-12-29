@@ -1913,3 +1913,44 @@ button svg,[data-icon] svg{pointer-events:none}
 @media(prefers-reduced-motion:reduce){
   .yx-pick-hand{animation:none!important;opacity:1!important;transform:translate(-50%,0)!important}
 }
+
+
+/* FIX: restore the mechanical wrist turn and make the card flip win over its intro animation */
+.yx-random-overlay.is-card-flipped .yx-picked-card{
+  animation:none!important;
+  transform:translate(-50%,-50%) rotateY(180deg) rotate(0deg) scale(1)!important;
+  transition:transform .82s cubic-bezier(.2,.75,.2,1)!important;
+}
+.yx-random-overlay.is-card-flipped .yx-pick-hand{
+  animation:yxRobotWristTurn .82s cubic-bezier(.2,.75,.2,1) forwards!important;
+  transform-origin:50% 8%!important;
+  opacity:1!important;
+}
+.yx-random-overlay.is-card-launching .yx-pick-hand{
+  animation:yxRobotLiftAway .58s cubic-bezier(.2,.75,.2,1) forwards!important;
+  opacity:0!important;
+}
+@keyframes yxRobotWristTurn{
+  0%{transform:translate(-50%,-8px) rotate(0deg) scale(.98)}
+  38%{transform:translate(-50%,-10px) rotate(-15deg) scale(1.02)}
+  72%{transform:translate(-50%,-7px) rotate(8deg) scale(1)}
+  100%{transform:translate(-50%,-8px) rotate(-3deg) scale(.98)}
+}
+@keyframes yxRobotLiftAway{
+  0%{transform:translate(-50%,-8px) rotate(-3deg) scale(.98);opacity:1}
+  100%{transform:translate(-50%,-185px) rotate(-13deg) scale(.86);opacity:0}
+}
+.yx-random-overlay.is-card-flipped .yx-robot-arm{
+  animation:yxClawTurn .82s cubic-bezier(.2,.75,.2,1) both!important;
+  transform-origin:50% 8%!important;
+}
+@keyframes yxClawTurn{
+  0%,100%{transform:rotate(0deg)}
+  38%{transform:rotate(-9deg)}
+  72%{transform:rotate(6deg)}
+}
+@media(max-width:600px){
+  .yx-random-overlay.is-card-flipped .yx-picked-card{
+    transform:translate(-50%,-50%) rotateY(180deg) scale(1)!important;
+  }
+}
