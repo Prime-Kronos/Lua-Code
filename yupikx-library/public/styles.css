@@ -1839,3 +1839,8 @@ button svg,[data-icon] svg{pointer-events:none}
  .yx-card-reveal-halo,.yx-card-reveal-label,.yx-picked-card,.yx-pick-hand,.yx-picked-caption{animation:none!important;opacity:1!important;transform:translate(-50%,-50%)!important}
  .yx-picked-card{transform:translate(-50%,-50%)!important}
 }
+
+/* Full forearm + hand card grip */
+.yx-pick-hand{width:clamp(230px,38vw,340px);left:calc(50% + 18px);top:calc(50% + 28px);transform-origin:74% 88%}
+.yx-hand-arm{transform-origin:82% 88%;animation:yxHandWrist .8s .4s ease-in-out both}
+@media(max-width:600px){.yx-pick-hand{width:255px;left:calc(50% + 4px);top:calc(50% + 20px)}}
