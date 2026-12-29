@@ -956,7 +956,9 @@ app.get('/api/series/:slug', async (req, res) => {
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
   const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
     FROM episodes e JOIN seasons s ON s.id=e.season_id
-    WHERE s.series_id=$1 AND e.published=true ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
+    WHERE s.series_id=$1 AND e.published=true
+      AND (NULLIF(BTRIM(e.telegram_file_id),'') IS NOT NULL OR NULLIF(BTRIM(e.source_url),'') IS NOT NULL)
+    ORDER BY s.season_number,e.episode_number`, [q.rows[0].id]);
   if(webUser?.id)await pool.query('INSERT INTO series_views(user_id,series_id) VALUES($1,$2)',[webUser.id,q.rows[0].id]);
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
 });
