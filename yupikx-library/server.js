@@ -909,11 +909,14 @@ app.get('/api/catalog', async (req, res) => {
     pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age < 18 ORDER BY title'),
     pool.query(`SELECT s.*, c.title AS catalog_title,COALESCE(c.min_age,0) AS min_age,
       c.badge_label AS catalog_badge_label,c.badge_color AS catalog_badge_color,
-      COALESCE(json_agg(json_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
+      COALESCE(ROUND(AVG(r.rating)::numeric,1),0) AS user_rating,
+      COUNT(DISTINCT r.id)::int AS rating_count,
+      COALESCE(json_agg(DISTINCT jsonb_build_object('id',se.id,'season_number',se.season_number,'title',se.title))
         FILTER (WHERE se.id IS NOT NULL), '[]') AS seasons
       FROM series s
       LEFT JOIN catalogs c ON c.id=s.catalog_id
       LEFT JOIN seasons se ON se.series_id=s.id
+      LEFT JOIN series_reviews r ON r.series_id=s.id AND r.status<>'rejected'
       WHERE s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $2::boolean))
       GROUP BY s.id,c.id
       ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed])
