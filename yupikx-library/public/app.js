@@ -423,7 +423,7 @@ function searchSeriesType(series){
   const title=normalizeSearchText(series.title||'');
   const seasons=(series.seasons||[]).map(x=>normalizeSearchText(x.title||''));
   const combined=genres+' '+title+' '+seasons.join(' ');
-  const anime=/anime|аниме/.test(combined);
+  const anime=/anime|аниме/.test(combined)||/^(your-name-2016|a-silent-voice-2016|cyberpunk-edgerunners|jujutsu-kaisen|death-note-2006|solo-leveling|horimiya|tsukimichi-moonlit-fantasy|tonikaku-kawaii|tonikaku-kawaii-high-school-days|tower-of-god|shikimoris-not-just-a-cutie|owari-no-seraph|frieren-beyond-journeys-end|classroom-of-the-elite|berserk|attack-on-titan|darling-in-the-franxx|bleach|my-hero-academia|black-clover|the-promised-neverland|akame-ga-kill|to-your-eternity|tokyo-revengers|kusuriya-no-hitorigoto|demon-slayer-kimetsu-no-yaiba|howls-moving-castle|маг-целитель-новый-старт)$/.test(String(series.slug||''));
   const cartoon=!anime&&(/мультфильм|мультик|анимац|cartoon|animation/.test(combined));
   const horror=/ужас|хоррор|horror/.test(genres);
   const isFilm=seasons.some(x=>/фильм|полная версия|полный фильм|все фильмы|movie/.test(x));
