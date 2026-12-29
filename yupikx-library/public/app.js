@@ -301,6 +301,39 @@ $('#spotlightOpen')?.addEventListener('click',()=>{const id=$('#spotlightOpen').
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goto)));
 $('#exploreBtn').addEventListener('click',()=>showView('catalog'));
 let randomPickRunning=false;
+const RANDOM_VOICE_KEY='yupikx-random-voice-v1';
+let randomVoiceEnabled=localStorage.getItem(RANDOM_VOICE_KEY)!=='off';
+function speakRandomPick(overlay,winner,lines){
+  const synth=window.speechSynthesis;
+  if(!randomVoiceEnabled||!synth||typeof SpeechSynthesisUtterance==='undefined')return false;
+  synth.cancel();
+  const voices=synth.getVoices();
+  const russian=voices.filter(v=>/^ru([-_]|$)/i.test(v.lang||''));
+  const voice=russian.find(v=>/male|andrey|alex|dmitry|pavel|ivan/i.test(v.name))||russian[0]||null;
+  const title=String(winner.title||'Твоя история').slice(0,100);
+  const phrases=[
+    'М-м-м... Сейчас посмотрим, что тебе достанется.',
+    'Опа! Сегодня выпадает: '+title+'!',
+    'Интересный выбор! Надеюсь, ты готов к этой истории.',
+    'Приятного просмотра! И не забудь попкорн!'
+  ];
+  phrases.forEach((phrase,index)=>{
+    const utterance=new SpeechSynthesisUtterance(phrase);
+    utterance.lang='ru-RU';
+    utterance.rate=index===0?0.82:0.94;
+    utterance.pitch=0.78;
+    utterance.volume=0.95;
+    if(voice)utterance.voice=voice;
+    utterance.onstart=()=>{if(overlay.isConnected)lines[index]?.classList.add('is-speaking')};
+    synth.speak(utterance);
+  });
+  return true;
+}
+function updateRandomVoiceButton(button){
+  if(!button)return;
+  button.textContent=randomVoiceEnabled?'ГОЛОС: ВКЛ':'ГОЛОС: ВЫКЛ';
+  button.setAttribute('aria-pressed',String(randomVoiceEnabled));
+}
 function runRandomPick(){
   if(randomPickRunning)return;
   if(!allSeries.length){toast('Каталог ещё загружается');return}
@@ -324,8 +357,18 @@ function runRandomPick(){
   }
   const winnerIndex=reel.findIndex(item=>String(item.id)===String(winner.id));
   const cards=reel.map((s,i)=>'<div class="yx-random-card'+(i===winnerIndex?' is-winner':'')+'" data-reel-index="'+i+'">'+(s.poster_url?'<img src="'+escapeHtml(s.poster_url)+'" alt="" loading="eager" decoding="async">':'<div class="yx-random-placeholder">Y.</div>')+'<span>'+escapeHtml(s.title||'История')+'</span></div>').join('');
-  overlay.innerHTML='<div class="yx-random-backdrop"></div><div class="yx-random-content"><div class="yx-random-kicker"><i></i> YUPIKX RANDOM PICK</div><h2>Выбираем твою историю</h2><p class="yx-random-subtitle">Сейчас решит случай.</p><div class="yx-random-stage"><div class="yx-random-marker"></div><div class="yx-random-track">'+cards+'</div></div><div class="yx-random-status">ПЕРЕМЕШИВАЕМ КОЛЛЕКЦИЮ <span>✦</span></div><button type="button" class="yx-random-skip">Пропустить анимацию</button></div>';
+  overlay.innerHTML='<div class="yx-random-backdrop"></div><div class="yx-random-content"><div class="yx-random-kicker"><i></i> YUPIKX RANDOM PICK</div><h2>Выбираем твою историю</h2><p class="yx-random-subtitle">Сейчас решит случай.</p><div class="yx-random-stage"><div class="yx-random-marker"></div><div class="yx-random-track">'+cards+'</div></div><div class="yx-random-status">ПЕРЕМЕШИВАЕМ КОЛЛЕКЦИЮ <span>✦</span></div><div class="yx-random-actions"><button type="button" class="yx-voice-toggle" aria-pressed="true">ГОЛОС: ВКЛ</button><button type="button" class="yx-random-skip">Пропустить анимацию</button></div></div>';
   document.body.appendChild(overlay);
+  const voiceButton=overlay.querySelector('.yx-voice-toggle');
+  updateRandomVoiceButton(voiceButton);
+  voiceButton.addEventListener('click',()=>{
+    randomVoiceEnabled=!randomVoiceEnabled;
+    localStorage.setItem(RANDOM_VOICE_KEY,randomVoiceEnabled?'on':'off');
+    if(!randomVoiceEnabled)window.speechSynthesis?.cancel();
+    updateRandomVoiceButton(voiceButton);
+  });
+  // Prime the device speech engine from the user's tap where supported.
+  if(randomVoiceEnabled)window.speechSynthesis?.resume();
   const track=overlay.querySelector('.yx-random-track');
   const cardWidth=window.matchMedia('(max-width:600px)').matches?116:148;
   const gap=14;
@@ -370,9 +413,12 @@ function runRandomPick(){
     const pickedCard=scene.querySelector('.yx-picked-card');
     if(pickedCard)pickedCard.classList.add('is-visible');
     const lines=[...overlay.querySelectorAll('.yx-talk-line')];
-    [350,1250,2450,3650].forEach((delay,index)=>setTimeout(()=>{
-      if(overlay.isConnected)lines[index]?.classList.add('is-speaking');
-    },delay));
+    const voiceStarted=speakRandomPick(overlay,winner,lines);
+    if(!voiceStarted){
+      [350,1250,2450,3650].forEach((delay,index)=>setTimeout(()=>{
+        if(overlay.isConnected)lines[index]?.classList.add('is-speaking');
+      },delay));
+    }
     setTimeout(()=>{
       if(!overlay.isConnected)return;
       overlay.classList.add('is-leaving');
