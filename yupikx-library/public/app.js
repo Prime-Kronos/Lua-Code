@@ -350,13 +350,18 @@ function runRandomPick(){
         (winner.poster_url?'<div class="yx-picked-card-front"><img src="'+escapeHtml(winner.poster_url)+'" alt=""></div>':'<div class="yx-picked-card-front yx-picked-placeholder">Y.</div>')+
         '<div class="yx-picked-card-back"><span>ВЫПАЛО</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><i>YUPIKX SELECTION</i></div>'+
       '</div>'+
-      '<svg class="yx-pick-hand" viewBox="0 0 260 300" aria-hidden="true">'+
-        '<defs><linearGradient id="yxHandSkin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c9a5"/><stop offset=".55" stop-color="#d99b78"/><stop offset="1" stop-color="#a96550"/></linearGradient><linearGradient id="yxHandSleeve" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#34343b"/><stop offset="1" stop-color="#101014"/></linearGradient></defs>'+
-        '<path class="yx-hand-arm" d="M145 300 165 219 211 197 260 222 260 300Z" fill="url(#yxHandSleeve)"/>'+
-        '<path class="yx-hand-shape" d="M157 236c-8-13-10-28-6-42l12-52c2-9 10-14 18-11 8 3 10 10 8 18l-7 31 12-71c2-10 10-15 19-12 8 3 11 10 9 19l-10 65 17-54c3-9 11-13 19-9 8 4 9 11 6 20l-17 62 10-25c4-8 12-10 19-6 7 5 7 12 3 20l-26 56c-8 17-25 28-44 27l-23-2Z" fill="url(#yxHandSkin)" stroke="#8f5747" stroke-width="2.5" stroke-linejoin="round"/>'+
-        '<path d="m166 173 10-35m22 32 9-47m14 57 13-40m7 58 10-22" fill="none" stroke="#f9d8bd" stroke-width="3" stroke-linecap="round" opacity=".6"/>'+
-        '<path d="M150 237q28 13 55 2" fill="none" stroke="#70463e" stroke-width="3" opacity=".45"/>'+
-      '</svg>'+
+      '<svg class="yx-pick-hand" viewBox="0 0 360 520" aria-hidden="true">'+
+        '<defs>'+
+          '<linearGradient id="yxHandSkin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8d3b5"/><stop offset=".52" stop-color="#dfa27e"/><stop offset="1" stop-color="#b8755d"/></linearGradient>'+
+          '<linearGradient id="yxHandSleeve" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#45434b"/><stop offset=".55" stop-color="#24232a"/><stop offset="1" stop-color="#111116"/></linearGradient>'+
+        '</defs>'+
+        '<path class="yx-hand-arm" d="M360 520 302 520 244 423 210 350 202 303 224 267 258 279 286 339 316 399 360 435Z" fill="url(#yxHandSleeve)"/>'+
+        '<path d="M244 423 210 350 202 303" fill="none" stroke="#77727a" stroke-width="5" opacity=".45"/>'+
+        '<path class="yx-hand-shape" d="M207 318c-15-8-24-22-25-39l-4-56c-.7-10 5-18 14-19 9-1 15 5 16 15l4 32 1-83c0-11 7-18 17-18 10 0 16 7 16 18l-1 78 12-68c2-10 10-16 19-14 9 2 14 10 12 20l-12 72 17-45c4-10 13-14 21-10 9 4 12 13 8 22l-28 72c-7 18-22 31-42 34l-27 4Z" fill="url(#yxHandSkin)" stroke="#98624e" stroke-width="3" stroke-linejoin="round"/>'+
+        '<path d="M190 231 196 275q4 22 21 33M229 174l1 82m33-72-13 79m42-51-20 67m-93-17q-8 23 10 42" fill="none" stroke="#f9dfc9" stroke-width="3.5" stroke-linecap="round" opacity=".62"/>'+
+        '<path d="M190 295q-12 10-24 1-11-9-5-22l24-38q7-12 18-6 11 6 5 18l-13 24q-4 10-5 23Z" fill="url(#yxHandSkin)" stroke="#98624e" stroke-width="3"/>'+
+        '<path d="M204 321q24 12 49 1" fill="none" stroke="#80513f" stroke-width="3" opacity=".45"/>'+
+      '</svg>'+'+
       '<div class="yx-picked-caption"><span>ВЫПАЛО</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><small>СЕЙЧАС ОТКРОЕМ ДЛЯ ТЕБЯ</small></div>';
     overlay.querySelector('.yx-random-content').appendChild(scene);
     overlay.classList.add('has-card-reveal');
@@ -372,7 +377,7 @@ function runRandomPick(){
         overlay.classList.add('is-leaving');
         setTimeout(()=>{overlay.remove();randomPickRunning=false;if(button){button.disabled=false;button.removeAttribute('aria-busy')}openSeries(winner.id)},reduced?0:380);
       },reduced?0:720);
-    },reduced?250:2850);
+    },reduced?250:6250);
   };
   const finish=()=>{track.style.transition='none';track.style.transform='translate3d('+target+'px,0,0)';reveal()};
   overlay.querySelector('.yx-random-skip').addEventListener('click',finish,{once:true});
