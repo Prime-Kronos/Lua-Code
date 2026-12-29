@@ -1989,3 +1989,11 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-picked-card-front,.yx-picked-card-back{position:absolute!important;inset:0!important;backface-visibility:hidden!important;-webkit-backface-visibility:hidden!important}
 .yx-picked-card-front{transform:rotateY(0deg) translateZ(1px)!important}
 .yx-picked-card-back{transform:rotateY(180deg) translateZ(1px)!important}
+
+
+/* Stable 2D card reveal for Telegram WebView: no 3D/backface dependency */
+.yx-picked-card-inner{display:block!important;position:relative!important;width:100%;height:100%;transform:none;transform-style:flat!important;-webkit-transform-style:flat!important;will-change:transform}
+.yx-picked-card-front,.yx-picked-card-back{transform:none!important;backface-visibility:visible!important;-webkit-backface-visibility:visible!important;transition:opacity .12s ease;opacity:1}
+.yx-picked-card-back{visibility:hidden;opacity:0}
+.yx-picked-card-front{visibility:visible;opacity:1}
+.yx-random-overlay.is-card-flipped .yx-picked-card{transform:translate(-50%,-50%) rotate(0) scale(1)}
