@@ -1844,3 +1844,21 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-pick-hand{width:clamp(230px,38vw,340px);left:calc(50% + 18px);top:calc(50% + 28px);transform-origin:74% 88%}
 .yx-hand-arm{transform-origin:82% 88%;animation:yxHandWrist .8s .4s ease-in-out both}
 @media(max-width:600px){.yx-pick-hand{width:255px;left:calc(50% + 4px);top:calc(50% + 20px)}}
+
+/* Yupikx cinematic articulated metal arm + sequential reveal dialogue */
+.yx-pick-hand{position:absolute;z-index:5;width:clamp(280px,42vw,390px);height:auto;left:calc(50% - 190px);top:calc(50% - 230px);opacity:0;filter:drop-shadow(0 16px 24px rgba(0,0,0,.65));transform:translate(190px,150px) rotate(10deg) scale(.84);transform-origin:76% 88%;animation:yxRobotEnter 2.1s 0s cubic-bezier(.18,.72,.2,1) forwards}
+.yx-robot-arm{transform-origin:78% 86%;animation:yxRobotGrip 1s 1.85s ease-in-out both}
+.yx-picked-caption{bottom:6%;gap:10px;min-height:112px}
+.yx-talk-line{display:block;opacity:0;transform:translateY(12px) scale(.97);transition:opacity .42s ease,transform .42s cubic-bezier(.2,.8,.2,1)}
+.yx-talk-line.is-speaking{opacity:1;transform:translateY(0) scale(1)}
+.yx-picked-caption .yx-talk-one{color:#f1f3f6;font-size:clamp(18px,3vw,24px);font-weight:800;letter-spacing:.04em}
+.yx-picked-caption .yx-talk-two{color:#fff;font-size:clamp(19px,3.8vw,29px);font-weight:950;text-shadow:0 4px 22px rgba(0,0,0,.85)}
+.yx-picked-caption .yx-talk-three{color:#f4d8d9;font-size:clamp(14px,2.4vw,18px);font-weight:700}
+.yx-picked-caption .yx-talk-four{color:#ff9da2;font-size:clamp(12px,2vw,15px);font-weight:800;letter-spacing:.01em}
+.yx-random-overlay.is-card-flipped .yx-pick-hand{transform:translate(0,0) rotate(-3deg) scale(1);transition:transform .65s ease}
+.yx-random-overlay.is-card-launching .yx-picked-card{transform:translate(-50%,-50%) translateY(-5vh) scale(3.2) rotate(-3deg);opacity:0;filter:brightness(1.8);transition:transform .62s cubic-bezier(.12,.8,.18,1),opacity .62s,filter .62s}
+.yx-random-overlay.is-card-launching .yx-pick-hand{transform:translate(135px,-95px) rotate(-24deg) scale(.88);opacity:0;transition:transform .55s ease,opacity .5s}
+@keyframes yxRobotEnter{0%{opacity:0;transform:translate(210px,180px) rotate(16deg) scale(.78)}65%{opacity:1;transform:translate(35px,25px) rotate(2deg) scale(.98)}85%{transform:translate(-4px,0) rotate(-2deg) scale(1)}100%{opacity:1;transform:translate(0,0) rotate(-2deg) scale(1)}}
+@keyframes yxRobotGrip{0%,100%{transform:rotate(0)}45%{transform:rotate(-8deg)}75%{transform:rotate(3deg)}}
+@media(max-width:600px){.yx-pick-hand{width:305px;left:calc(50% - 158px);top:calc(50% - 190px)}.yx-picked-caption{bottom:5%;gap:8px}}
+@media(prefers-reduced-motion:reduce){.yx-pick-hand{animation:none!important;opacity:1!important;transform:translate(0,0)!important}.yx-talk-line{transition:none!important}}
