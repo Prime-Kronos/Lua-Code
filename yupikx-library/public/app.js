@@ -361,7 +361,7 @@ function runRandomPick(){
         '<path d="M190 231 196 275q4 22 21 33M229 174l1 82m33-72-13 79m42-51-20 67m-93-17q-8 23 10 42" fill="none" stroke="#f9dfc9" stroke-width="3.5" stroke-linecap="round" opacity=".62"/>'+
         '<path d="M190 295q-12 10-24 1-11-9-5-22l24-38q7-12 18-6 11 6 5 18l-13 24q-4 10-5 23Z" fill="url(#yxHandSkin)" stroke="#98624e" stroke-width="3"/>'+
         '<path d="M204 321q24 12 49 1" fill="none" stroke="#80513f" stroke-width="3" opacity=".45"/>'+
-      '</svg>'+'+
+      '</svg>'+
       '<div class="yx-picked-caption"><span>ВЫПАЛО</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><small>СЕЙЧАС ОТКРОЕМ ДЛЯ ТЕБЯ</small></div>';
     overlay.querySelector('.yx-random-content').appendChild(scene);
     overlay.classList.add('has-card-reveal');
