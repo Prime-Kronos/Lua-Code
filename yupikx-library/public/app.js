@@ -300,13 +300,60 @@ $('#profileOpen')?.addEventListener('click',()=>showView('profile'));
 $('#spotlightOpen')?.addEventListener('click',()=>{const id=$('#spotlightOpen').dataset.seriesId;if(id)openSeries(id)});
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goto)));
 $('#exploreBtn').addEventListener('click',()=>showView('catalog'));
-$('#randomPickBtn')?.addEventListener('click',()=>{
+let randomPickRunning=false;
+function runRandomPick(){
+  if(randomPickRunning)return;
   if(!allSeries.length){toast('Каталог ещё загружается');return}
-  const choices=allSeries.filter(s=>!s.featured);
-  const pool=choices.length?choices:allSeries;
-  const pick=pool[Math.floor(Math.random()*pool.length)];
-  if(pick)openSeries(pick.id);
-});
+  const pool=allSeries.filter(s=>s&&s.id);
+  if(!pool.length){toast('В каталоге пока нет историй');return}
+  const winner=pool[Math.floor(Math.random()*pool.length)];
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const button=$('#randomPickBtn');
+  randomPickRunning=true;
+  if(button){button.disabled=true;button.setAttribute('aria-busy','true')}
+  const overlay=document.createElement('div');
+  overlay.className='yx-random-overlay';
+  overlay.setAttribute('role','dialog');
+  overlay.setAttribute('aria-modal','true');
+  overlay.setAttribute('aria-label','Случайный выбор Yupikx');
+  const count=22, winnerIndex=17, reel=[];
+  for(let i=0;i<count;i++){
+    if(i===winnerIndex)reel.push(winner);
+    else reel.push(pool[Math.floor(Math.random()*pool.length)]);
+  }
+  const cards=reel.map((s,i)=>'<div class="yx-random-card'+(i===winnerIndex?' is-winner':'')+'" data-reel-index="'+i+'">'+(s.poster_url?'<img src="'+escapeHtml(s.poster_url)+'" alt="" loading="eager" decoding="async">':'<div class="yx-random-placeholder">Y.</div>')+'<span>'+escapeHtml(s.title||'История')+'</span></div>').join('');
+  overlay.innerHTML='<div class="yx-random-backdrop"></div><div class="yx-random-content"><div class="yx-random-kicker"><i></i> YUPIKX RANDOM PICK</div><h2>Выбираем твою историю</h2><p class="yx-random-subtitle">Сейчас решит случай.</p><div class="yx-random-stage"><div class="yx-random-marker"></div><div class="yx-random-track">'+cards+'</div></div><div class="yx-random-status">ПЕРЕМЕШИВАЕМ КОЛЛЕКЦИЮ <span>✦</span></div><button type="button" class="yx-random-skip">Пропустить анимацию</button></div>';
+  document.body.appendChild(overlay);
+  const track=overlay.querySelector('.yx-random-track');
+  const cardWidth=window.matchMedia('(max-width:600px)').matches?116:148;
+  const gap=14;
+  track.style.setProperty('--reel-card-width',cardWidth+'px');
+  track.style.setProperty('--reel-gap',gap+'px');
+  const initial=-(cardWidth/2);
+  const target=-(winnerIndex*(cardWidth+gap)+cardWidth/2);
+  track.style.transform='translate3d('+initial+'px,0,0)';
+  const reveal=()=>{
+    if(!overlay.isConnected)return;
+    overlay.classList.add('is-revealed');
+    overlay.querySelector('.yx-random-status').innerHTML='ТВОЙ ВЫБОР <span>✦</span>';
+    overlay.querySelector('.yx-random-subtitle').textContent=winner.title;
+    const win=overlay.querySelector('.is-winner');
+    if(win)win.classList.add('winner-glow');
+    setTimeout(()=>{
+      overlay.classList.add('is-leaving');
+      setTimeout(()=>{overlay.remove();randomPickRunning=false;if(button){button.disabled=false;button.removeAttribute('aria-busy')}openSeries(winner.id)},320);
+    },reduced?450:1050);
+  };
+  const finish=()=>{track.style.transition='none';track.style.transform='translate3d('+target+'px,0,0)';reveal()};
+  overlay.querySelector('.yx-random-skip').addEventListener('click',finish,{once:true});
+  if(reduced){finish();return}
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    track.style.transition='transform 4.7s cubic-bezier(.08,.72,.12,1)';
+    track.style.transform='translate3d('+target+'px,0,0)';
+    setTimeout(reveal,4800);
+  }));
+}
+$('#randomPickBtn')?.addEventListener('click',runRandomPick);
 $('#backBtn').addEventListener('click',()=>showView(detailReturnView||'catalog'));
 function syncThemeIcon(){const name=document.documentElement.dataset.theme==='dark'?'sun':'moon';document.querySelectorAll('#themeToggle [data-icon],#themeToggleMobile [data-icon]').forEach(el=>el.innerHTML=icon(name))}
 function toggleTheme(){const html=document.documentElement;html.dataset.theme=html.dataset.theme==='dark'?'light':'dark';localStorage.setItem('yupikx-theme-v2',html.dataset.theme);syncThemeIcon()}
