@@ -361,10 +361,13 @@ function runRandomPick(){
         '<small class="yx-talk-line yx-talk-four">Удачи, посмотри обязательно!</small>'+
       '</div>';
     overlay.querySelector('.yx-random-content').appendChild(scene);
+    const flipInner=scene.querySelector('.yx-picked-card-inner');
+    if(flipInner){flipInner.style.transform='rotateY(0deg)';flipInner.style.transformStyle='preserve-3d';flipInner.style.transition='none';void flipInner.offsetWidth;}
     overlay.classList.add('has-card-reveal');
     setTimeout(()=>{
       if(!overlay.isConnected)return;
       overlay.classList.add('is-card-flipped');
+      if(flipInner){flipInner.style.transition='transform 1.15s cubic-bezier(.2,.75,.2,1)';void flipInner.offsetWidth;flipInner.style.transform='rotateY(180deg)';}
       overlay.querySelector('.yx-random-status').innerHTML='YUPIKX ВЫБРАЛ <span>✦</span>';
       const lines=[...overlay.querySelectorAll('.yx-talk-line')];
       [350,1250,2450,3650].forEach((delay,index)=>setTimeout(()=>{
