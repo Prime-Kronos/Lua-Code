@@ -362,12 +362,30 @@ function runRandomPick(){
       '</div>';
     overlay.querySelector('.yx-random-content').appendChild(scene);
     const flipInner=scene.querySelector('.yx-picked-card-inner');
-    if(flipInner){flipInner.style.transform='rotateY(0deg)';flipInner.style.transformStyle='preserve-3d';flipInner.style.transition='none';void flipInner.offsetWidth;}
+    const flipFront=scene.querySelector('.yx-picked-card-front');
+    const flipBack=scene.querySelector('.yx-picked-card-back');
+    if(flipInner){
+      flipInner.style.transform='scaleX(1)';
+      flipInner.style.transformStyle='flat';
+      flipInner.style.transition='none';
+    }
+    if(flipFront){flipFront.style.opacity='1';flipFront.style.visibility='visible';}
+    if(flipBack){flipBack.style.opacity='0';flipBack.style.visibility='hidden';}
     overlay.classList.add('has-card-reveal');
     setTimeout(()=>{
       if(!overlay.isConnected)return;
       overlay.classList.add('is-card-flipped');
-      if(flipInner){flipInner.style.transition='transform 1.15s cubic-bezier(.2,.75,.2,1)';void flipInner.offsetWidth;flipInner.style.transform='rotateY(180deg)';}
+      if(flipInner){
+        flipInner.animate(
+          [{transform:'scaleX(1)'},{transform:'scaleX(0.025)'},{transform:'scaleX(1)'}],
+          {duration:920,easing:'cubic-bezier(.2,.75,.2,1)',fill:'none'}
+        );
+        setTimeout(()=>{
+          if(!overlay.isConnected)return;
+          if(flipFront){flipFront.style.opacity='0';flipFront.style.visibility='hidden';}
+          if(flipBack){flipBack.style.opacity='1';flipBack.style.visibility='visible';}
+        },455);
+      }
       overlay.querySelector('.yx-random-status').innerHTML='YUPIKX ВЫБРАЛ <span>✦</span>';
       const lines=[...overlay.querySelectorAll('.yx-talk-line')];
       [350,1250,2450,3650].forEach((delay,index)=>setTimeout(()=>{
