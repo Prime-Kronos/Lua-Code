@@ -1997,3 +1997,32 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-picked-card-back{visibility:hidden;opacity:0}
 .yx-picked-card-front{visibility:visible;opacity:1}
 .yx-random-overlay.is-card-flipped .yx-picked-card{transform:translate(-50%,-50%) rotate(0) scale(1)}
+
+
+/* FINAL FIX: neutralize every legacy 3D flip rule on the card shell */
+.yx-random-overlay.is-card-flipped .yx-picked-card{
+  animation:none!important;
+  transform:translate(-50%,-50%) scale(1)!important;
+  transition:none!important;
+}
+.yx-picked-card-inner{
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  transform-style:flat!important;
+  -webkit-transform-style:flat!important;
+  transition:none;
+}
+.yx-picked-card-front,.yx-picked-card-back{
+  position:absolute!important;
+  inset:0!important;
+  width:100%!important;
+  height:100%!important;
+  transform:none!important;
+  backface-visibility:visible!important;
+  -webkit-backface-visibility:visible!important;
+  transition:opacity .16s ease!important;
+  pointer-events:none!important;
+}
+.yx-picked-card-front{z-index:2}
+.yx-picked-card-back{z-index:1;display:flex!important}
