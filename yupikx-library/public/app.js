@@ -338,41 +338,22 @@ function runRandomPick(){
     if(!overlay.isConnected)return;
     overlay.classList.add('is-revealed');
     overlay.querySelector('.yx-random-status').innerHTML='YUPIKX НАШЁЛ ТВОЮ ИСТОРИЮ <span>✦</span>';
-    overlay.querySelector('.yx-random-subtitle').textContent='Карточка уже в руках…';
+    overlay.querySelector('.yx-random-subtitle').textContent='Знакомимся с выпавшей историей…';
     const win=overlay.querySelector('.is-winner');
     if(win)win.classList.add('winner-glow');
     const scene=document.createElement('div');
     scene.className='yx-card-reveal';
+    const info=[winner.year||'',(winner.genres||[]).slice(0,3).join(' · '),statusLabel(winner.status)].filter(Boolean);
+    const description=String(winner.description||winner.synopsis||'Описание пока не добавлено в каталог.');
     scene.innerHTML=
       '<div class="yx-card-reveal-halo"></div>'+
       '<div class="yx-card-reveal-label">YOUR NEXT STORY</div>'+
       '<div class="yx-picked-card">'+
-        (winner.poster_url?'<div class="yx-picked-card-front"><img src="'+escapeHtml(winner.poster_url)+'" alt=""></div>':'<div class="yx-picked-card-front yx-picked-placeholder">Y.</div>')+
-        '<div class="yx-picked-card-back"><span>ВЫПАЛО</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><i>YUPIKX SELECTION</i></div>'+
+        '<div class="yx-picked-card-inner">'+
+          (winner.poster_url?'<div class="yx-picked-card-front"><img src="'+escapeHtml(winner.poster_url)+'" alt=""></div>':'<div class="yx-picked-card-front yx-picked-placeholder">Y.</div>')+
+          '<div class="yx-picked-card-back"><span>ВЫПАЛО В YUPIKX</span><b>'+escapeHtml(winner.title||'Твоя история')+'</b><small class="yx-card-info-meta">'+escapeHtml(info.join('  /  ')||'YUPIKX SELECTION')+'</small><p>'+escapeHtml(description)+'</p><i>YUPIKX SELECTION</i></div>'+
+        '</div>'+
       '</div>'+
-      '<svg class="yx-pick-hand" viewBox="0 0 220 420" aria-hidden="true">'+
-        '<defs>'+
-          '<linearGradient id="yxMetal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f8fc"/><stop offset=".22" stop-color="#8795a5"/><stop offset=".48" stop-color="#e7edf3"/><stop offset=".72" stop-color="#465463"/><stop offset="1" stop-color="#cbd5df"/></linearGradient>'+
-          '<linearGradient id="yxDarkMetal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#647181"/><stop offset=".5" stop-color="#202a36"/><stop offset="1" stop-color="#9aa7b4"/></linearGradient>'+
-          '<linearGradient id="yxJoint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f2f6fa"/><stop offset=".5" stop-color="#687584"/><stop offset="1" stop-color="#c5ced8"/></linearGradient>'+
-        '</defs>'+
-        '<g class="yx-robot-arm" stroke="#273342" stroke-width="3" stroke-linejoin="round">'+
-          '<path d="M92 0h36v166l-8 36H99l-7-36Z" fill="url(#yxDarkMetal)"/>'+
-          '<path d="M101 0h18v174h-18Z" fill="url(#yxMetal)" stroke="#526171"/>'+
-          '<path d="M92 32h36M92 145h36M96 158h28" fill="none" stroke="#f3f7fb" stroke-width="4" opacity=".8"/>'+
-          '<rect x="84" y="174" width="52" height="42" rx="13" fill="url(#yxJoint)"/>'+
-          '<circle cx="110" cy="195" r="13" fill="#303d4c" stroke="#dbe3eb" stroke-width="4"/>'+
-          '<circle cx="110" cy="195" r="4" fill="#ff4652"/>'+
-          '<path d="M86 211 72 238l10 35 28 12 28-12 10-35-14-27Z" fill="url(#yxDarkMetal)"/>'+
-          '<path d="M91 218h38l-7 38h-24Z" fill="url(#yxMetal)"/>'+
-          '<path d="M92 269 82 292l-4 31q-1 12 10 14 10 1 12-11l7-30 4 30q2 12 12 10 10-2 8-14l-5-34-10-19Z" fill="url(#yxMetal)"/>'+
-          '<path d="M91 278 86 320m38-42 5 42" fill="none" stroke="#f8fbff" stroke-width="4" stroke-linecap="round"/>'+
-          '<path d="M84 335q-10 8-8 21l7 28q3 11 13 8 9-3 6-14l-5-22 13-5 13 5-5 22q-3 11 6 14 10 3 13-8l7-28q2-13-8-21l-19-8h-18Z" fill="url(#yxDarkMetal)"/>'+
-          '<path d="M86 350 92 380q2 9 10 7 8-2 6-11l-4-24m30-2-6 30q-2 9-10 7-8-2-6-11l4-24" fill="none" stroke="url(#yxMetal)" stroke-width="9" stroke-linecap="round"/>'+
-          '<path d="M106 344h8v17h-8z" fill="#ff4652" stroke="#e7edf3"/>'+
-          '<circle cx="88" cy="285" r="5" fill="#ff4652" stroke="#dbe2e9"/><circle cx="132" cy="285" r="5" fill="#ff4652" stroke="#dbe2e9"/>'+
-        '</g>'+
-      '</svg>'+
       '<div class="yx-picked-caption">'+
         '<span class="yx-talk-line yx-talk-one">М-м...</span>'+
         '<b class="yx-talk-line yx-talk-two">'+escapeHtml(winner.title||'Твоя история')+'</b>'+
@@ -392,11 +373,8 @@ function runRandomPick(){
     },reduced?0:1450);
     setTimeout(()=>{
       if(!overlay.isConnected)return;
-      overlay.classList.add('is-card-launching');
-      setTimeout(()=>{
-        overlay.classList.add('is-leaving');
-        setTimeout(()=>{overlay.remove();randomPickRunning=false;if(button){button.disabled=false;button.removeAttribute('aria-busy')}openSeries(winner.id)},reduced?0:380);
-      },reduced?0:720);
+      overlay.classList.add('is-leaving');
+      setTimeout(()=>{overlay.remove();randomPickRunning=false;if(button){button.disabled=false;button.removeAttribute('aria-busy')}openSeries(winner.id)},reduced?0:420);
     },reduced?250:5900);
   };
   const finish=()=>{track.style.transition='none';track.style.transform='translate3d('+target+'px,0,0)';reveal()};
