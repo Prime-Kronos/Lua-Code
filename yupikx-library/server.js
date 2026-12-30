@@ -882,6 +882,34 @@ app.post('/api/age-confirm', telegramAuth, async (req,res) => {
     return res.status(503).json({error:'Не удалось сохранить подтверждение. Попробуйте ещё раз через несколько секунд.'});
   }
 });
+app.get('/api/poster/:slug', async (req, res) => {
+  try {
+    const result = await pool.query('SELECT poster_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
+    if (!result.rowCount || !result.rows[0].poster_url) return res.sendStatus(404);
+    const posterUrl = new URL(result.rows[0].poster_url, 'https://invalid.local');
+    const allowedHosts = new Set(['www.impawards.com','impawards.com','upload.wikimedia.org','a.storyblok.com']);
+    if (posterUrl.protocol !== 'https:' || !allowedHosts.has(posterUrl.hostname)) return res.sendStatus(404);
+    const upstream = await fetch(posterUrl.toString(), {
+      headers: { 'User-Agent': 'YupikxLibrary/1.0 (+https://yupikx-library.onrender.com)', 'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!upstream.ok) return res.sendStatus(502);
+    const type = upstream.headers.get('content-type') || '';
+    if (!type.toLowerCase().startsWith('image/')) return res.sendStatus(502);
+    const bytes = Buffer.from(await upstream.arrayBuffer());
+    if (!bytes.length || bytes.length > 8 * 1024 * 1024) return res.sendStatus(502);
+    res.set({
+      'Content-Type': type,
+      'Content-Length': String(bytes.length),
+      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.status(200).send(bytes);
+  } catch (error) {
+    console.error('Poster proxy failed:', req.params.slug, error.message);
+    return res.sendStatus(502);
+  }
+});
 app.get('/api/catalog', async (req, res) => {
   const webUser = verifyTelegramInitData(req.headers['x-telegram-init-data']);
   const cfg = await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
