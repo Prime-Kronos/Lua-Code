@@ -184,7 +184,7 @@ function statusLabel(value){const key=String(value||'').trim().toLowerCase();con
 function card(s){const tag=s.catalog_badge_label?'<span class="catalog-card-tag tag-'+escapeHtml(s.catalog_badge_color||'gold')+'">'+escapeHtml(s.catalog_badge_label)+'</span>':'';const ageTag=Number(s.min_age||0)>=16?'<span class="catalog-card-tag tag-red">16+</span>':'';const isFav=favorites.has(Number(s.id));return '<article class="series-card'+(s.slug==='home-alone'?' home-alone-card':'')+'" data-id="'+s.id+'"><div class="poster">'+poster(s)+'<span class="poster-badge">'+escapeHtml(statusLabel(s.status))+'</span>'+ageTag+tag+'<button class="favorite-btn'+(isFav?' is-favorite':'')+'" data-fav="'+s.id+'" aria-label="'+(isFav?'Убрать из избранного':'Добавить в избранное')+'" aria-pressed="'+isFav+'">'+icon('heart')+'</button></div><div class="card-meta"><h3>'+escapeHtml(s.title)+'</h3><p>'+[s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join('  /  ')+'</p></div></article>'}
 const apiCache=new Map(),apiInflight=new Map();
 function apiCacheTtl(url){
-  if(url==='/api/catalog')return 180000;
+  if(url==='/api/catalog')return 0;
   if(url.startsWith('/api/progress'))return 20000;
   if(url==='/api/favorites')return 30000;
   if(url==='/api/releases')return 60000;
@@ -507,5 +507,6 @@ async function loadRequests(){const list=$('#requestsList');if(!list)return;try{
 $('#requestForm')?.addEventListener('submit',async e=>{e.preventDefault();const title=$('#requestTitle').value.trim(),details=$('#requestDetails').value.trim();const button=e.target.querySelector('button[type="submit"]');button.disabled=true;try{await api('/api/requests',{method:'POST',body:JSON.stringify({title,details})});e.target.reset();toast('Предложение отправлено');await loadRequests()}catch(err){toast(err.message)}finally{button.disabled=false}});
 
 load();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void load()});
 api('/api/favorites').then(d=>{favorites=new Set((d.series||[]).map(s=>Number(s.id)));if(allSeries.length){document.querySelectorAll('[data-fav]').forEach(b=>{const active=favorites.has(Number(b.dataset.fav));b.classList.toggle('is-favorite',active);b.setAttribute('aria-pressed',String(active))});renderRecommendations()}}).catch(()=>{});
 
