@@ -84,7 +84,7 @@ function scheduleRenderIdleWarning() {
         'Нажмите кнопку ниже, чтобы отправить серверу запрос и поддержать его активность.',
         '',
         'Если сервер всё же уснёт: отправьте боту /start, подождите около минуты и снова откройте Mini App.'
-      ].join('\\n');
+      ].join('\n');
       const keyboard = new InlineKeyboard().text('⚡ ОЧНИСЬ, СЕРВАК!', 'render:wake');
       for (const recipient of recipients.rows) {
         try {
@@ -643,7 +643,7 @@ if (bot) {
     .url(await getBotContent('button_subscribe'),'https://t.me/'+cleanChannel)
     .row()
     .text(await getBotContent('button_check'),'check_yupikx_sub');
-  const message=customMessage || ('<b>🔒 Доступ к Yupikx Library</b>\\n\\nЧтобы пользоваться библиотекой, подпишитесь на <b>@'+cleanChannel+'</b>, затем нажмите «Проверить подписку».');
+  const message=customMessage || ('<b>🔒 Доступ к Yupikx Library</b>\n\nЧтобы пользоваться библиотекой, подпишитесь на <b>@'+cleanChannel+'</b>, затем нажмите «Проверить подписку».');
   await bot.api.sendMessage(userId,message,{reply_markup:kb,parse_mode:'HTML',link_preview_options:{is_disabled:true}});
   return true;
 }
@@ -716,7 +716,7 @@ async function subscriptionState(userId){
       await ctx.answerCallbackQuery({ text: 'Сервер получил сигнал! ⚡' });
       if (chatId && messageId) {
         await bot.api.editMessageText(chatId, messageId,
-          '❤️ <b>ОГРОМНОЕ СПАСИБО!</b>\\n\\nВы помогли Yupikx оставаться активным. Благодаря вам библиотека продолжает работать! 🦉',
+          '❤️ <b>ОГРОМНОЕ СПАСИБО!</b>\n\nВы помогли Yupikx оставаться активным. Благодаря вам библиотека продолжает работать! 🦉',
           { parse_mode: 'HTML' });
         const cleanupTimer = setTimeout(() => bot.api.deleteMessage(chatId, messageId).catch(error =>
           console.warn('Wake thank-you message cleanup failed:', error.description || error.message)
@@ -1057,7 +1057,7 @@ app.get('/api/series/:slug', async (req, res) => {
       const subscribed = ['creator','administrator','member'].includes(member.status) ||
         (member.status === 'restricted' && member.is_member);
       if (!subscribed) {
-        await sendSubscriptionPrompt(webUser.id, 'ShriftoGrammer', '<b>🔒 Карточка «Мстители: Судный день»</b>\\n\\nЧтобы открыть карточку, подпишитесь на <b>@ShriftoGrammer</b>, затем нажмите «Проверить подписку».');
+        await sendSubscriptionPrompt(webUser.id, 'ShriftoGrammer', '<b>🔒 Карточка «Мстители: Судный день»</b>\n\nЧтобы открыть карточку, подпишитесь на <b>@ShriftoGrammer</b>, затем нажмите «Проверить подписку».');
         return res.status(403).json({
           error: 'Для доступа к карточке подпишитесь на канал @ShriftoGrammer.',
           required_channel: 'ShriftoGrammer',
@@ -1385,7 +1385,7 @@ async function notifySeriesSubscribers(seriesId, episodeTitle) {
   const q=await pool.query('SELECT ss.user_id,s.title FROM series_subscriptions ss JOIN series s ON s.id=ss.series_id WHERE ss.series_id=$1',[seriesId]);
   const escapeHtml=v=>String(v||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   for(const row of q.rows){
-    try{await bot.api.sendMessage(row.user_id,'🔔 <b>Новая серия в Yupikx!</b>\\n\\n<b>'+escapeHtml(row.title)+'</b>\\n'+escapeHtml(episodeTitle||'Новая серия')+'\\n\\nОткройте библиотеку: @YupikxLibary_bot',{parse_mode:'HTML'});}
+    try{await bot.api.sendMessage(row.user_id,'🔔 <b>Новая серия в Yupikx!</b>\n\n<b>'+escapeHtml(row.title)+'</b>\n'+escapeHtml(episodeTitle||'Новая серия')+'\n\nОткройте библиотеку: @YupikxLibary_bot',{parse_mode:'HTML'});}
     catch(error){console.warn('Series notification failed:',row.user_id,error.description||error.message);}
   }
 }
