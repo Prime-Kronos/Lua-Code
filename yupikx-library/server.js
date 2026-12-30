@@ -78,22 +78,17 @@ function scheduleRenderIdleWarning() {
     try {
       const recipients = await pool.query('SELECT telegram_id FROM users ORDER BY telegram_id');
       const message = [
-        '⚠️ <b>Yupikx может временно перейти в спящий режим</b>',
+        '⚠️ <b>Yupikx скоро может уснуть</b>',
         '',
-        'Если сервер некоторое время не получает запросов, Render может автоматически приостановить его работу.',
+        'До автоматического перехода Render в спящий режим осталась примерно 1 минута.',
+        'Нажмите кнопку ниже, чтобы отправить серверу запрос и поддержать его активность.',
         '',
-        '<b>Как снова открыть библиотеку:</b>',
-        '1. Откройте чат с @YupikxLibary_bot.',
-        '2. Отправьте команду /start.',
-        '3. Подождите около минуты, пока сервер запустится.',
-        '4. Затем снова откройте Mini App.',
-        '',
-        'Если бот не ответил сразу, подождите немного и повторите /start.',
-        'Ваши карточки, избранное и сохранённые материалы остаются в библиотеке.'
-      ].join('\n');
+        'Если сервер всё же уснёт: отправьте боту /start, подождите около минуты и снова откройте Mini App.'
+      ].join('\\n');
+      const keyboard = new InlineKeyboard().text('⚡ ОЧНИСЬ, СЕРВАК!', 'render:wake');
       for (const recipient of recipients.rows) {
         try {
-          await bot.api.sendMessage(recipient.telegram_id, message, { parse_mode: 'HTML' });
+          await bot.api.sendMessage(recipient.telegram_id, message, { parse_mode: 'HTML', reply_markup: keyboard });
           sent++;
         } catch (error) {
           failed++;
@@ -115,6 +110,11 @@ function scheduleRenderIdleWarning() {
 app.use((_req, _res, next) => {
   scheduleRenderIdleWarning();
   next();
+});
+
+// Lightweight endpoint used by the Telegram wake button.
+app.post('/api/render/wake', (_req, res) => {
+  res.status(200).json({ ok: true, message: 'Yupikx is awake.' });
 });
 
 app.use(express.json({ limit: '3mb' }));
@@ -706,6 +706,28 @@ async function subscriptionState(userId){
     return sendStart(() => sendWelcome(message,{reply_markup:kb}));
   });
   bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);const botUsername=bot.botInfo?.username||'YupikxLibary_bot';const referralLink='https://t.me/'+botUsername+'?start=ref_'+ctx.from.id;const shareLink='https://t.me/share/url?url='+encodeURIComponent(referralLink)+'&text='+encodeURIComponent('🦉 Загляни в Yupikx Library — фильмы, сериалы и аниме в Telegram!');kb.url('🎁 Пригласить друга',shareLink).row().url(await getBotContent('button_channel'),'https://t.me/ShriftoGrammer');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
+  bot.callbackQuery('render:wake', async ctx => {
+    const chatId = ctx.callbackQuery.message?.chat?.id;
+    const messageId = ctx.callbackQuery.message?.message_id;
+    try {
+      const wakeUrl = new URL('/api/render/wake', APP_URL || 'https://yupikx-library.onrender.com');
+      const response = await fetch(wakeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!response.ok) throw new Error('Wake endpoint returned HTTP ' + response.status);
+      await ctx.answerCallbackQuery({ text: 'Сервер получил сигнал! ⚡' });
+      if (chatId && messageId) {
+        await bot.api.editMessageText(chatId, messageId,
+          '❤️ <b>ОГРОМНОЕ СПАСИБО!</b>\\n\\nВы помогли Yupikx оставаться активным. Благодаря вам библиотека продолжает работать! 🦉',
+          { parse_mode: 'HTML' });
+        const cleanupTimer = setTimeout(() => bot.api.deleteMessage(chatId, messageId).catch(error =>
+          console.warn('Wake thank-you message cleanup failed:', error.description || error.message)
+        ), 10000);
+        cleanupTimer.unref?.();
+      }
+    } catch (error) {
+      console.error('Render wake button failed:', error);
+      await ctx.answerCallbackQuery({ text: 'Не удалось разбудить сервер. Попробуйте ещё раз через минуту.', show_alert: true });
+    }
+  });
   bot.callbackQuery(/^yxnav:(\d+):open$/, async ctx => {
     const targetId = Number(ctx.match[1]);
     const oldMessageId = ctx.callbackQuery.message?.message_id;
