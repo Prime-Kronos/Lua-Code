@@ -63,6 +63,57 @@ const B2_PUBLIC_BASE_URL = (process.env.B2_PUBLIC_BASE_URL || '').replace(/\/$/,
 const watchCleanupStorage = process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_ENDPOINT_URL_S3 && process.env.AWS_REGION
   ? new S3Client({ region: process.env.AWS_REGION, endpoint: process.env.AWS_ENDPOINT_URL_S3, forcePathStyle: true, credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY } }) : null;
 
+const RENDER_IDLE_WARNING_MS = 14 * 60 * 1000;
+let renderIdleWarningTimer = null;
+let renderIdleWarningSending = false;
+
+function scheduleRenderIdleWarning() {
+  if (renderIdleWarningTimer) clearTimeout(renderIdleWarningTimer);
+  renderIdleWarningTimer = setTimeout(async () => {
+    renderIdleWarningTimer = null;
+    if (!bot || !startupIsReady || renderIdleWarningSending) return;
+    renderIdleWarningSending = true;
+    let sent = 0;
+    let failed = 0;
+    try {
+      const recipients = await pool.query('SELECT telegram_id FROM users ORDER BY telegram_id');
+      const message = [
+        '⚠️ <b>Возможен временный сон сервера Yupikx</b>',
+        '',
+        'Из-за отсутствия активности Render может временно остановить сервер.',
+        'Если бот не отвечает или Mini App долго открывается:',
+        '1. Отправьте боту команду /start.',
+        '2. Подождите примерно одну минуту, пока сервер проснётся.',
+        '3. Если ответа нет, отправьте /start ещё раз.',
+        '',
+        'Ваши сохранённые данные и материалы остаются в библиотеке.'
+      ].join('\\n');
+      for (const recipient of recipients.rows) {
+        try {
+          await bot.api.sendMessage(recipient.telegram_id, message, { parse_mode: 'HTML' });
+          sent++;
+        } catch (error) {
+          failed++;
+          console.warn('Render idle warning could not be delivered:', recipient.telegram_id, error.description || error.message);
+        }
+      }
+      console.log('Render idle warning broadcast finished:', { total: recipients.rowCount, sent, failed });
+    } catch (error) {
+      console.error('Render idle warning broadcast failed:', error);
+    } finally {
+      renderIdleWarningSending = false;
+    }
+  }, RENDER_IDLE_WARNING_MS);
+  renderIdleWarningTimer.unref?.();
+}
+
+// Render Free services spin down after 15 minutes without inbound traffic.
+// Warn at minute 14; every incoming HTTP request starts a fresh idle window.
+app.use((_req, _res, next) => {
+  scheduleRenderIdleWarning();
+  next();
+});
+
 app.use(express.json({ limit: '3mb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
