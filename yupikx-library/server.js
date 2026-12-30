@@ -1448,6 +1448,20 @@ app.get('/api/admin/internet-archive/search', adminAuth, async (req, res) => {
   }
 });
 
+app.get('/api/admin/imports/search', adminAuth, async (req, res) => {
+  const term = String(req.query.q || '').trim().slice(0, 120);
+  if (!term) return res.status(400).json({ error: 'Введите ID или название материала.' });
+  const isId = /^\\d+$/.test(term);
+  const q = await pool.query(`
+    SELECT id, source_type, source_chat, caption, media_kind, status, created_at, file_size,
+      (telegram_file_id IS NOT NULL AND telegram_file_id <> '') AS has_file
+    FROM media_imports
+    WHERE ($1::boolean AND id = $2::bigint) OR caption ILIKE $3
+    ORDER BY created_at DESC
+    LIMIT 50
+  `, [isId, isId ? term : '0', '%' + term + '%']);
+  res.json({ imports: q.rows });
+});
 app.get('/api/admin/imports', adminAuth, async (_req, res) => {
   const q = await pool.query('SELECT * FROM media_imports ORDER BY created_at DESC LIMIT 100');
   res.json({ imports: q.rows });
