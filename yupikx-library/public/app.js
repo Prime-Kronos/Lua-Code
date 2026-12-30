@@ -228,7 +228,8 @@ function runRandomPick(){
   if(!allSeries.length){toast('Каталог ещё загружается');return}
   const pool=allSeries.filter(s=>s&&s.id);
   if(!pool.length){toast('В каталоге пока нет историй');return}
-  const extremePool=pool.filter(isExtremeHorror);\n  const winner=(extremePool.length&&Math.random()<0.03)?extremePool[Math.floor(Math.random()*extremePool.length)]:pool[Math.floor(Math.random()*pool.length)];
+  const extremePool=pool.filter(isExtremeHorror);
+  const winner=(extremePool.length&&Math.random()<0.03)?extremePool[Math.floor(Math.random()*extremePool.length)]:pool[Math.floor(Math.random()*pool.length)];
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const button=$('#randomPickBtn');
   randomPickRunning=true;
