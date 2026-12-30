@@ -884,9 +884,9 @@ app.post('/api/age-confirm', telegramAuth, async (req,res) => {
 });
 app.get('/api/poster/:slug', async (req, res) => {
   try {
-    const result = await pool.query('SELECT poster_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
-    if (!result.rowCount || !result.rows[0].poster_url) return res.sendStatus(404);
-    const posterUrl = new URL(result.rows[0].poster_url, 'https://invalid.local');
+    const result = await pool.query('SELECT poster_source_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
+    if (!result.rowCount || !result.rows[0].poster_source_url) return res.sendStatus(404);
+    const posterUrl = new URL(result.rows[0].poster_source_url);
     const allowedHosts = new Set(['www.impawards.com','impawards.com','upload.wikimedia.org','a.storyblok.com']);
     if (posterUrl.protocol !== 'https:' || !allowedHosts.has(posterUrl.hostname)) return res.sendStatus(404);
     const upstream = await fetch(posterUrl.toString(), {
