@@ -38,6 +38,16 @@ const pool = new Pool({
   keepAliveInitialDelayMillis: 10000
 });
 pool.on('error', error => console.error('Neon pool idle client error:', error.message));
+async function refreshCatalogSlugAllowlist() {
+  const q = await pool.query(`
+    SELECT s.slug
+    FROM series s
+    LEFT JOIN catalogs c ON c.id=s.catalog_id
+    WHERE COALESCE(c.min_age,0) < 18
+  `);
+  for (const row of q.rows) AGE_16_ALLOWED_SLUGS.add(row.slug);
+}
+
 let catalogCache = { general: { expiresAt: 0, payload: null }, age16: { expiresAt: 0, payload: null } };
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
 let startupReady = Promise.resolve();
@@ -911,6 +921,8 @@ app.get('/api/poster/:slug', async (req, res) => {
   }
 });
 app.get('/api/catalog', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  await refreshCatalogSlugAllowlist();
   const webUser = verifyTelegramInitData(req.headers['x-telegram-init-data']);
   const cfg = await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
   const requiredChannel = String(cfg.rows[0]?.required_channel || '');
@@ -940,8 +952,6 @@ app.get('/api/catalog', async (req, res) => {
 
   const age16Allowed = webUser?.id ? await hasAge16Access(webUser.id) : false;
   const cacheKey = age16Allowed ? 'age16' : 'general';
-  const cached = catalogCache[cacheKey];
-  if (cached.payload && cached.expiresAt > Date.now()) return res.json(cached.payload);
   const [catalogs, series] = await Promise.all([
     pool.query('SELECT id,title,description,badge_label,badge_color,min_age FROM catalogs WHERE min_age < 18 ORDER BY title'),
     pool.query(`SELECT s.*, c.title AS catalog_title,COALESCE(c.min_age,0) AS min_age,
@@ -959,9 +969,10 @@ app.get('/api/catalog', async (req, res) => {
       ORDER BY s.featured DESC,s.updated_at DESC`, [[...AGE_16_ALLOWED_SLUGS], age16Allowed])
   ]);
   const payload = { series: series.rows, catalogs: catalogs.rows };
-  catalogCache[cacheKey] = { payload, expiresAt: Date.now() + 60000 };
+  catalogCache[cacheKey] = { payload, expiresAt: 0 };
   return res.json(payload);});
 app.get('/api/series/:slug', async (req, res) => {
+  await refreshCatalogSlugAllowlist();
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
   if (req.params.slug === 'avengers-doomsday') {
     if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @ShriftoGrammer.' });
