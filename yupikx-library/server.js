@@ -1285,6 +1285,24 @@ app.get('/api/media/:id', async (req,res) => {
     if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
   } catch(e){console.error(e);res.status(502).end('Unable to retrieve image');}
 });
+app.get('/api/music/stream', async (req,res) => {
+  if(!bot)return res.status(503).end('Telegram bot unavailable');
+  try {
+    const q=await pool.query("SELECT telegram_file_id FROM media_imports WHERE id=3523 AND media_kind='audio' AND status<>'archived' LIMIT 1");
+    if(!q.rowCount||!q.rows[0].telegram_file_id)return res.status(404).end('Music file not found');
+    const file=await bot.api.getFile(q.rows[0].telegram_file_id);
+    const headers={};
+    if(req.headers.range)headers.Range=req.headers.range;
+    const tg=await fetch('https://api.telegram.org/file/bot'+BOT_TOKEN+'/'+file.file_path,{headers});
+    if(!tg.ok&&tg.status!==206)return res.status(502).end('Telegram audio unavailable');
+    res.status(tg.status);
+    res.setHeader('Content-Type',tg.headers.get('content-type')||'audio/mpeg');
+    res.setHeader('Accept-Ranges',tg.headers.get('accept-ranges')||'bytes');
+    for(const key of ['content-length','content-range']){const value=tg.headers.get(key);if(value)res.setHeader(key,value);}
+    res.setHeader('Cache-Control','public, max-age=3600');
+    if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
+  } catch(e){console.error('Music stream error:',e);res.status(502).end('Unable to stream music');}
+});
 app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
   if (!bot) return res.status(503).json({ error: 'Бот сейчас недоступен.' });
   const user = req.telegramUser;
