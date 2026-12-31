@@ -1453,7 +1453,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       if(/^\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
     }
   }
-  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
+  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind,mi.caption AS mt_caption FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) { console.warn('Video stream episode lookup missed:', { episodeId: String(req.params.id) }); return res.status(404).end('Not found'); }
   if(!streamUser?.id) { console.warn('Video stream auth rejected:', { episodeId: String(req.params.id) }); return res.status(401).end('Open Yupikx inside Telegram.'); }
   if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
@@ -1474,11 +1474,29 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       const client = await getMtprotoClient();
       if (!client) throw new Error('MTProto credentials/session are not configured.');
       console.log('Video MTProto lookup started:', { episodeId: String(req.params.id), peerConfigured: !!row.mt_source_chat, messageId: String(row.mt_source_message_id) });
+      const me = await client.getMe();
+      const configuredAdmins = String(process.env.ADMIN_IDS || '').split(/[\\s,;]+/).filter(Boolean);
+      console.log('Video MTProto account check:', { isAdminAccount: configuredAdmins.includes(String(me?.id)), isBotAccount: !!me?.bot });
       const peer = await client.getEntity(row.mt_source_chat);
       const messages = await client.getMessages(peer, { ids: [Number(row.mt_source_message_id)] });
-      const message = messages?.[0];
-      console.log('Video MTProto lookup result:', { episodeId: String(req.params.id), found: !!message, hasMedia: !!message?.media, hasDocument: !!message?.document, mediaClass: message?.media?.className || null });
-      if (!message?.media) return res.status(404).end('MTProto source message has no media.');
+      let message = messages?.find(item => item?.media) || null;
+      console.log('Video MTProto direct lookup:', { episodeId: String(req.params.id), found: !!message });
+      // Bot API message IDs can be unavailable in the logged-in account's view.
+      // Recover only from this same bot dialog, matching the stored media size and caption.
+      if (!message) {
+        const recent = await client.getMessages(peer, { limit: 200 });
+        const expectedSize = Number(row.mt_file_size || 0);
+        const expectedCaption = String(row.mt_caption || '').trim();
+        const candidates = recent.filter(item => {
+          const doc = item?.document || item?.media?.document;
+          if (!item?.media || !doc || Number(doc.size || 0) !== expectedSize) return false;
+          if (!expectedCaption) return true;
+          return String(item.message || '').trim() === expectedCaption;
+        });
+        message = candidates[0] || null;
+        console.log('Video MTProto history fallback:', { episodeId: String(req.params.id), scanned: recent.length, matchFound: !!message, candidates: candidates.length });
+      }
+      if (!message?.media) return res.status(404).end('Telegram account cannot see the original video message in this bot chat.');
       const document = message.document || message.media?.document || null;
       const total = Number(document?.size || row.mt_file_size || 0);
       if (!total) return res.status(502).end('Telegram media size is unavailable.');
