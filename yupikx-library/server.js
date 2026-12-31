@@ -1478,20 +1478,31 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       const configuredAdmins = String(process.env.ADMIN_IDS || '').split(/[\\s,;]+/).filter(Boolean);
       console.log('Video MTProto account check:', { isAdminAccount: configuredAdmins.includes(String(me?.id)), isBotAccount: !!me?.bot });
       const peer = await client.getEntity(row.mt_source_chat);
+      console.log('Video MTProto peer resolved:', { peerClass: peer?.className || peer?.constructor?.name || null, peerId: String(peer?.id || ''), peerUsername: peer?.username || null });
       const messages = await client.getMessages(peer, { ids: [Number(row.mt_source_message_id)] });
       let message = messages?.find(item => item?.media) || null;
-      console.log('Video MTProto direct lookup:', { episodeId: String(req.params.id), found: !!message });
-      // Bot API message IDs can be unavailable in the logged-in account's view.
-      // Recover only from this same bot dialog, matching the stored media size and caption.
+      console.log('Video MTProto direct lookup:', { episodeId: String(req.params.id), returned: messages?.length || 0, found: !!message, returnedIds: (messages || []).map(item => String(item?.id || '')) });
+      // Inspect the actual dialog history before trying a size-based recovery.
       if (!message) {
         const recent = await client.getMessages(peer, { limit: 200 });
         const expectedSize = Number(row.mt_file_size || 0);
-        const expectedCaption = String(row.mt_caption || '').trim();
         const candidates = recent.filter(item => {
           const doc = item?.document || item?.media?.document;
-          if (!item?.media || !doc || Number(doc.size || 0) !== expectedSize) return false;
-          if (!expectedCaption) return true;
-          return String(item.message || '').trim() === expectedCaption;
+          return !!item?.media && !!doc && Number(doc.size || 0) === expectedSize;
+        });
+        console.log('Video MTProto history diagnostic:', {
+          episodeId: String(req.params.id),
+          scanned: recent.length,
+          expectedSize,
+          newestMessages: recent.slice(0, 25).map(item => ({
+            id: String(item?.id || ''),
+            date: item?.date ? new Date(item.date * 1000).toISOString() : null,
+            mediaClass: item?.media?.className || item?.media?.constructor?.name || null,
+            documentSize: Number(item?.document?.size || item?.media?.document?.size || 0),
+            hasMedia: !!item?.media,
+            textLength: String(item?.message || '').length
+          })),
+          sizeMatches: candidates.map(item => ({ id: String(item?.id || ''), size: Number(item?.document?.size || item?.media?.document?.size || 0) }))
         });
         message = candidates[0] || null;
         console.log('Video MTProto history fallback:', { episodeId: String(req.params.id), scanned: recent.length, matchFound: !!message, candidates: candidates.length });
