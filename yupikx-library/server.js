@@ -1236,6 +1236,30 @@ app.delete('/api/community/moderation/bans/:userId', telegramAuth, async (req,re
   res.json({ok:true});
 });
 
+app.get('/api/wheel/asset/:type', async (req,res) => {
+  if(!bot) return res.status(503).end('Telegram bot unavailable');
+  const type=String(req.params.type||'');
+  try {
+    let sticker=null;
+    if(type==='stars'){
+      const rows=await bot.api.getCustomEmojiStickers(['5951810621887484519']);
+      sticker=rows?.[0]||null;
+    } else if(type==='bear'||type==='gift'){
+      const data=await bot.api.getAvailableGifts();
+      const wanted=type==='bear'?'🧸':'🎁';
+      const gifts=(data?.gifts||[]).filter(x=>x.sticker?.emoji===wanted);
+      sticker=gifts[0]?.sticker||null;
+    }
+    if(!sticker?.file_id) return res.status(404).end('Telegram sticker unavailable');
+    const file=await bot.api.getFile(sticker.file_id);
+    const tg=await fetch('https://api.telegram.org/file/bot'+BOT_TOKEN+'/'+file.file_path);
+    if(!tg.ok)return res.status(502).end('Telegram sticker unavailable');
+    res.setHeader('Content-Type',tg.headers.get('content-type')||'image/webp');
+    res.setHeader('Cache-Control','public, max-age=86400, stale-while-revalidate=604800');
+    if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
+  } catch(e){console.error('Wheel Telegram asset:',e);res.status(502).end('Unable to load Telegram asset');}
+});
+
 app.get('/api/media/:id', async (req,res) => {
   if(!bot)return res.status(503).end('Telegram bot unavailable');
   const q=await pool.query("SELECT telegram_file_id,media_kind FROM media_imports WHERE id=$1 AND status<>'archived'",[req.params.id]);
