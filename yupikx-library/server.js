@@ -1370,14 +1370,14 @@ app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
 });
 
 const WHEEL_PRIZES = [
- {key:'stars_100',label:'100 Telegram Stars',odds:0.25,reward:true},
- {key:'bear_15',label:'Мишка · 15 Stars',odds:0.75,reward:true},
- {key:'wallet',label:'Открытие кошелька',odds:2.00,reward:true},
- {key:'gift_50',label:'Подарок · 50 Stars',odds:0.50,reward:true},
+ {key:'stars_100',label:'100 Telegram Stars',odds:1.00,reward:true},
+ {key:'bear_15',label:'Мишка · 15 Stars',odds:5.00,reward:true},
+ {key:'wallet',label:'Открытие кошелька',odds:8.00,reward:true},
+ {key:'gift_50',label:'Подарок · 50 Stars',odds:2.00,reward:true},
  {key:'channel_post_30m',label:'Рекламный пост в ТГК · 30 минут',odds:10.00,reward:true},
- {key:'nothing_1',label:'Ничего',odds:28.84,reward:false},
- {key:'nothing_2',label:'Ничего',odds:28.83,reward:false},
- {key:'nothing_3',label:'Ничего',odds:28.83,reward:false}
+ {key:'nothing_1',label:'Ничего',odds:24.67,reward:false},
+ {key:'nothing_2',label:'Ничего',odds:24.67,reward:false},
+ {key:'nothing_3',label:'Ничего',odds:24.66,reward:false}
 ];
 function pickWheelPrize(){const roll=crypto.randomInt(10000)/100;let edge=0;for(const prize of WHEEL_PRIZES){edge+=prize.odds;if(roll<edge)return prize;}return WHEEL_PRIZES[6];}
 async function wheelState(userId){
