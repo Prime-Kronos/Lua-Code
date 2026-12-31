@@ -1341,8 +1341,27 @@ app.get('/api/music/stream', async (req,res) => {
     res.setHeader('Accept-Ranges',tg.headers.get('accept-ranges')||'bytes');
     for(const key of ['content-length','content-range']){const value=tg.headers.get(key);if(value)res.setHeader(key,value);}
     res.setHeader('Cache-Control','public, max-age=3600');
-    if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
-  } catch(e){console.error('Music stream error:',e);res.status(502).end('Unable to stream music');}
+    if (tg.body) {
+      const { pipeline, Readable } = require('stream');
+      const upstream = Readable.fromWeb(tg.body);
+      upstream.on('error', error => {
+        console.warn('Music upstream stream interrupted:', error.message || error);
+      });
+      pipeline(upstream, res, error => {
+        if (error) {
+          console.warn('Music stream pipeline ended:', error.message || error);
+          if (!res.headersSent) res.status(502).end('Unable to stream music');
+          else if (!res.destroyed) res.destroy();
+        }
+      });
+    } else {
+      res.status(502).end('Telegram audio body unavailable');
+    }
+  } catch(e) {
+    console.error('Music stream setup error:', e.message || e);
+    if (!res.headersSent) res.status(502).end('Unable to stream music');
+    else if (!res.destroyed) res.destroy();
+  }
 });
 app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
   if (!bot) return res.status(503).json({ error: 'Бот сейчас недоступен.' });
