@@ -1347,8 +1347,48 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     return res.status(502).json({ error: 'Не удалось отправить видео. Сначала откройте бота Yupikx и нажмите /start.' });
   } finally { client.release(); }
 });
+app.post('/api/episodes/:id/playback', telegramAuth, async (req,res) => {
+  const episodeId=Number(req.params.id), user=req.telegramUser;
+  if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Некорректный номер серии.'});
+  try{
+    const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
+    const channel=String(cfg.rows[0]?.required_channel||'');
+    if(channel){
+      try{
+        const member=await bot.api.getChatMember('@'+channel,user.id);
+        if(!(['creator','administrator','member'].includes(member.status)||(member.status==='restricted'&&member.is_member)))return res.status(403).json({error:'Для просмотра подпишитесь на @'+channel+'.'});
+      }catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}
+    }
+    const q=await pool.query(`SELECT e.id,e.telegram_file_id,e.source_url,e.source_key,e.release_at,
+      COALESCE(c.min_age,0) AS min_age
+      FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+      LEFT JOIN catalogs c ON c.id=s.catalog_id
+      WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`,[episodeId,[...AGE_16_ALLOWED_SLUGS]]);
+    if(!q.rowCount)return res.status(404).json({error:'Опубликованная серия не найдена.'});
+    const ep=q.rows[0];
+    if(!(await hasCatalogAgeAccess(user.id,ep.min_age)))return res.status(403).json({error:Number(ep.min_age||0)>=18?'Этот материал недоступен.':'Для просмотра необходимо подтвердить возраст 16+.'});
+    if(ep.release_at&&new Date(ep.release_at)>new Date())return res.status(423).json({error:'Серия ещё закрыта по таймеру.'});
+    if(!ep.telegram_file_id&&!ep.source_url&&!ep.source_key)return res.status(409).json({error:'Для этой серии пока нет источника видео.'});
+    const exp=Math.floor(Date.now()/1000)+21600;
+    const payload=user.id+'.'+episodeId+'.'+exp;
+    const signature=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
+    const progress=await pool.query('SELECT position_seconds,duration_seconds,completed FROM watch_progress WHERE user_id=$1 AND episode_id=$2',[user.id,episodeId]);
+    await saveUser(user);
+    return res.json({ok:true,stream_url:'/api/episodes/'+episodeId+'/stream?token='+encodeURIComponent(payload+'.'+signature),progress:progress.rows[0]||{position_seconds:0,duration_seconds:0,completed:false}});
+  }catch(e){console.error('Episode playback setup failed:',e);return res.status(500).json({error:'Не удалось подготовить видеоплеер.'});}
+});
 app.get('/api/episodes/:id/stream', async (req, res) => {
-  const streamUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
+  let streamUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
+  if(!streamUser?.id&&req.query.token){
+    const parts=String(req.query.token).split('.');
+    if(parts.length===4){
+      const [userId,episodeId,expires,signature]=parts;
+      const payload=userId+'.'+episodeId+'.'+expires;
+      const expected=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
+      const a=Buffer.from(expected,'hex'),b=Buffer.from(signature,'hex');
+      if(/^\\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
+    }
+  }
   const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).end('Not found');
   if(!streamUser?.id)return res.status(401).end('Open Yupikx inside Telegram.');
@@ -1504,6 +1544,23 @@ app.get('/api/favorites', telegramAuth, async (req, res) => {
   res.json({ series: q.rows });
 });
 
+app.post('/api/progress/:episodeId', telegramAuth, async (req,res) => {
+  const episodeId=Number(req.params.episodeId), position=Math.max(0,Math.floor(Number(req.body?.position_seconds)||0)), duration=Math.max(0,Math.floor(Number(req.body?.duration_seconds)||0));
+  if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Некорректная серия.'});
+  if(position>86400||duration>86400)return res.status(400).json({error:'Некорректная позиция воспроизведения.'});
+  const q=await pool.query(`SELECT e.id,se.series_id,COALESCE(c.min_age,0) AS min_age
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    LEFT JOIN catalogs c ON c.id=s.catalog_id
+    WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`,[episodeId,[...AGE_16_ALLOWED_SLUGS]]);
+  if(!q.rowCount)return res.status(404).json({error:'Серия не найдена.'});
+  if(!(await hasCatalogAgeAccess(req.telegramUser.id,q.rows[0].min_age)))return res.status(403).json({error:'Нет доступа к этой серии.'});
+  const completed=duration>0&&position>=Math.max(0,duration-15);
+  await pool.query(`INSERT INTO watch_progress(user_id,series_id,episode_id,position_seconds,duration_seconds,completed,last_requested_at,updated_at)
+    VALUES($1,$2,$3,$4,$5,$6,NOW(),NOW())
+    ON CONFLICT(user_id,episode_id) DO UPDATE SET position_seconds=EXCLUDED.position_seconds,duration_seconds=EXCLUDED.duration_seconds,completed=EXCLUDED.completed,updated_at=NOW()`,
+    [req.telegramUser.id,q.rows[0].series_id,episodeId,position,duration,completed]);
+  res.json({ok:true,completed});
+});
 app.get('/api/progress', telegramAuth, async (req,res) => {
   const q=await pool.query(`SELECT wp.series_id,wp.episode_id,wp.position_seconds,wp.duration_seconds,wp.completed,wp.last_requested_at,wp.updated_at,
     s.title AS series_title,s.slug,s.poster_url,e.title AS episode_title,e.episode_number,se.season_number
