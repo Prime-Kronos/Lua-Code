@@ -193,7 +193,7 @@ async function openSeries(id){
     const castHtml=renderCast(x);
     const officialPromo=x.slug==='avengers-doomsday'?'<div class="episode-delivery-note"><b>Официальный трейлер</b><p>Смотрите только официальный ролик Marvel Studios.</p><a class="primary-btn" href="https://youtu.be/hGaXQ8L_Z28" target="_blank" rel="noopener">Смотреть трейлер</a></div>':'';
     const hero='<div class="detail-hero"><div class="detail-backdrop">'+(x.banner_url||x.poster_url?'<img src="'+escapeHtml(x.banner_url||x.poster_url)+'" alt="">':'')+'<div></div></div><div class="detail-heading"><div class="eyebrow muted">YUPIKX / КОЛЛЕКЦИЯ</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'')+'</p><div class="detail-genres">'+escapeHtml((x.genres||[]).join(' · '))+(x.year?' · '+x.year:'')+'</div><div class="detail-actions"><button class="primary-btn detail-catalog-btn" type="button" id="detailFavorite" data-fav="'+x.id+'">'+icon('heart')+' '+(favorites.has(Number(x.id))?'В избранном':'Добавить в избранное')+'</button><button class="secondary-btn" type="button" id="detailNotifications">🔔 Уведомлять о новых сериях</button></div></div></div>';
-     const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Официальные ссылки откроются отдельно. Видео с Telegram file_id можно смотреть прямо здесь.</p></div>':'<div class="episode-delivery-note"><b>Смотри прямо в Yupikx</b><p>Выбери серию — встроенный плеер откроет видео без перехода в чат с ботом.</p></div>')+'<section class="yx-video-player hidden" id="yxVideoPlayer"><div class="yx-video-top"><div><span class="eyebrow muted">YUPIKX PLAYER</span><h3 id="yxVideoTitle">Выберите серию</h3></div><button type="button" id="yxVideoClose" aria-label="Закрыть плеер">×</button></div><video id="yxEpisodeVideo" controls preload="metadata" controlsList="nodownload"></video><div class="yx-video-foot"><span id="yxVideoStatus">Готов к просмотру</span><span id="yxVideoTime">00:00</span></div></section>':'';
+     const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Официальные ссылки откроются отдельно. Видео с Telegram file_id можно смотреть прямо здесь.</p></div>':'<div class="episode-delivery-note"><b>Смотри прямо в Yupikx</b><p>Выбери серию — встроенный плеер откроет видео без перехода в чат с ботом.</p></div>')+'<section class="yx-video-player hidden" id="yxVideoPlayer"><div class="yx-video-top"><div><span class="eyebrow muted">YUPIKX PLAYER</span><h3 id="yxVideoTitle">Выберите серию</h3></div><button type="button" id="yxVideoClose" aria-label="Закрыть плеер">×</button></div><video id="yxEpisodeVideo" controls preload="metadata" controlsList="nodownload"></video><div class="yx-player-fallback hidden" id="yxPlayerFallback" role="dialog" aria-live="polite"><div class="yx-player-fallback-card"><b>Видео долго не загружается</b><p>Можно немного подождать или открыть серию в чате с Yupikx.</p><div class="yx-player-fallback-actions"><button type="button" id="yxWaitVideo">Подождать</button><button type="button" id="yxWatchInBot">Смотреть в боте</button></div></div></div><div class="yx-video-foot"><span id="yxVideoStatus">Готов к просмотру</span><span id="yxVideoTime">00:00</span></div></section>':'';
     const seasonHtml=seasons.filter(se=>episodes.some(ep=>String(ep.season_id)===String(se.id))).sort((a,b)=>Number(a.season_number)-Number(b.season_number)).map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
       return '<details class="season-block season-accordion"><summary><span>'+escapeHtml(se.title||('Сезон '+se.season_number))+'</span><span class="season-count">'+items.length+' сер.</span><span class="season-chevron">⌄</span></summary><div class="season-episodes">'+
@@ -214,7 +214,7 @@ async function openSeries(id){
     });
     updateEpisodeTimers();episodeCountdownInterval=setInterval(updateEpisodeTimers,1000);
     const player=$('#yxVideoPlayer'),video=$('#yxEpisodeVideo'),videoTitle=$('#yxVideoTitle'),videoStatus=$('#yxVideoStatus'),videoTime=$('#yxVideoTime');
-    let activePlaybackEpisode=0,lastProgressSave=0;
+    let activePlaybackEpisode=0,lastProgressSave=0,videoWaitTimer=0;const fallback=$('#yxPlayerFallback');const showPlaybackFallback=()=>{if(fallback)fallback.classList.remove('hidden')};const hidePlaybackFallback=()=>{if(fallback)fallback.classList.add('hidden')};const armPlaybackWait=()=>{clearTimeout(videoWaitTimer);videoWaitTimer=setTimeout(()=>{if(video&&!video.paused&&video.readyState<3)showPlaybackFallback();else if(video&&video.readyState<2&&activePlaybackEpisode)showPlaybackFallback()},20000)};
     const fmtTime=n=>{n=Math.max(0,Math.floor(Number(n)||0));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
     const savePlaybackProgress=async(force=false)=>{
       if(!activePlaybackEpisode||!video||!Number.isFinite(video.duration)||video.duration<=0)return;
@@ -228,16 +228,22 @@ async function openSeries(id){
       document.body.classList.toggle('yx-video-fullscreen',active);
       if(active){try{tg?.expand?.()}catch{}}
     };
+    const enterYxFullscreen=async()=>{if(!player||!video)return;try{if(tg?.expand)tg.expand();if(video.requestFullscreen)await video.requestFullscreen();else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();else if(player.requestFullscreen)await player.requestFullscreen();}catch(e){console.warn('Native fullscreen unavailable; using immersive player view',e)}if(!document.fullscreenElement&&!document.webkitFullscreenElement&&!video.webkitDisplayingFullscreen){player.classList.add('yx-fullscreen');document.body.classList.add('yx-video-fullscreen')}};
+    const exitYxFullscreen=async()=>{try{if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();else if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen();}catch{}player?.classList.remove('yx-fullscreen');document.body.classList.remove('yx-video-fullscreen')};
+    video?.addEventListener('dblclick',()=>{if(player?.classList.contains('yx-fullscreen'))exitYxFullscreen();else enterYxFullscreen()});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&player?.classList.contains('yx-fullscreen'))exitYxFullscreen();if((e.key==='f'||e.key==='F')&&player&&!player.classList.contains('hidden'))enterYxFullscreen()});
     document.addEventListener('fullscreenchange',syncNativeVideoFullscreen);
     document.addEventListener('webkitfullscreenchange',syncNativeVideoFullscreen);
     video?.addEventListener('webkitbeginfullscreen',syncNativeVideoFullscreen);
     video?.addEventListener('webkitendfullscreen',syncNativeVideoFullscreen);
     video?.addEventListener('timeupdate',()=>{if(videoTime)videoTime.textContent=fmtTime(video.currentTime)+' / '+fmtTime(video.duration);savePlaybackProgress(false)});
     video?.addEventListener('ended',()=>savePlaybackProgress(true));
-    video?.addEventListener('waiting',()=>{if(videoStatus)videoStatus.textContent='Загрузка видео…'});
-    video?.addEventListener('playing',()=>{if(videoStatus)videoStatus.textContent='Воспроизведение'});
-    video?.addEventListener('error',()=>{if(videoStatus)videoStatus.textContent='Не удалось загрузить видео. Проверьте доступность источника.'});
-    $('#yxVideoClose')?.addEventListener('click',()=>{savePlaybackProgress(true);video?.pause();if(player)player.classList.add('hidden')});
+    video?.addEventListener('waiting',()=>{if(videoStatus)videoStatus.textContent='Загрузка видео…';armPlaybackWait()});
+    video?.addEventListener('playing',()=>{clearTimeout(videoWaitTimer);hidePlaybackFallback();if(videoStatus)videoStatus.textContent='Воспроизведение'});
+    video?.addEventListener('error',()=>{clearTimeout(videoWaitTimer);if(videoStatus)videoStatus.textContent='Источник не отвечает';showPlaybackFallback()});
+    $('#yxWaitVideo')?.addEventListener('click',()=>{hidePlaybackFallback();if(video){video.load();video.play().catch(()=>{});armPlaybackWait()}});
+    $('#yxWatchInBot')?.addEventListener('click',async()=>{const btn=$('#yxWatchInBot');if(!activePlaybackEpisode)return;btn.disabled=true;btn.textContent='Отправляем…';try{await savePlaybackProgress(true);const result=await api('/api/episodes/'+encodeURIComponent(activePlaybackEpisode)+'/request',{method:'POST'});toast(result.already_sent?'Серия уже отправлена в чат с Yupikx':'Серия отправлена в чат с Yupikx');if(tg?.openTelegramLink)tg.openTelegramLink('https://t.me/YupikxLibary_bot');else if(tg?.openLink)tg.openLink('https://t.me/YupikxLibary_bot');else window.open('https://t.me/YupikxLibary_bot','_blank','noopener')}catch(e){toast(e.message)}finally{btn.disabled=false;btn.textContent='Смотреть в боте'}});
+    $('#yxVideoClose')?.addEventListener('click',()=>{clearTimeout(videoWaitTimer);hidePlaybackFallback();savePlaybackProgress(true);video?.pause();if(player)player.classList.add('hidden')});
     document.querySelectorAll('[data-request-episode]').forEach(b=>b.addEventListener('click',async()=>{
       if(b.disabled)return;
       const episodeId=Number(b.dataset.requestEpisode),external=b.dataset.external==='true';
@@ -248,9 +254,9 @@ async function openSeries(id){
         if(!player||!video)throw new Error('Плеер не найден. Обновите Mini App.');
         if(activePlaybackEpisode&&activePlaybackEpisode!==episodeId)await savePlaybackProgress(true);
         video.pause();activePlaybackEpisode=episodeId;videoTitle.textContent=(currentSeries?.series?.title||'Yupikx')+' · '+(b.closest('.episode-row')?.querySelector('.episode-info b')?.textContent||'Серия');
-        videoStatus.textContent='Подключаем видео…';videoTime.textContent='00:00';player.classList.remove('hidden');
+        videoStatus.textContent='Подключаем видео…';videoTime.textContent='00:00';hidePlaybackFallback();player.classList.remove('hidden');
         const restore=()=>{const p=Number(result.progress?.position_seconds)||0;if(p>5&&p<Math.max(0,video.duration-15)){video.currentTime=p;videoStatus.textContent='Продолжаем с '+fmtTime(p)}else videoStatus.textContent='Готов к просмотру';video.removeEventListener('loadedmetadata',restore)};
-        video.addEventListener('loadedmetadata',restore);video.src=result.stream_url;video.load();
+        video.addEventListener('loadedmetadata',restore);video.src=result.stream_url;video.load();armPlaybackWait();
         player.scrollIntoView({behavior:'smooth',block:'center'});
         try{await video.play()}catch{videoStatus.textContent='Нажмите Play для начала просмотра'}
         document.querySelectorAll('[data-request-episode]').forEach(x=>{const t=x.querySelector('.episode-button-label');if(t&&x!==b&&x.dataset.external!=='true')t.textContent='Смотреть в плеере'});
