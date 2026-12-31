@@ -2331,3 +2331,13 @@ button svg,[data-icon] svg{pointer-events:none}
 /* Compact Spotify player: override broad iframe rules from the app theme */
 .yx-music-panel iframe.yx-music-spotify{display:block!important;visibility:visible!important;position:relative!important;width:100%!important;height:152px!important;min-height:152px!important;max-height:152px!important;aspect-ratio:auto!important;margin:10px 0 0!important;padding:0!important;border:0!important;border-radius:12px!important;background:#121212!important;opacity:1!important;transform:none!important}
 .yx-music-panel iframe.yx-music-youtube{display:none!important}
+
+/* Native Yupikx audio controls */
+.yx-music-panel iframe{display:none!important}
+.yx-audio-controls{display:flex;align-items:center;gap:10px;margin-top:11px;padding:10px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff08}
+.yx-audio-play{display:grid;place-items:center;flex:none;width:42px;height:42px;border:0;border-radius:50%;background:#d72e36;color:#fff;cursor:pointer}
+.yx-audio-play svg{width:19px;height:19px;fill:currentColor}
+.yx-audio-state{flex:1;min-width:0;color:#d9cfca;font:800 8px Manrope,sans-serif;letter-spacing:.8px}
+.yx-audio-volume{display:flex;align-items:center;gap:6px;color:#cfc5c0}
+.yx-audio-volume svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.yx-audio-volume input{width:65px;accent-color:#e3484e}
