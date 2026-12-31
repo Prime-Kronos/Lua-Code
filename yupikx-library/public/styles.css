@@ -2341,3 +2341,13 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-audio-volume{display:flex;align-items:center;gap:6px;color:#cfc5c0}
 .yx-audio-volume svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .yx-audio-volume input{width:65px;accent-color:#e3484e}
+
+/* Yupikx in-app episode player */
+.yx-video-player{margin:22px 0 28px;padding:14px;border:1px solid var(--line);background:var(--panel);border-radius:14px;overflow:hidden}
+.yx-video-player.hidden{display:none}
+.yx-video-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.yx-video-top h3{margin:5px 0 0;font:800 16px Unbounded,Manrope,sans-serif;color:var(--text)}
+.yx-video-top button{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--text);font-size:23px;cursor:pointer}
+.yx-video-player video{display:block;width:100%;aspect-ratio:16/9;max-height:70vh;background:#000;border-radius:9px;object-fit:contain}
+.yx-video-foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:var(--muted);font:700 9px Manrope,sans-serif;letter-spacing:.4px}
+@media(max-width:600px){.yx-video-player{padding:10px;margin:16px 0 22px}.yx-video-top h3{font-size:13px}.yx-video-player video{max-height:55vh}}
