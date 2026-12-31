@@ -221,6 +221,17 @@ async function openSeries(id){
       const now=Date.now();if(!force&&now-lastProgressSave<10000)return;lastProgressSave=now;
       try{await api('/api/progress/'+activePlaybackEpisode,{method:'POST',body:JSON.stringify({position_seconds:Math.floor(video.currentTime),duration_seconds:Math.floor(video.duration)})})}catch(e){console.warn('Yupikx playback progress was not saved:',e.message)}
     };
+    // Expand the existing native video fullscreen control into a clean player view.
+    const syncNativeVideoFullscreen=()=>{
+      const active=!!(document.fullscreenElement===video||document.webkitFullscreenElement===video||video?.webkitDisplayingFullscreen);
+      player?.classList.toggle('yx-fullscreen',active);
+      document.body.classList.toggle('yx-video-fullscreen',active);
+      if(active){try{tg?.expand?.()}catch{}}
+    };
+    document.addEventListener('fullscreenchange',syncNativeVideoFullscreen);
+    document.addEventListener('webkitfullscreenchange',syncNativeVideoFullscreen);
+    video?.addEventListener('webkitbeginfullscreen',syncNativeVideoFullscreen);
+    video?.addEventListener('webkitendfullscreen',syncNativeVideoFullscreen);
     video?.addEventListener('timeupdate',()=>{if(videoTime)videoTime.textContent=fmtTime(video.currentTime)+' / '+fmtTime(video.duration);savePlaybackProgress(false)});
     video?.addEventListener('ended',()=>savePlaybackProgress(true));
     video?.addEventListener('waiting',()=>{if(videoStatus)videoStatus.textContent='Загрузка видео…'});
