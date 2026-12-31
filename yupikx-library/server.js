@@ -55,6 +55,7 @@ const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : nu
 const MT_API_ID = Number(process.env.API_ID || 0);
 const MT_API_HASH = process.env.API_HASH || '';
 const MT_SESSION_STRING = process.env.SESSION_STRING || '';
+console.log('MTProto configuration:', { apiId: !!MT_API_ID, apiHash: !!MT_API_HASH, sessionString: !!MT_SESSION_STRING });
 let mtprotoClient = null;
 let mtprotoConnectPromise = null;
 async function getMtprotoClient() {
@@ -1433,7 +1434,8 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
   }
   if (row.source_url) return res.redirect(row.source_url);
   // Preferred path: MTProto reads the original channel message and streams only requested byte ranges.
-  if (row.mt_source_chat && row.mt_source_message_id && MT_SESSION_STRING) {
+  if (row.mt_source_chat && row.mt_source_message_id) {
+    if (!MT_SESSION_STRING) return res.status(503).end('MTProto session is not configured.');
     try {
       const client = await getMtprotoClient();
       if (!client) throw new Error('MTProto credentials/session are not configured.');
@@ -1445,7 +1447,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       let start = 0, end = total - 1, status = 200;
       const range = req.headers.range;
       if (range) {
-        const match = /^bytes=(\\d*)-(\\d*)$/.exec(String(range).trim());
+        const match = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
         if (!match || (!match[1] && !match[2])) {
           res.setHeader('Content-Range', `bytes */${total}`);
           return res.status(416).end();
@@ -1503,7 +1505,16 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
     res.setHeader('Cache-Control', 'private, max-age=1800');
     res.setHeader('Accept-Ranges', tg.headers.get('accept-ranges') || 'bytes');
     for (const h of ['content-length','content-range']) { const value = tg.headers.get(h); if (value) res.setHeader(h, value); }
-    if (tg.body) require('stream').Readable.fromWeb(tg.body).pipe(res); else res.status(502).end();
+    if (tg.body) {
+      const { pipeline } = require('stream');
+      pipeline(require('stream').Readable.fromWeb(tg.body), res, error => {
+        if (error) {
+          console.error('Telegram HTTP stream pipeline failed:', error.message || error);
+          if (!res.headersSent) res.status(502).end('Telegram stream interrupted');
+          else if (!res.destroyed) res.destroy(error);
+        }
+      });
+    } else res.status(502).end();
   } catch (e) { console.error('Telegram video playback error:', e); res.status(502).end('Unable to retrieve media'); }
 });
 app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
