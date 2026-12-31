@@ -208,6 +208,35 @@
     </main>
   </div>
   <nav class="mobile-nav" aria-label="Нижняя навигация"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="wheel"><span data-icon="wheel"></span>Барабан</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
+
+  <section class="yx-music-dock" id="yxMusicDock" aria-label="Музыка Yupikx">
+    <button class="yx-music-toggle" id="yxMusicToggle" type="button" aria-expanded="false" aria-controls="yxMusicPanel" aria-label="Открыть музыкальный плеер">
+      <span class="yx-music-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span>
+      <span class="yx-music-copy"><b>YUPIKX SOUND</b><small>GOLDEN HOUR · PIANO</small></span>
+      <svg class="yx-music-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+    </button>
+    <div class="yx-music-panel hidden" id="yxMusicPanel">
+      <div class="yx-music-panel-head"><div><b>Golden Hour</b><small>Piano Version · Spotify</small></div><button id="yxMusicClose" type="button" aria-label="Закрыть плеер">×</button></div>
+      <iframe title="Golden Hour Piano Version — Spotify" style="border:0;border-radius:12px" src="https://open.spotify.com/embed/album/6B8PQhSlMhx5pOSjmGTfC0?utm_source=generator&theme=0" width="100%" height="152" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+      <p>Нажми Play в плеере, чтобы включить музыку. Громкость регулируется в Spotify или на устройстве.</p>
+    </div>
+  </section>
+  <script>
+  (() => {
+    const toggle = document.getElementById('yxMusicToggle');
+    const panel = document.getElementById('yxMusicPanel');
+    const close = document.getElementById('yxMusicClose');
+    if (!toggle || !panel || !close) return;
+    const setOpen = (open) => {
+      panel.classList.toggle('hidden', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Свернуть музыкальный плеер' : 'Открыть музыкальный плеер');
+      toggle.classList.toggle('is-open', open);
+    };
+    toggle.addEventListener('click', () => setOpen(panel.classList.contains('hidden')));
+    close.addEventListener('click', () => setOpen(false));
+  })();
+  </script>
   <div class="toast" id="toast"></div>
 
 \n</body>
