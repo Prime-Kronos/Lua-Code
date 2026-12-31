@@ -37,6 +37,7 @@
       <button class="nav-item" data-view="history"><span class="ico" data-icon="clock"></span>История просмотров</button>
       <button class="nav-item" data-view="profile"><span class="ico" data-icon="shield"></span>Мой профиль</button>
       <button class="nav-item" data-view="community"><span class="ico" data-icon="users"></span>Сообщество <span class="guard-mini">GUARD</span></button>
+      <button class="nav-item" data-view="wheel"><span class="ico" data-icon="gift"></span>Новогодний барабан <span class="guard-mini">2027</span></button>
       <div class="side-bottom">
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
@@ -137,6 +138,15 @@
         <div class="series-grid" id="historyGrid"></div>
       </section>
       <section id="profileView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">YOUR YUPIKX SPACE</div><h1>Твой <em>профиль</em></h1><p>Личная статистика и твоя коллекция историй.</p></div><div id="profileContent"></div></section>
+      <section id="wheelView" class="view hidden"><div class="wheel-page">
+<div class="wheel-kicker">YUPIKX LIBRARY · NEW YEAR 2027</div><h1>Новогодний <em>барабан</em> 🎄</h1><p class="wheel-lead">Испытай удачу — возможно, подарок уже ждёт тебя.</p>
+<div class="wheel-stage"><div class="wheel-pointer">▼</div><div class="wheel-disc" id="wheelDisc" aria-label="Барабан с семью секторами"><div class="wheel-sector-labels"><span>⭐<b>100 STARS</b></span><span>🧸<b>МИШКА</b></span><span>👛<b>КОШЕЛЁК</b></span><span>🎁<b>50 STARS</b></span><span>❄️<b>ПУСТО</b></span><span>✨<b>ПУСТО</b></span><span>🎄<b>ПУСТО</b></span></div><div class="wheel-hub">Y<span>✦</span></div></div></div>
+<div class="wheel-controls"><button class="primary-btn wheel-spin-btn" id="wheelSpinBtn" type="button">🎡 Крутить барабан</button><div class="wheel-countdown" id="wheelCountdown">Проверяем попытки…</div></div>
+<div class="wheel-prize-grid"><article><span>⭐</span><b>100 Telegram Stars</b><small>Шанс 0,25%</small></article><article><span>🧸</span><b>Мишка · 15 Stars</b><small>Шанс 0,75%</small></article><article><span>👛</span><b>Открытие кошелька</b><small>Шанс 2%</small></article><article><span>🎁</span><b>Подарок · 50 Stars</b><small>Шанс 0,5%</small></article></div>
+<div class="wheel-referral"><div><div class="eyebrow muted">ЕЩЁ ОДНА ПОПЫТКА</div><h2>Пригласи друга</h2><p>Друг должен впервые запустить @YupikxLibary_bot по твоей ссылке. За каждого нового участника — дополнительная прокрутка.</p></div><button class="secondary-btn" id="wheelInviteBtn" type="button">🎁 Пригласить друга</button><div class="wheel-referral-stats" id="wheelReferralStats"></div></div>
+<div class="wheel-result hidden" id="wheelResult" role="status" aria-live="polite"></div><div class="wheel-history"><div class="eyebrow muted">ПОСЛЕДНИЕ РЕЗУЛЬТАТЫ</div><div id="wheelHistoryList">Загружаем историю…</div></div>
+<p class="wheel-note">Бесплатная попытка обновляется каждые 12 часов. Дополнительные попытки начисляются за новых друзей, впервые запустивших бота по твоей ссылке. Ценные призы требуют подтверждения и выдаются администрацией Yupikx.</p>
+</div></section>
       <section id="communityView" class="view hidden">
         <div class="community-hero"><div class="guard-mark">G</div><div><div class="eyebrow muted">YUPIKX COMMUNITY</div><h1>Наше <em>сообщество</em></h1><p>Общайтесь уважительно. Guard следит за порядком и помогает поддерживать безопасную атмосферу.</p></div><span class="guard-status">GUARD ACTIVE</span></div>
         <div class="community-rules"><b>Правила сообщества</b><span>Без оскорблений, травли, угроз, спама и публикации личных данных.</span><span>3 подтверждённых предупреждения — блокировка именно в сообществе.</span></div>
@@ -151,7 +161,7 @@
       <footer class="footer"><span>ЮПИКС<span>.</span> LIBRARY</span><span>СОБРАНО ДЛЯ ЛЮБИТЕЛЕЙ ИСТОРИЙ <b>✦</b></span></footer>
     </main>
   </div>
-  <nav class="mobile-nav" aria-label="Нижняя навигация"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
+  <nav class="mobile-nav" aria-label="Нижняя навигация"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="wheel"><span data-icon="gift"></span>Барабан</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
   <div class="toast" id="toast"></div>
 
 \n</body>
