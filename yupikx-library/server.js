@@ -168,6 +168,8 @@ async function initDb() {
       CHECK ((source_type='referral' AND referral_id IS NOT NULL) OR (source_type='cooldown' AND referral_id IS NULL))
     );
     CREATE INDEX IF NOT EXISTS wheel_spins_user_created_idx ON wheel_spins(user_id,created_at DESC);
+    CREATE TABLE IF NOT EXISTS wheel_event_settings (id INTEGER PRIMARY KEY CHECK(id=1), expires_at TIMESTAMPTZ NOT NULL);
+    INSERT INTO wheel_event_settings(id,expires_at) VALUES(1,NOW()+INTERVAL '10 days') ON CONFLICT(id) DO NOTHING;
 
     CREATE TABLE IF NOT EXISTS community_posts (
       id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
@@ -1363,8 +1365,9 @@ async function wheelState(userId){
  (SELECT MAX(created_at) FROM wheel_spins WHERE user_id=$1 AND source_type='cooldown') AS last_free_spin,
  (SELECT COUNT(*)::int FROM user_referrals r WHERE r.referrer_id=$1 AND NOT EXISTS(SELECT 1 FROM wheel_spins w WHERE w.referral_id=r.referred_id)) AS bonus_spins,
  (SELECT COUNT(*)::int FROM user_referrals WHERE referrer_id=$1) AS total_referrals`,[userId]);
- const row=q.rows[0]||{},last=row.last_free_spin?new Date(row.last_free_spin):null,next=last?new Date(last.getTime()+12*60*60*1000):null;
- return {prizes:WHEEL_PRIZES,free_ready:!next||next<=new Date(),next_free_at:next?.toISOString()||null,bonus_spins:Number(row.bonus_spins||0),total_referrals:Number(row.total_referrals||0)};
+ const event=await pool.query('SELECT expires_at,expires_at>NOW() AS active FROM wheel_event_settings WHERE id=1');
+ const row=q.rows[0]||{},last=row.last_free_spin?new Date(row.last_free_spin):null,next=last?new Date(last.getTime()+12*60*60*1000):null,eventRow=event.rows[0];
+ return {prizes:WHEEL_PRIZES,free_ready:!next||next<=new Date(),next_free_at:next?.toISOString()||null,bonus_spins:Number(row.bonus_spins||0),total_referrals:Number(row.total_referrals||0),event_active:!!eventRow?.active,event_ends_at:eventRow?.expires_at||null};
 }
 app.get('/api/wheel/state',telegramAuth,async(req,res)=>{
  try{await saveUser(req.telegramUser);const state=await wheelState(req.telegramUser.id);res.setHeader('Cache-Control','no-store');res.json({...state,referral_link:'https://t.me/'+(bot?.botInfo?.username||'YupikxLibary_bot')+'?start=ref_'+req.telegramUser.id});}
@@ -1373,6 +1376,8 @@ app.get('/api/wheel/state',telegramAuth,async(req,res)=>{
 app.post('/api/wheel/spin',telegramAuth,async(req,res)=>{
  const userId=req.telegramUser.id,client=await pool.connect();
  try{
+  const event=await pool.query('SELECT expires_at>NOW() AS active FROM wheel_event_settings WHERE id=1');
+  if(!event.rows[0]?.active)return res.status(410).json({error:'Новогоднее событие Yupikx завершилось.'});
   await saveUser(req.telegramUser);await client.query('BEGIN');await client.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE',[userId]);
   const last=await client.query("SELECT created_at FROM wheel_spins WHERE user_id=$1 AND source_type='cooldown' ORDER BY created_at DESC LIMIT 1",[userId]);
   const next=last.rowCount?new Date(new Date(last.rows[0].created_at).getTime()+12*60*60*1000):null;
