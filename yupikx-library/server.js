@@ -688,11 +688,13 @@ async function subscriptionState(userId){
     catch(e){console.warn('Subscription check failed:',e.description||e.message);return {required:true,subscribed:false,channel,unavailable:true};}
   }
   bot.command('start',async ctx=>{
-    const existed = await pool.query('SELECT 1 FROM users WHERE telegram_id=$1', [ctx.from.id]);
     await saveUser(ctx.from);
-    const startArg = String(ctx.match || '').trim();
+    const startArg = String(ctx.match || ctx.message?.text?.replace(/^\/start(?:@\w+)?\s*/, '') || '').trim();
     const referralMatch = startArg.match(/^ref_(\d{1,20})$/);
-    if (!existed.rowCount && referralMatch) {
+    // Mini App auth can create the user row before their first actual /start.
+    // Attribute referrals on the first bot start, not only when the DB user row is new.
+    const previous = await pool.query('SELECT chat_id,message_id FROM bot_start_messages WHERE user_id=$1', [ctx.from.id]);
+    if (!previous.rowCount && referralMatch) {
       const referrerId = referralMatch[1];
       if (referrerId !== String(ctx.from.id)) {
         await pool.query(`INSERT INTO user_referrals(referred_id,referrer_id)
@@ -700,7 +702,6 @@ async function subscriptionState(userId){
           ON CONFLICT(referred_id) DO NOTHING`, [ctx.from.id, referrerId]);
       }
     }
-    const previous = await pool.query('SELECT chat_id,message_id FROM bot_start_messages WHERE user_id=$1', [ctx.from.id]);
     if (previous.rowCount) {
       try { await bot.api.deleteMessage(previous.rows[0].chat_id, Number(previous.rows[0].message_id)); }
       catch (e) { console.warn('Previous /start message could not be deleted:', e.description || e.message); }
