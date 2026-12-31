@@ -1237,24 +1237,31 @@ app.delete('/api/community/moderation/bans/:userId', telegramAuth, async (req,re
 });
 
 app.get('/api/wheel/asset/:type', async (req,res) => {
-  if(!bot) return res.status(503).end('Telegram bot unavailable');
   const type=String(req.params.type||'');
+  if(type==='stars'){
+    res.setHeader('Content-Type','image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control','public, max-age=86400');
+    return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff7b8"/><stop offset=".32" stop-color="#ffe45c"/><stop offset=".7" stop-color="#f6a900"/><stop offset="1" stop-color="#d87900"/></linearGradient><radialGradient id="b"><stop stop-color="#fff8c5" stop-opacity=".9"/><stop offset="1" stop-color="#f9b51b" stop-opacity="0"/></radialGradient><filter id="s" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="64" cy="64" r="61" fill="url(#b)"/><path d="M64 7 78 43 117 45 87 70 97 108 64 87 31 108 41 70 11 45 50 43Z" fill="url(#g)" stroke="#fff2a1" stroke-width="3" stroke-linejoin="round" filter="url(#s)"/><path d="m64 15 10 31 33 2-25 21 8 31-26-18-26 18 8-31-25-21 33-2Z" fill="#fff2a0" opacity=".28"/></svg>`);
+  }
+  if(!bot) return res.status(503).end('Telegram bot unavailable');
+  if(!['bear','gift'].includes(type)) return res.status(404).end('Unknown wheel asset');
   try {
-    let sticker=null;
-    if(type==='stars'){
-      const rows=await bot.api.getCustomEmojiStickers(['5951810621887484519']);
-      sticker=rows?.[0]||null;
-    } else if(type==='bear'||type==='gift'){
-      const data=await bot.api.getAvailableGifts();
-      const wanted=type==='bear'?'🧸':'🎁';
-      const gifts=(data?.gifts||[]).filter(x=>x.sticker?.emoji===wanted);
-      sticker=gifts[0]?.sticker||null;
-    }
-    if(!sticker?.file_id) return res.status(404).end('Telegram sticker unavailable');
-    const file=await bot.api.getFile(sticker.file_id);
+    const data=await bot.api.getAvailableGifts();
+    const wanted=type==='bear'?'🧸':'🎁';
+    const gifts=data?.gifts||[];
+    let gift=gifts.find(x=>x.sticker?.emoji===wanted);
+    if(!gift && type==='gift') gift=gifts.find(x=>x.sticker?.emoji==='🎀');
+    const sticker=gift?.sticker;
+    if(!sticker) return res.status(404).end('Matching Telegram gift sticker unavailable');
+    // Telegram gift stickers may be animated/video; use their static WEBP/JPG thumbnail for HTML img.
+    const image=sticker.thumbnail?.file_id ? sticker.thumbnail : (!sticker.is_animated&&!sticker.is_video ? sticker : null);
+    if(!image?.file_id) return res.status(404).end('Static Telegram gift thumbnail unavailable');
+    const file=await bot.api.getFile(image.file_id);
     const tg=await fetch('https://api.telegram.org/file/bot'+BOT_TOKEN+'/'+file.file_path);
     if(!tg.ok)return res.status(502).end('Telegram sticker unavailable');
-    res.setHeader('Content-Type',tg.headers.get('content-type')||'image/webp');
+    const contentType=tg.headers.get('content-type')||'image/webp';
+    if(!/^image\/(webp|jpeg|png)$/i.test(contentType)) return res.status(415).end('Unsupported Telegram sticker image format');
+    res.setHeader('Content-Type',contentType);
     res.setHeader('Cache-Control','public, max-age=86400, stale-while-revalidate=604800');
     if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
   } catch(e){console.error('Wheel Telegram asset:',e);res.status(502).end('Unable to load Telegram asset');}
