@@ -58,6 +58,7 @@ const MT_SESSION_STRING = String(process.env.SESSION_STRING || '').trim();
 console.log('MTProto configuration:', { apiId: !!MT_API_ID, apiHash: !!MT_API_HASH, sessionString: !!MT_SESSION_STRING });
 let mtprotoClient = null;
 let mtprotoConnectPromise = null;
+const mtprotoMessageCache = new Map();
 async function getMtprotoClient() {
   if (!MT_API_ID || !MT_API_HASH || !MT_SESSION_STRING) return null;
   if (mtprotoClient && await mtprotoClient.checkAuthorization().catch(() => false)) return mtprotoClient;
@@ -1453,7 +1454,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       if(/^\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
     }
   }
-  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind,mi.caption AS mt_caption FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
+  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind,mi.caption AS mt_caption,mi.created_at AS mt_created_at FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) { console.warn('Video stream episode lookup missed:', { episodeId: String(req.params.id) }); return res.status(404).end('Not found'); }
   if(!streamUser?.id) { console.warn('Video stream auth rejected:', { episodeId: String(req.params.id) }); return res.status(401).end('Open Yupikx inside Telegram.'); }
   if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
@@ -1479,33 +1480,74 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       console.log('Video MTProto account check:', { isAdminAccount: configuredAdmins.includes(String(me?.id)), isBotAccount: !!me?.bot });
       const peer = await client.getEntity(row.mt_source_chat);
       console.log('Video MTProto peer resolved:', { peerClass: peer?.className || peer?.constructor?.name || null, peerId: String(peer?.id || ''), peerUsername: peer?.username || null });
-      const messages = await client.getMessages(peer, { ids: [Number(row.mt_source_message_id)] });
-      let message = messages?.find(item => item?.media) || null;
-      console.log('Video MTProto direct lookup:', { episodeId: String(req.params.id), returned: messages?.length || 0, found: !!message, returnedIds: (messages || []).map(item => String(item?.id || '')) });
-      // Inspect the actual dialog history before trying a size-based recovery.
+      let message = mtprotoMessageCache.get(String(req.params.id)) || null;
       if (!message) {
-        const recent = await client.getMessages(peer, { limit: 200 });
+        const messages = await client.getMessages(peer, { ids: [Number(row.mt_source_message_id)] });
+        message = messages?.find(item => item?.media) || null;
+        console.log('Video MTProto direct lookup:', { episodeId: String(req.params.id), returned: messages?.length || 0, found: !!message, returnedIds: (messages || []).map(item => String(item?.id || '')) });
+      }
+      // Bot API message IDs are not the same ID space as the admin account's
+      // MTProto dialog. Recover the original message by exact file size and
+      // upload timestamp, paging backwards through the dialog history.
+      if (!message) {
         const expectedSize = Number(row.mt_file_size || 0);
-        const candidates = recent.filter(item => {
-          const doc = item?.document || item?.media?.document;
-          return !!item?.media && !!doc && Number(doc.size || 0) === expectedSize;
-        });
-        console.log('Video MTProto history diagnostic:', {
+        const targetTime = row.mt_created_at ? Math.floor(new Date(row.mt_created_at).getTime() / 1000) : 0;
+        let offsetId = 0;
+        let scanned = 0;
+        let pages = 0;
+        let oldestDate = null;
+        let lastPageOldestId = null;
+        const maxPages = 120;
+        while (pages < maxPages) {
+          const page = await client.getMessages(peer, { limit: 100, ...(offsetId ? { offsetId } : {}) });
+          pages += 1;
+          if (!page?.length) break;
+          scanned += page.length;
+          const candidates = page.filter(item => {
+            const doc = item?.document || item?.media?.document;
+            return !!item?.media && !!doc && Number(doc.size || 0) === expectedSize;
+          });
+          if (candidates.length) {
+            const ranked = candidates.map(item => ({
+              item,
+              date: Number(item?.date || 0),
+              delta: targetTime && item?.date ? Math.abs(Number(item.date) - targetTime) : 0
+            })).sort((a, b) => a.delta - b.delta);
+            message = ranked[0].item;
+            console.log('Video MTProto history match:', {
+              episodeId: String(req.params.id),
+              messageId: String(message?.id || ''),
+              fileSize: expectedSize,
+              messageDate: message?.date ? new Date(Number(message.date) * 1000).toISOString() : null,
+              targetDate: targetTime ? new Date(targetTime * 1000).toISOString() : null,
+              pages,
+              scanned
+            });
+            break;
+          }
+          const oldest = page[page.length - 1];
+          const oldestId = Number(oldest?.id || 0);
+          oldestDate = Number(oldest?.date || 0) || oldestDate;
+          if (!oldestId || oldestId === lastPageOldestId || page.length < 100) break;
+          lastPageOldestId = oldestId;
+          offsetId = oldestId;
+          // The import timestamp is captured as soon as the bot receives the
+          // upload. A six-hour margin tolerates processing delays/timezones.
+          if (targetTime && oldestDate && oldestDate < targetTime - 6 * 60 * 60) break;
+        }
+        console.log('Video MTProto history search:', {
           episodeId: String(req.params.id),
-          scanned: recent.length,
           expectedSize,
-          newestMessages: recent.slice(0, 25).map(item => ({
-            id: String(item?.id || ''),
-            date: item?.date ? new Date(item.date * 1000).toISOString() : null,
-            mediaClass: item?.media?.className || item?.media?.constructor?.name || null,
-            documentSize: Number(item?.document?.size || item?.media?.document?.size || 0),
-            hasMedia: !!item?.media,
-            textLength: String(item?.message || '').length
-          })),
-          sizeMatches: candidates.map(item => ({ id: String(item?.id || ''), size: Number(item?.document?.size || item?.media?.document?.size || 0) }))
+          targetDate: targetTime ? new Date(targetTime * 1000).toISOString() : null,
+          pages,
+          scanned,
+          oldestDate: oldestDate ? new Date(oldestDate * 1000).toISOString() : null,
+          matchFound: !!message
         });
-        message = candidates[0] || null;
-        console.log('Video MTProto history fallback:', { episodeId: String(req.params.id), scanned: recent.length, matchFound: !!message, candidates: candidates.length });
+      }
+      if (message?.media) {
+        mtprotoMessageCache.set(String(req.params.id), message);
+        if (mtprotoMessageCache.size > 250) mtprotoMessageCache.delete(mtprotoMessageCache.keys().next().value);
       }
       if (!message?.media) return res.status(404).end('Telegram account cannot see the original video message in this bot chat.');
       const document = message.document || message.media?.document || null;
