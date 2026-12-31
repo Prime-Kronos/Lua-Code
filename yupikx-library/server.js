@@ -4,6 +4,8 @@ const http = require('http');
 const crypto = require('crypto');
 const { Pool } = require('pg');
 const { Bot, InlineKeyboard, webhookCallback } = require('grammy');
+const { TelegramClient } = require('teleproto');
+const { StringSession } = require('teleproto/sessions');
 const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
@@ -50,6 +52,33 @@ async function refreshCatalogSlugAllowlist() {
 
 let catalogCache = { general: { expiresAt: 0, payload: null }, age16: { expiresAt: 0, payload: null } };
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
+const MT_API_ID = Number(process.env.API_ID || 0);
+const MT_API_HASH = process.env.API_HASH || '';
+const MT_SESSION_STRING = process.env.SESSION_STRING || '';
+let mtprotoClient = null;
+let mtprotoConnectPromise = null;
+async function getMtprotoClient() {
+  if (!MT_API_ID || !MT_API_HASH || !MT_SESSION_STRING) return null;
+  if (mtprotoClient && await mtprotoClient.checkAuthorization().catch(() => false)) return mtprotoClient;
+  if (!mtprotoConnectPromise) {
+    mtprotoConnectPromise = (async () => {
+      const client = new TelegramClient(new StringSession(MT_SESSION_STRING), MT_API_ID, MT_API_HASH, {
+        connectionRetries: 3,
+        requestRetries: 2,
+        downloadPool: { download: { sessions: 2, inFlight: 2 }, upload: { sessions: 1, inFlight: 1 }, cdnSupported: true }
+      });
+      await client.connect();
+      if (!await client.checkAuthorization()) {
+        await client.disconnect().catch(() => {});
+        throw new Error('MTProto session is not authorized; set a valid SESSION_STRING.');
+      }
+      mtprotoClient = client;
+      console.log('MTProto media session connected.');
+      return client;
+    })().finally(() => { mtprotoConnectPromise = null; });
+  }
+  return mtprotoConnectPromise;
+}
 let startupReady = Promise.resolve();
 let startupIsReady = false;
 const pendingTelegramUpdates = [];
@@ -1389,7 +1418,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       if(/^\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
     }
   }
-  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
+  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).end('Not found');
   if(!streamUser?.id)return res.status(401).end('Open Yupikx inside Telegram.');
   if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
@@ -1403,12 +1432,73 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
     } catch (e) { console.error('B2 playback signing error:', e); return res.status(502).end('B2 playback unavailable'); }
   }
   if (row.source_url) return res.redirect(row.source_url);
+  // Preferred path: MTProto reads the original channel message and streams only requested byte ranges.
+  if (row.mt_source_chat && row.mt_source_message_id && MT_SESSION_STRING) {
+    try {
+      const client = await getMtprotoClient();
+      if (!client) throw new Error('MTProto credentials/session are not configured.');
+      const messages = await client.getMessages(row.mt_source_chat, { ids: [Number(row.mt_source_message_id)] });
+      const message = messages?.[0];
+      if (!message?.media) return res.status(404).end('MTProto source message has no media.');
+      const total = Number(message.document?.size || message.media?.document?.size || row.mt_file_size || 0);
+      if (!total) return res.status(502).end('Telegram media size is unavailable.');
+      let start = 0, end = total - 1, status = 200;
+      const range = req.headers.range;
+      if (range) {
+        const match = /^bytes=(\\d*)-(\\d*)$/.exec(String(range).trim());
+        if (!match || (!match[1] && !match[2])) {
+          res.setHeader('Content-Range', `bytes */${total}`);
+          return res.status(416).end();
+        }
+        if (!match[1]) {
+          const suffix = Number(match[2]);
+          if (!Number.isSafeInteger(suffix) || suffix <= 0) return res.status(416).end();
+          start = Math.max(0, total - suffix);
+        } else {
+          start = Number(match[1]);
+          if (match[2]) end = Number(match[2]);
+        }
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= total || end < start) {
+          res.setHeader('Content-Range', `bytes */${total}`);
+          return res.status(416).end();
+        }
+        end = Math.min(end, total - 1);
+        status = 206;
+      }
+      const length = end - start + 1;
+      res.status(status);
+      res.setHeader('Content-Type', message.document?.mimeType || 'video/mp4');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Length', String(length));
+      if (status === 206) res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      const controller = new AbortController();
+      res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+      let sent = 0;
+      for await (const chunk of client.iterDownload(message, { offset: start, limit: length, requestSize: 512 * 1024, signal: controller.signal })) {
+        if (controller.signal.aborted || res.destroyed) break;
+        const remaining = length - sent;
+        const part = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+        if (!part.length) break;
+        sent += part.length;
+        if (!res.write(part)) await new Promise(resolve => res.once('drain', resolve));
+        if (sent >= length) break;
+      }
+      if (!res.destroyed) res.end();
+      return;
+    } catch (e) {
+      console.error('MTProto video playback error:', e.message || e);
+      if (!res.headersSent) return res.status(502).end('MTProto media unavailable');
+      return res.destroy(e);
+    }
+  }
   if (!row.telegram_file_id || !bot) return res.status(404).end('Media source unavailable');
   try {
     const file = await bot.api.getFile(row.telegram_file_id);
     const range = req.headers.range;
     const tg = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, { headers: range ? { Range: range } : {} });
-    if (!tg.ok && tg.status !== 206) return res.status(502).end('Telegram media unavailable');    res.status(tg.status);
+    if (!tg.ok && tg.status !== 206) return res.status(502).end('Telegram media unavailable');
+    res.status(tg.status);
     res.setHeader('Content-Type', tg.headers.get('content-type') || 'video/mp4');
     res.setHeader('Cache-Control', 'private, max-age=1800');
     res.setHeader('Accept-Ranges', tg.headers.get('accept-ranges') || 'bytes');
