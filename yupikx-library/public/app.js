@@ -222,7 +222,6 @@ async function openSeries(id){
       try{await api('/api/progress/'+activePlaybackEpisode,{method:'POST',body:JSON.stringify({position_seconds:Math.floor(video.currentTime),duration_seconds:Math.floor(video.duration)})})}catch(e){console.warn('Yupikx playback progress was not saved:',e.message)}
     };
     video?.addEventListener('timeupdate',()=>{if(videoTime)videoTime.textContent=fmtTime(video.currentTime)+' / '+fmtTime(video.duration);savePlaybackProgress(false)});
-    video?.addEventListener('pause',()=>savePlaybackProgress(true));
     video?.addEventListener('ended',()=>savePlaybackProgress(true));
     video?.addEventListener('waiting',()=>{if(videoStatus)videoStatus.textContent='Загрузка видео…'});
     video?.addEventListener('playing',()=>{if(videoStatus)videoStatus.textContent='Воспроизведение'});
