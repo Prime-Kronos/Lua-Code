@@ -1485,19 +1485,41 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Content-Length', String(length));
       if (status === 206) res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
-      const controller = new AbortController();
-      res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+      // Do not pass an AbortSignal into teleproto iterDownload: cancelling a browser
+      // Range request can otherwise surface as an unhandled Undici stream error and
+      // terminate the Render process. Finish the current bounded range safely.
       let sent = 0;
-      for await (const chunk of client.iterDownload(message, { offset: start, limit: length, requestSize: 512 * 1024, signal: controller.signal })) {
-        if (controller.signal.aborted || res.destroyed) break;
+      const download = client.iterDownload(message, { offset: start, limit: length, requestSize: 128 * 1024 });
+      for await (const chunk of download) {
+        if (res.destroyed || res.writableEnded) return;
         const remaining = length - sent;
         const part = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
         if (!part.length) break;
         sent += part.length;
-        if (!res.write(part)) await new Promise(resolve => res.once('drain', resolve));
+        if (!res.write(part)) {
+          await new Promise((resolve, reject) => {
+            const onDrain = () => { cleanup(); resolve(); };
+            const onClose = () => { cleanup(); resolve(); };
+            const onError = error => { cleanup(); reject(error); };
+            const cleanup = () => {
+              res.off('drain', onDrain);
+              res.off('close', onClose);
+              res.off('error', onError);
+            };
+            res.once('drain', onDrain);
+            res.once('close', onClose);
+            res.once('error', onError);
+          });
+          if (res.destroyed || res.writableEnded) return;
+        }
         if (sent >= length) break;
       }
-      if (!res.destroyed) res.end();
+      if (res.destroyed || res.writableEnded) return;
+      if (sent !== length) {
+        console.error('MTProto range incomplete:', { expected: length, sent, start, end });
+        return res.destroy(new Error('MTProto range ended before all requested bytes arrived.'));
+      }
+      res.end();
       return;
     } catch (e) {
       console.error('MTProto video playback error:', e.message || e);
