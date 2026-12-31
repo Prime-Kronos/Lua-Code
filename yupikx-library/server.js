@@ -1386,13 +1386,13 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       const payload=userId+'.'+episodeId+'.'+expires;
       const expected=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
       const a=Buffer.from(expected,'hex'),b=Buffer.from(signature,'hex');
-      if(/^\\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
+      if(/^\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
     }
   }
   const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).end('Not found');
   if(!streamUser?.id)return res.status(401).end('Open Yupikx inside Telegram.');
-  if (Number(q.rows[0].min_age || 0) >= 16) return res.status(403).end('Материалы 16+ доступны только через Telegram-бота после подтверждения возраста.');
+  if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
   if(q.rows[0].release_at&&new Date(q.rows[0].release_at)>new Date())return res.status(423).end('Episode is not released yet.');
   const row = q.rows[0];
   if (row.source_key && b2 && B2_BUCKET) {
