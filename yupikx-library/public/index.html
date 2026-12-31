@@ -138,45 +138,37 @@
         <div class="series-grid" id="historyGrid"></div>
       </section>
       <section id="profileView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">YOUR YUPIKX SPACE</div><h1>Твой <em>профиль</em></h1><p>Личная статистика и твоя коллекция историй.</p></div><div id="profileContent"></div></section>
-      <section id="wheelView" class="view hidden"><div class="wheel-page wheel-redesign">
-  <div class="wheel-hero">
-    <div class="wheel-season-line">YUPIKX WINTER FEST</div>
-    <div class="wheel-hero-copy"><div class="wheel-year">SPECIAL EVENT · 2027</div><h1>Новогодний <em>барабан</em></h1><p>Крути и забирай свой приз.</p></div>
-  </div>
-  <div class="wheel-main-layout">
-    <div class="wheel-machine">
-      <div class="wheel-machine-top"><span>YUPIKX LUCKY SPIN</span><span class="wheel-live-dot">EVENT ACTIVE</span></div>
-      <div class="wheel-stage wheel-stage-new"><div class="wheel-pointer">▼</div>
-        <div class="wheel-disc" id="wheelDisc" aria-label="Барабан с восемью секторами">
-          <div class="wheel-sector-labels">
-            <span>100 STARS</span>
-            <span>МИШКА · 15</span>
-            <span>КОШЕЛЁК</span>
-            <span>ПОДАРОК · 50</span>
-            <span>РЕКЛАМА В ТГК · 30 МИН</span>
-            <span>ПУСТО</span>
-            <span>ПУСТО</span>
-            <span>ПУСТО</span>
-          </div>
-          <div class="wheel-hub">Y</div>
-        </div>
-      </div>
-      <div class="wheel-controls"><button class="primary-btn wheel-spin-btn" id="wheelSpinBtn" type="button"><span>КРУТИТЬ БАРАБАН</span></button><div class="wheel-countdown" id="wheelCountdown">Проверяем попытки…</div></div>
-      <div class="wheel-trust-line">ЧЕСТНЫЙ СЛУЧАЙНЫЙ РЕЗУЛЬТАТ</div>
+      <section id="wheelView" class="view hidden"><div class="yx-wheel">
+  <header class="yx-wheel-head">
+    <div class="yx-wheel-brand"><span>Y.</span><div><b>ЮПИКС<span>.</span></b><small>СПЕЦИАЛЬНОЕ СОБЫТИЕ · 2027</small></div></div>
+    <div class="yx-wheel-status"><i></i> БАРАБАН АКТИВЕН</div>
+  </header>
+  <div class="yx-wheel-intro"><div class="eyebrow"><i></i> YUPIKX / WINTER DROP</div><h1>Твоя удача.<br><em>Твой приз.</em></h1><p>Один поворот — и результат уже твой. Испытай удачу в новогоднем событии Yupikx.</p></div>
+  <div class="yx-wheel-layout">
+    <div class="yx-wheel-play">
+      <div class="yx-wheel-play-top"><span>01 / LUCKY SPIN</span><span>2027 EDITION</span></div>
+      <div class="yx-wheel-stage"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" id="wheelDisc" aria-label="Барабан с восемью секторами"><div class="wheel-sector-labels"><span>100<br>STARS</span><span>МИШКА<br>15 STARS</span><span>КОШЕЛЁК</span><span>ПОДАРОК<br>50 STARS</span><span>РЕКЛАМА<br>30 МИН</span><span>БЕЗ<br>ПРИЗА</span><span>БЕЗ<br>ПРИЗА</span><span>БЕЗ<br>ПРИЗА</span></div><div class="wheel-hub">Y<span>.</span></div></div></div>
+      <button class="yx-wheel-spin" id="wheelSpinBtn" type="button"><span>КРУТИТЬ БАРАБАН</span><b>↗</b></button>
+      <div class="yx-wheel-countdown" id="wheelCountdown">Проверяем доступные попытки…</div>
+      <div class="yx-wheel-footnote">РЕЗУЛЬТАТ ФОРМИРУЕТСЯ СЕРВЕРОМ · YUPIKX LIBRARY</div>
     </div>
-    <aside class="wheel-side-panel">
-      <div class="wheel-side-head"><div class="eyebrow">ПРИЗЫ</div><h2>Что можно <em>выиграть</em></h2></div>
-      <div class="wheel-prize-grid wheel-prize-names">
-        <article><b>100 Telegram Stars</b></article>
-        <article><b>Мишка · 15 Stars</b></article>
-        <article><b>Открытие кошелька</b></article>
-        <article><b>Подарок · 50 Stars</b></article>
-        <article><b>Рекламный пост в ТГК · 30 минут</b></article>
+    <aside class="yx-wheel-info">
+      <div class="yx-wheel-section-label">02 / ПРИЗОВОЙ ФОНД</div><h2>Что можно<br><em>забрать?</em></h2>
+      <p class="yx-wheel-info-lead">Выигранный приз можно получить лично у администратора проекта.</p>
+      <div class="yx-wheel-prizes">
+        <div><span>01</span><b>100 Telegram Stars</b><small>Звёзды Telegram</small></div>
+        <div><span>02</span><b>Мишка · 15 Stars</b><small>Подарок Telegram</small></div>
+        <div><span>03</span><b>Открытие кошелька</b><small>Специальный бонус</small></div>
+        <div><span>04</span><b>Подарок · 50 Stars</b><small>Подарок Telegram</small></div>
+        <div class="yx-wheel-prize-featured"><span>05</span><b>Рекламный пост в ТГК</b><small>Размещение на 30 минут</small><i>НОВЫЙ ПРИЗ</i></div>
       </div>
-      <div class="wheel-referral"><div><div class="eyebrow">БОНУСНЫЕ ПОПЫТКИ</div><h2>Позови друзей</h2><p>За каждого нового участника, который впервые запустит бота по твоей ссылке, начисляется дополнительная прокрутка.</p></div><button class="secondary-btn" id="wheelInviteBtn" type="button">ПРИГЛАСИТЬ ДРУГА ↗</button><div class="wheel-referral-stats" id="wheelReferralStats"></div></div>
+      <div class="yx-wheel-claim"><div class="yx-wheel-claim-mark">Y.</div><div><b>Выиграл? Забирай.</b><p>Напиши администратору и отправь скрин результата.</p><a href="https://t.me/Rost1ksOfficial" target="_blank" rel="noopener">@Rost1ksOfficial ↗</a></div></div>
     </aside>
   </div>
-  <div class="wheel-bottom-grid"><div class="wheel-history"><div class="eyebrow">ИСТОРИЯ</div><h2>Последние прокрутки</h2><div id="wheelHistoryList">Загружаем историю…</div></div><div class="wheel-event-note"><div><b>Правила</b><p>Бесплатная попытка обновляется каждые 12 часов. Дополнительные попытки начисляются за новых друзей. Выигранный приз можно забрать, написав администратору <a href="https://t.me/Rost1ksOfficial" target="_blank" rel="noopener">@Rost1ksOfficial</a>.</p></div></div></div>
+  <div class="yx-wheel-bottom">
+    <section class="yx-wheel-ref"><div class="yx-wheel-section-label">03 / БОНУСНЫЕ ПОПЫТКИ</div><h3>Приглашай друзей</h3><p>За каждого нового участника, который впервые запустит Yupikx по твоей ссылке, начисляется дополнительная прокрутка.</p><div class="yx-wheel-ref-stats" id="wheelReferralStats">Загружаем статистику…</div><button class="yx-wheel-invite" id="wheelInviteBtn" type="button">ПРИГЛАСИТЬ ДРУГА ↗</button></section>
+    <section class="yx-wheel-history"><div class="yx-wheel-section-label">04 / ТВОЯ АКТИВНОСТЬ</div><h3>Последние прокрутки</h3><div id="wheelHistoryList">Загружаем историю…</div></section>
+  </div>
   <div class="wheel-result hidden" id="wheelResult" role="status" aria-live="polite"></div>
 </div></section>
       <section id="communityView" class="view hidden">
