@@ -2210,3 +2210,16 @@ button svg,[data-icon] svg{pointer-events:none}
 .wheel-referral{background:repeating-linear-gradient(120deg,rgba(255,255,255,.025) 0 1px,transparent 1px 5px),linear-gradient(130deg,#1c3450,#202238 55%,#351d32);border:1px solid rgba(222,186,113,.38);box-shadow:inset 0 1px 0 #ffffff12,0 14px 32px #0005}
 .wheel-referral-stats{color:#e8cf9a}.wheel-result{background:linear-gradient(145deg,#23354b,#161a28);border-color:#d9b76e;box-shadow:0 10px 30px #0006}.wheel-history-row{border-bottom-color:rgba(224,190,119,.18)}.wheel-note{color:#a9a8b2}
 @media(max-width:650px){.wheel-page{padding:24px 12px 38px;border-radius:20px}.wheel-page:after{inset:7px;border-radius:15px}.wheel-stage{width:min(88vw,390px);padding:13px}.wheel-sector-labels span:nth-child(1){transform:rotate(0deg) translateY(-112px)}.wheel-sector-labels span:nth-child(2){transform:rotate(51.428deg) translateY(-112px) rotate(-51.428deg)}.wheel-sector-labels span:nth-child(3){transform:rotate(102.856deg) translateY(-112px) rotate(-102.856deg)}.wheel-sector-labels span:nth-child(4){transform:rotate(154.284deg) translateY(-112px) rotate(-154.284deg)}.wheel-sector-labels span:nth-child(5){transform:rotate(205.712deg) translateY(-112px) rotate(-205.712deg)}.wheel-sector-labels span:nth-child(6){transform:rotate(257.14deg) translateY(-112px) rotate(-257.14deg)}.wheel-sector-labels span:nth-child(7){transform:rotate(308.568deg) translateY(-112px) rotate(-308.568deg)}.wheel-hub{width:74px;height:74px}}
+
+/* Original Telegram sticker art inside the wheel */
+.wheel-sector-labels span{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px}
+.wheel-prize-art{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 5px 4px #0009) drop-shadow(0 0 9px #f8d47b55);image-rendering:auto}
+.wheel-card-art{display:block;width:66px;height:66px;object-fit:contain;margin:0 0 10px;filter:drop-shadow(0 6px 5px #0009) drop-shadow(0 0 12px #e5bf6b44)}
+.wheel-wallet-art,.wheel-wallet-card{display:grid;place-items:center;color:#ffe1a0;text-shadow:0 4px 7px #0009;font-size:54px;line-height:1;filter:drop-shadow(0 5px 5px #0009)}
+.wheel-wallet-art{width:58px;height:58px;border-radius:15px;background:linear-gradient(145deg,#f6d38b,#a96c2c 55%,#5d351f);border:2px solid #ffe8b2;box-shadow:inset 0 2px 4px #fff8d2,inset 0 -5px 9px #492812}
+.wheel-wallet-card{width:66px;height:66px;border-radius:17px;background:linear-gradient(145deg,#f6d38b,#a96c2c 55%,#5d351f);border:2px solid #ffe8b2;box-shadow:inset 0 2px 4px #fff8d2,inset 0 -5px 9px #492812;margin-bottom:10px}
+.wheel-empty-art{font-size:52px;line-height:1;filter:drop-shadow(0 4px 7px #000b)}
+.wheel-empty-art.ice{color:#bceeff;text-shadow:0 0 14px #8bdfff}
+.wheel-empty-art.magic{color:#fff0bc;text-shadow:0 0 16px #c89cff}
+.wheel-empty-art.tree{color:#e6c879;text-shadow:0 0 14px #e3b64b}
+@media(max-width:650px){.wheel-prize-art{width:48px;height:48px}.wheel-card-art{width:58px;height:58px}.wheel-wallet-art{width:48px;height:48px;font-size:45px}.wheel-empty-art{font-size:43px}}
