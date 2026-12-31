@@ -1438,6 +1438,10 @@ app.post('/api/episodes/:id/playback', telegramAuth, async (req,res) => {
   }catch(e){console.error('Episode playback setup failed:',e);return res.status(500).json({error:'Не удалось подготовить видеоплеер.'});}
 });
 app.get('/api/episodes/:id/stream', async (req, res) => {
+  const streamStartedAt = Date.now();
+  console.log('Video stream request:', { episodeId: String(req.params.id), hasRange: !!req.headers.range, hasToken: !!req.query.token });
+  res.on('finish', () => console.log('Video stream response:', { episodeId: String(req.params.id), status: res.statusCode, bytes: res.getHeader('Content-Length') || null, elapsedMs: Date.now() - streamStartedAt }));
+  res.on('close', () => { if (!res.writableEnded) console.warn('Video stream client closed early:', { episodeId: String(req.params.id), status: res.statusCode, elapsedMs: Date.now() - streamStartedAt }); });
   let streamUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
   if(!streamUser?.id&&req.query.token){
     const parts=String(req.query.token).split('.');
@@ -1450,8 +1454,8 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
     }
   }
   const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`, [req.params.id,[...AGE_16_ALLOWED_SLUGS]]);
-  if (!q.rowCount) return res.status(404).end('Not found');
-  if(!streamUser?.id)return res.status(401).end('Open Yupikx inside Telegram.');
+  if (!q.rowCount) { console.warn('Video stream episode lookup missed:', { episodeId: String(req.params.id) }); return res.status(404).end('Not found'); }
+  if(!streamUser?.id) { console.warn('Video stream auth rejected:', { episodeId: String(req.params.id) }); return res.status(401).end('Open Yupikx inside Telegram.'); }
   if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
   if(q.rows[0].release_at&&new Date(q.rows[0].release_at)>new Date())return res.status(423).end('Episode is not released yet.');
   const row = q.rows[0];
@@ -1469,10 +1473,14 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
     try {
       const client = await getMtprotoClient();
       if (!client) throw new Error('MTProto credentials/session are not configured.');
-      const messages = await client.getMessages(row.mt_source_chat, { ids: [Number(row.mt_source_message_id)] });
+      console.log('Video MTProto lookup started:', { episodeId: String(req.params.id), peerConfigured: !!row.mt_source_chat, messageId: String(row.mt_source_message_id) });
+      const peer = await client.getEntity(row.mt_source_chat);
+      const messages = await client.getMessages(peer, { ids: [Number(row.mt_source_message_id)] });
       const message = messages?.[0];
+      console.log('Video MTProto lookup result:', { episodeId: String(req.params.id), found: !!message, hasMedia: !!message?.media, hasDocument: !!message?.document, mediaClass: message?.media?.className || null });
       if (!message?.media) return res.status(404).end('MTProto source message has no media.');
-      const total = Number(message.document?.size || message.media?.document?.size || row.mt_file_size || 0);
+      const document = message.document || message.media?.document || null;
+      const total = Number(document?.size || row.mt_file_size || 0);
       if (!total) return res.status(502).end('Telegram media size is unavailable.');
       let start = 0, end = total - 1, status = 200;
       const range = req.headers.range;
@@ -1499,7 +1507,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       }
       const length = end - start + 1;
       res.status(status);
-      res.setHeader('Content-Type', message.document?.mimeType || 'video/mp4');
+      res.setHeader('Content-Type', document?.mimeType || row.mt_media_kind === 'video' ? 'video/mp4' : 'application/octet-stream');
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Content-Length', String(length));
@@ -1508,6 +1516,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       // Range request can otherwise surface as an unhandled Undici stream error and
       // terminate the Render process. Finish the current bounded range safely.
       let sent = 0;
+      console.log('Video MTProto range started:', { episodeId: String(req.params.id), start, end, total, length });
       const download = client.iterDownload(message, { offset: start, limit: length, requestSize: 128 * 1024 });
       for await (const chunk of download) {
         if (res.destroyed || res.writableEnded) return;
@@ -1538,10 +1547,11 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
         console.error('MTProto range incomplete:', { expected: length, sent, start, end });
         return res.destroy(new Error('MTProto range ended before all requested bytes arrived.'));
       }
+      console.log('Video MTProto range completed:', { episodeId: String(req.params.id), sent, expected: length });
       res.end();
       return;
     } catch (e) {
-      console.error('MTProto video playback error:', e.message || e);
+      console.error('MTProto video playback error:', { episodeId: String(req.params.id), name: e?.name, code: e?.code, message: e?.message || String(e), stack: e?.stack });
       if (!res.headersSent) return res.status(502).end('MTProto media unavailable');
       return res.destroy();
     }
