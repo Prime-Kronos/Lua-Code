@@ -54,7 +54,7 @@ let catalogCache = { general: { expiresAt: 0, payload: null }, age16: { expiresA
 const bot = BOT_TOKEN && !BOT_TOKEN.startsWith('SET_') ? new Bot(BOT_TOKEN) : null;
 const MT_API_ID = Number(process.env.API_ID || 0);
 const MT_API_HASH = process.env.API_HASH || '';
-const MT_SESSION_STRING = process.env.SESSION_STRING || '';
+const MT_SESSION_STRING = String(process.env.SESSION_STRING || '').trim();
 console.log('MTProto configuration:', { apiId: !!MT_API_ID, apiHash: !!MT_API_HASH, sessionString: !!MT_SESSION_STRING });
 let mtprotoClient = null;
 let mtprotoConnectPromise = null;
@@ -63,12 +63,23 @@ async function getMtprotoClient() {
   if (mtprotoClient && await mtprotoClient.checkAuthorization().catch(() => false)) return mtprotoClient;
   if (!mtprotoConnectPromise) {
     mtprotoConnectPromise = (async () => {
-      const client = new TelegramClient(new StringSession(MT_SESSION_STRING), MT_API_ID, MT_API_HASH, {
+      let session;
+      try {
+        session = new StringSession(MT_SESSION_STRING);
+      } catch (error) {
+        throw new Error('SESSION_STRING is invalid or contains extra text/formatting. Generate a fresh StringSession and paste only the token into Render.');
+      }
+      const client = new TelegramClient(session, MT_API_ID, MT_API_HASH, {
         connectionRetries: 3,
         requestRetries: 2,
         downloadPool: { download: { sessions: 2, inFlight: 2 }, upload: { sessions: 1, inFlight: 1 }, cdnSupported: true }
       });
-      await client.connect();
+      try {
+        await client.connect();
+      } catch (error) {
+        await client.disconnect().catch(() => {});
+        throw new Error('MTProto connection failed: ' + (error.message || 'unknown connection error'));
+      }
       if (!await client.checkAuthorization()) {
         await client.disconnect().catch(() => {});
         throw new Error('MTProto session is not authorized; set a valid SESSION_STRING.');
@@ -1491,7 +1502,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
     } catch (e) {
       console.error('MTProto video playback error:', e.message || e);
       if (!res.headersSent) return res.status(502).end('MTProto media unavailable');
-      return res.destroy(e);
+      return res.destroy();
     }
   }
   if (!row.telegram_file_id || !bot) return res.status(404).end('Media source unavailable');
