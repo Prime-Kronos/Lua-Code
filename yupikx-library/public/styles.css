@@ -2351,3 +2351,20 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-video-player video{display:block;width:100%;aspect-ratio:16/9;max-height:70vh;background:#000;border-radius:9px;object-fit:contain}
 .yx-video-foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:var(--muted);font:700 9px Manrope,sans-serif;letter-spacing:.4px}
 @media(max-width:600px){.yx-video-player{padding:10px;margin:16px 0 22px}.yx-video-top h3{font-size:13px}.yx-video-player video{max-height:55vh}}
+
+
+/* Expanded Yupikx video player */
+.yx-video-actions{display:flex;align-items:center;gap:8px;flex:none}
+.yx-video-actions button{display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--line);border-radius:50%;background:rgba(255,255,255,.04);color:var(--text);font-size:22px;line-height:1;cursor:pointer}
+.yx-video-player.yx-player-expanded,
+.yx-video-player:fullscreen{position:fixed!important;inset:0!important;z-index:2147483000!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)!important;border:0!important;border-radius:0!important;background:#000!important;display:flex!important;flex-direction:column!important;justify-content:center!important;overflow:hidden!important}
+.yx-video-player.yx-player-expanded .yx-video-top,
+.yx-video-player:fullscreen .yx-video-top{flex:none;width:100%;margin:0 0 10px!important}
+.yx-video-player.yx-player-expanded .yx-video-top h3,
+.yx-video-player:fullscreen .yx-video-top h3{color:#fff!important}
+.yx-video-player.yx-player-expanded video,
+.yx-video-player:fullscreen video{display:block!important;width:100%!important;height:auto!important;max-height:calc(100dvh - 105px)!important;aspect-ratio:16/9!important;object-fit:contain!important;border-radius:0!important;flex:0 1 auto}
+.yx-video-player.yx-player-expanded .yx-video-foot,
+.yx-video-player:fullscreen .yx-video-foot{flex:none;width:100%;margin-top:10px!important;color:#ddd!important}
+body:has(.yx-player-expanded){overflow:hidden!important}
+@media(max-width:600px){.yx-video-player.yx-player-expanded video{max-height:calc(100dvh - 100px)!important}}
