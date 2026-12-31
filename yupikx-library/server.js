@@ -1451,7 +1451,7 @@ app.post('/api/wheel/promos/admin',adminAuth,async(req,res)=>{
  const spins=Math.max(1,Math.min(1000,Number.parseInt(req.body?.spins,10)||1));
  const maxUses=req.body?.max_uses===''||req.body?.max_uses==null?null:Math.max(1,Math.min(100000,Number.parseInt(req.body.max_uses,10)||1));
  if(!/^[A-Z0-9_-]{4,32}$/.test(code))return res.status(400).json({error:'Код: 4–32 символа, латиница и цифры.'});
- try{const q=await pool.query('INSERT INTO wheel_promo_codes(code,spins,max_uses,created_by) VALUES($1,$2,$3,$4) RETURNING id,code,spins,active,max_uses,expires_at,created_at',[code,spins,maxUses,req.telegramUser.id]);res.status(201).json({promo:q.rows[0});}
+ try{const q=await pool.query('INSERT INTO wheel_promo_codes(code,spins,max_uses,created_by) VALUES($1,$2,$3,$4) RETURNING id,code,spins,active,max_uses,expires_at,created_at',[code,spins,maxUses,req.telegramUser.id]);res.status(201).json({promo:q.rows[0]});}
  catch(error){if(error.code==='23505')return res.status(409).json({error:'Такой промокод уже существует.'});console.error('Create wheel promo failed:',error);res.status(503).json({error:'Не удалось создать промокод.'});}
 });
 app.patch('/api/wheel/promos/admin/:id',adminAuth,async(req,res)=>{
