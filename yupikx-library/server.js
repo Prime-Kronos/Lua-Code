@@ -170,6 +170,26 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS wheel_spins_user_created_idx ON wheel_spins(user_id,created_at DESC);
     CREATE TABLE IF NOT EXISTS wheel_event_settings (id INTEGER PRIMARY KEY CHECK(id=1), expires_at TIMESTAMPTZ NOT NULL);
     INSERT INTO wheel_event_settings(id,expires_at) VALUES(1,NOW()+INTERVAL '10 days') ON CONFLICT(id) DO NOTHING;
+    ALTER TABLE wheel_spins DROP CONSTRAINT IF EXISTS wheel_spins_source_type_check;
+    ALTER TABLE wheel_spins ADD CONSTRAINT wheel_spins_source_type_check CHECK(source_type IN ('cooldown','referral','promo'));
+    ALTER TABLE wheel_spins DROP CONSTRAINT IF EXISTS wheel_spins_check;
+    ALTER TABLE wheel_spins ADD CONSTRAINT wheel_spins_check CHECK((source_type='referral' AND referral_id IS NOT NULL) OR (source_type IN ('cooldown','promo') AND referral_id IS NULL));
+    CREATE TABLE IF NOT EXISTS wheel_promo_codes (
+      id BIGSERIAL PRIMARY KEY, code TEXT NOT NULL UNIQUE,
+      spins INTEGER NOT NULL DEFAULT 1 CHECK(spins BETWEEN 1 AND 1000),
+      active BOOLEAN NOT NULL DEFAULT TRUE, max_uses INTEGER,
+      expires_at TIMESTAMPTZ, created_by BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK(max_uses IS NULL OR max_uses>0)
+    );
+    CREATE TABLE IF NOT EXISTS wheel_promo_redemptions (
+      id BIGSERIAL PRIMARY KEY, code_id BIGINT NOT NULL REFERENCES wheel_promo_codes(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      spins_total INTEGER NOT NULL CHECK(spins_total>0), spins_remaining INTEGER NOT NULL CHECK(spins_remaining>=0),
+      redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(code_id,user_id)
+    );
+    CREATE INDEX IF NOT EXISTS wheel_promo_redemptions_user_idx ON wheel_promo_redemptions(user_id,redeemed_at DESC);
+    INSERT INTO wheel_promo_codes(code,spins,max_uses) VALUES('YUPIKX2027',1,NULL) ON CONFLICT(code) DO NOTHING;
 
     CREATE TABLE IF NOT EXISTS community_posts (
       id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
@@ -1364,10 +1384,11 @@ async function wheelState(userId){
  const q=await pool.query(`SELECT
  (SELECT MAX(created_at) FROM wheel_spins WHERE user_id=$1 AND source_type='cooldown') AS last_free_spin,
  (SELECT COUNT(*)::int FROM user_referrals r WHERE r.referrer_id=$1 AND NOT EXISTS(SELECT 1 FROM wheel_spins w WHERE w.referral_id=r.referred_id)) AS bonus_spins,
- (SELECT COUNT(*)::int FROM user_referrals WHERE referrer_id=$1) AS total_referrals`,[userId]);
+ (SELECT COUNT(*)::int FROM user_referrals WHERE referrer_id=$1) AS total_referrals,
+ (SELECT COALESCE(SUM(spins_remaining),0)::int FROM wheel_promo_redemptions WHERE user_id=$1) AS promo_spins`,[userId]);
  const event=await pool.query('SELECT expires_at,expires_at>NOW() AS active FROM wheel_event_settings WHERE id=1');
  const row=q.rows[0]||{},last=row.last_free_spin?new Date(row.last_free_spin):null,next=last?new Date(last.getTime()+12*60*60*1000):null,eventRow=event.rows[0];
- return {prizes:WHEEL_PRIZES,free_ready:!next||next<=new Date(),next_free_at:next?.toISOString()||null,bonus_spins:Number(row.bonus_spins||0),total_referrals:Number(row.total_referrals||0),event_active:!!eventRow?.active,event_ends_at:eventRow?.expires_at||null};
+ return {prizes:WHEEL_PRIZES,free_ready:!next||next<=new Date(),next_free_at:next?.toISOString()||null,bonus_spins:Number(row.bonus_spins||0),promo_spins:Number(row.promo_spins||0),total_referrals:Number(row.total_referrals||0),event_active:!!eventRow?.active,event_ends_at:eventRow?.expires_at||null};
 }
 app.get('/api/wheel/state',telegramAuth,async(req,res)=>{
  try{await saveUser(req.telegramUser);const state=await wheelState(req.telegramUser.id);res.setHeader('Cache-Control','no-store');res.json({...state,referral_link:'https://t.me/'+(bot?.botInfo?.username||'YupikxLibary_bot')+'?start=ref_'+req.telegramUser.id});}
@@ -1379,16 +1400,19 @@ app.post('/api/wheel/spin',telegramAuth,async(req,res)=>{
   const event=await pool.query('SELECT expires_at>NOW() AS active FROM wheel_event_settings WHERE id=1');
   if(!event.rows[0]?.active)return res.status(410).json({error:'Новогоднее событие Yupikx завершилось.'});
   await saveUser(req.telegramUser);await client.query('BEGIN');await client.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE',[userId]);
+  const promo=await client.query("SELECT id FROM wheel_promo_redemptions WHERE user_id=$1 AND spins_remaining>0 ORDER BY redeemed_at,id LIMIT 1 FOR UPDATE",[userId]);
   const last=await client.query("SELECT created_at FROM wheel_spins WHERE user_id=$1 AND source_type='cooldown' ORDER BY created_at DESC LIMIT 1",[userId]);
   const next=last.rowCount?new Date(new Date(last.rows[0].created_at).getTime()+12*60*60*1000):null;
-  let sourceType='cooldown',referralId=null;
-  if(next&&next>new Date()){
+  let sourceType='cooldown',referralId=null,promoRedemptionId=null;
+  if(promo.rowCount){sourceType='promo';promoRedemptionId=promo.rows[0].id;}
+  else if(next&&next>new Date()){
    const referral=await client.query(`SELECT r.referred_id FROM user_referrals r WHERE r.referrer_id=$1 AND NOT EXISTS(SELECT 1 FROM wheel_spins w WHERE w.referral_id=r.referred_id) ORDER BY r.created_at ASC LIMIT 1 FOR UPDATE OF r`,[userId]);
-   if(!referral.rowCount){await client.query('ROLLBACK');return res.status(429).json({error:'Следующая бесплатная прокрутка будет доступна позже.',next_free_at:next.toISOString()});}
+   if(!referral.rowCount){await client.query('ROLLBACK');return res.status(429).json({error:'Следующая бесплатная прокрутка будет доступна позже. Активируйте промокод или пригласите друга.',next_free_at:next.toISOString()});}
    sourceType='referral';referralId=referral.rows[0].referred_id;
   }
   const prize=pickWheelPrize(),rewardStatus=prize.reward?'pending':'none';
   const inserted=await client.query(`INSERT INTO wheel_spins(user_id,source_type,referral_id,prize_key,odds_percent,reward_status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at`,[userId,sourceType,referralId,prize.key,prize.odds,rewardStatus]);
+  if(promoRedemptionId)await client.query('UPDATE wheel_promo_redemptions SET spins_remaining=GREATEST(0,spins_remaining-1) WHERE id=$1',[promoRedemptionId]);
   await client.query('COMMIT');
   if(prize.reward && bot && ADMIN_IDS.size){
    const userLabel='Telegram ID: '+userId+(req.telegramUser.username?' · @'+req.telegramUser.username:'');
@@ -1398,6 +1422,42 @@ app.post('/api/wheel/spin',telegramAuth,async(req,res)=>{
   res.json({ok:true,spin_id:inserted.rows[0].id,created_at:inserted.rows[0].created_at,source:sourceType,prize,reward_status:rewardStatus,state});
  }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Wheel spin failed:',error);res.status(503).json({error:'Не удалось прокрутить барабан. Попробуйте ещё раз.'});}
  finally{client.release();}
+});
+app.post('/api/wheel/promo/redeem',telegramAuth,async(req,res)=>{
+ const code=String(req.body?.code||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,32);
+ if(!code)return res.status(400).json({error:'Введите промокод.'});
+ const client=await pool.connect();
+ try{
+  await saveUser(req.telegramUser);await client.query('BEGIN');
+  const q=await client.query("SELECT * FROM wheel_promo_codes WHERE code=$1 AND active=TRUE AND (expires_at IS NULL OR expires_at>NOW()) FOR UPDATE",[code]);
+  if(!q.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Промокод не найден, отключён или уже истёк.'});}
+  const p=q.rows[0];
+  const used=await client.query('SELECT 1 FROM wheel_promo_redemptions WHERE code_id=$1 AND user_id=$2',[p.id,req.telegramUser.id]);
+  if(used.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Ты уже активировал этот промокод.'});}
+  if(p.max_uses!==null){const count=await client.query('SELECT COUNT(*)::int AS n FROM wheel_promo_redemptions WHERE code_id=$1',[p.id]);if(count.rows[0].n>=p.max_uses){await client.query('ROLLBACK');return res.status(410).json({error:'Лимит активаций этого промокода исчерпан.'});}}
+  await client.query('INSERT INTO wheel_promo_redemptions(code_id,user_id,spins_total,spins_remaining) VALUES($1,$2,$3,$3)',[p.id,req.telegramUser.id,p.spins]);
+  await client.query('COMMIT');
+  const state=await wheelState(req.telegramUser.id);
+  res.json({ok:true,spins:p.spins,state,message:'Промокод активирован! Добавлено прокруток: '+p.spins+'.'});
+ }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Wheel promo redeem failed:',error);res.status(503).json({error:'Не удалось активировать промокод.'});}
+ finally{client.release();}
+});
+app.get('/api/wheel/promos/admin',adminAuth,async(_req,res)=>{
+ const q=await pool.query('SELECT p.id,p.code,p.spins,p.active,p.max_uses,p.expires_at,p.created_at,COUNT(r.id)::int AS redeemed FROM wheel_promo_codes p LEFT JOIN wheel_promo_redemptions r ON r.code_id=p.id GROUP BY p.id ORDER BY p.created_at DESC');
+ res.json({promos:q.rows});
+});
+app.post('/api/wheel/promos/admin',adminAuth,async(req,res)=>{
+ const code=String(req.body?.code||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'').slice(0,32);
+ const spins=Math.max(1,Math.min(1000,Number.parseInt(req.body?.spins,10)||1));
+ const maxUses=req.body?.max_uses===''||req.body?.max_uses==null?null:Math.max(1,Math.min(100000,Number.parseInt(req.body.max_uses,10)||1));
+ if(!/^[A-Z0-9_-]{4,32}$/.test(code))return res.status(400).json({error:'Код: 4–32 символа, латиница и цифры.'});
+ try{const q=await pool.query('INSERT INTO wheel_promo_codes(code,spins,max_uses,created_by) VALUES($1,$2,$3,$4) RETURNING id,code,spins,active,max_uses,expires_at,created_at',[code,spins,maxUses,req.telegramUser.id]);res.status(201).json({promo:q.rows[0});}
+ catch(error){if(error.code==='23505')return res.status(409).json({error:'Такой промокод уже существует.'});console.error('Create wheel promo failed:',error);res.status(503).json({error:'Не удалось создать промокод.'});}
+});
+app.patch('/api/wheel/promos/admin/:id',adminAuth,async(req,res)=>{
+ const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Некорректный ID.'});
+ const active=!!req.body?.active;const q=await pool.query('UPDATE wheel_promo_codes SET active=$2 WHERE id=$1 RETURNING id,code,spins,active,max_uses,expires_at,created_at',[id,active]);
+ if(!q.rowCount)return res.status(404).json({error:'Промокод не найден.'});res.json({promo:q.rows[0]});
 });
 app.get('/api/wheel/history',telegramAuth,async(req,res)=>{
  try{const q=await pool.query('SELECT id,prize_key,odds_percent,reward_status,created_at FROM wheel_spins WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20',[req.telegramUser.id]);res.json({spins:q.rows});}
