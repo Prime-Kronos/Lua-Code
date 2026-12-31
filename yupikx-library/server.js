@@ -691,7 +691,7 @@ async function subscriptionState(userId){
     const existed = await pool.query('SELECT 1 FROM users WHERE telegram_id=$1', [ctx.from.id]);
     await saveUser(ctx.from);
     const startArg = String(ctx.match || '').trim();
-    const referralMatch = startArg.match(/^ref_(\\d{1,20})$/);
+    const referralMatch = startArg.match(/^ref_(\d{1,20})$/);
     if (!existed.rowCount && referralMatch) {
       const referrerId = referralMatch[1];
       if (referrerId !== String(ctx.from.id)) {
