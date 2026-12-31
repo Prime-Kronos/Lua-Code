@@ -1459,6 +1459,20 @@ app.patch('/api/wheel/promos/admin/:id',adminAuth,async(req,res)=>{
  const active=!!req.body?.active;const q=await pool.query('UPDATE wheel_promo_codes SET active=$2 WHERE id=$1 RETURNING id,code,spins,active,max_uses,expires_at,created_at',[id,active]);
  if(!q.rowCount)return res.status(404).json({error:'Промокод не найден.'});res.json({promo:q.rows[0]});
 });
+app.post('/api/wheel/claim/:id',telegramAuth,async(req,res)=>{
+ try{
+  const spinId=Number(req.params.id);
+  if(!Number.isSafeInteger(spinId)||spinId<1)return res.status(400).json({error:'Некорректный номер выигрыша.'});
+  const q=await pool.query(`SELECT w.id,w.prize_key,w.reward_status,
+   (SELECT COUNT(*)::int FROM user_referrals r WHERE r.referrer_id=w.user_id) AS total_referrals
+   FROM wheel_spins w WHERE w.id=$1 AND w.user_id=$2`,[spinId,req.telegramUser.id]);
+  if(!q.rowCount)return res.status(404).json({error:'Выигрыш не найден.'});
+  const spin=q.rows[0];
+  if(spin.reward_status==='none')return res.status(409).json({error:'Эта прокрутка без приза.'});
+  if(Number(spin.total_referrals)<3)return res.status(403).json({error:'Чтобы забрать приз, пригласи ещё '+(3-Number(spin.total_referrals))+' человек по своей ссылке. Засчитываются только новые пользователи, впервые запустившие бота.' ,total_referrals:Number(spin.total_referrals),required_referrals:3});
+  res.json({ok:true,eligible:true,total_referrals:Number(spin.total_referrals),required_referrals:3,admin_url:'https://t.me/Rost1ksOfficial'});
+ }catch(error){console.error('Wheel claim check failed:',error);res.status(503).json({error:'Не удалось проверить условие получения приза.'});}
+});
 app.get('/api/wheel/history',telegramAuth,async(req,res)=>{
  try{const q=await pool.query('SELECT id,prize_key,odds_percent,reward_status,created_at FROM wheel_spins WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20',[req.telegramUser.id]);res.json({spins:q.rows});}
  catch(error){console.error('Wheel history failed:',error);res.status(503).json({error:'История пока недоступна.'});}
