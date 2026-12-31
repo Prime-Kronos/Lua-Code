@@ -158,6 +158,17 @@ async function initDb() {
       CHECK (referred_id <> referrer_id)
     );
     CREATE INDEX IF NOT EXISTS user_referrals_referrer_idx ON user_referrals(referrer_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS wheel_spins (
+      id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+      source_type TEXT NOT NULL CHECK(source_type IN ('cooldown','referral')),
+      referral_id BIGINT UNIQUE REFERENCES user_referrals(referred_id) ON DELETE SET NULL,
+      prize_key TEXT NOT NULL, odds_percent NUMERIC(6,3) NOT NULL,
+      reward_status TEXT NOT NULL DEFAULT 'none' CHECK(reward_status IN ('none','pending','delivered')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK ((source_type='referral' AND referral_id IS NOT NULL) OR (source_type='cooldown' AND referral_id IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS wheel_spins_user_created_idx ON wheel_spins(user_id,created_at DESC);
+
     CREATE TABLE IF NOT EXISTS community_posts (
       id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
       body TEXT NOT NULL CHECK(char_length(body) BETWEEN 1 AND 500),
@@ -1322,6 +1333,53 @@ app.post('/api/favorites/:seriesId', telegramAuth, async (req, res) => {
   else await pool.query('INSERT INTO favorites(user_id,series_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [u.id, id]);
   res.json({ favorite: !exists.rowCount });
 });
+
+const WHEEL_PRIZES = [
+ {key:'stars_100',label:'100 Telegram Stars',odds:0.25,reward:true},
+ {key:'bear_15',label:'Мишка · 15 Stars',odds:0.75,reward:true},
+ {key:'wallet',label:'Открытие кошелька',odds:2.00,reward:true},
+ {key:'gift_50',label:'Подарок · 50 Stars',odds:0.50,reward:true},
+ {key:'nothing_1',label:'Ничего',odds:32.17,reward:false},
+ {key:'nothing_2',label:'Ничего',odds:32.17,reward:false},
+ {key:'nothing_3',label:'Ничего',odds:32.16,reward:false}
+];
+function pickWheelPrize(){const roll=crypto.randomInt(10000)/100;let edge=0;for(const prize of WHEEL_PRIZES){edge+=prize.odds;if(roll<edge)return prize;}return WHEEL_PRIZES[6];}
+async function wheelState(userId){
+ const q=await pool.query(`SELECT
+ (SELECT MAX(created_at) FROM wheel_spins WHERE user_id=$1 AND source_type='cooldown') AS last_free_spin,
+ (SELECT COUNT(*)::int FROM user_referrals r WHERE r.referrer_id=$1 AND NOT EXISTS(SELECT 1 FROM wheel_spins w WHERE w.referral_id=r.referred_id)) AS bonus_spins,
+ (SELECT COUNT(*)::int FROM user_referrals WHERE referrer_id=$1) AS total_referrals`,[userId]);
+ const row=q.rows[0]||{},last=row.last_free_spin?new Date(row.last_free_spin):null,next=last?new Date(last.getTime()+12*60*60*1000):null;
+ return {prizes:WHEEL_PRIZES,free_ready:!next||next<=new Date(),next_free_at:next?.toISOString()||null,bonus_spins:Number(row.bonus_spins||0),total_referrals:Number(row.total_referrals||0)};
+}
+app.get('/api/wheel/state',telegramAuth,async(req,res)=>{
+ try{await saveUser(req.telegramUser);const state=await wheelState(req.telegramUser.id);res.setHeader('Cache-Control','no-store');res.json({...state,referral_link:'https://t.me/'+(bot?.botInfo?.username||'YupikxLibary_bot')+'?start=ref_'+req.telegramUser.id});}
+ catch(error){console.error('Wheel state failed:',error);res.status(503).json({error:'Новогодний барабан временно недоступен.'});}
+});
+app.post('/api/wheel/spin',telegramAuth,async(req,res)=>{
+ const userId=req.telegramUser.id,client=await pool.connect();
+ try{
+  await saveUser(req.telegramUser);await client.query('BEGIN');await client.query('SELECT telegram_id FROM users WHERE telegram_id=$1 FOR UPDATE',[userId]);
+  const last=await client.query("SELECT created_at FROM wheel_spins WHERE user_id=$1 AND source_type='cooldown' ORDER BY created_at DESC LIMIT 1",[userId]);
+  const next=last.rowCount?new Date(new Date(last.rows[0].created_at).getTime()+12*60*60*1000):null;
+  let sourceType='cooldown',referralId=null;
+  if(next&&next>new Date()){
+   const referral=await client.query(`SELECT r.referred_id FROM user_referrals r WHERE r.referrer_id=$1 AND NOT EXISTS(SELECT 1 FROM wheel_spins w WHERE w.referral_id=r.referred_id) ORDER BY r.created_at ASC LIMIT 1 FOR UPDATE OF r`,[userId]);
+   if(!referral.rowCount){await client.query('ROLLBACK');return res.status(429).json({error:'Следующая бесплатная прокрутка будет доступна позже.',next_free_at:next.toISOString()});}
+   sourceType='referral';referralId=referral.rows[0].referred_id;
+  }
+  const prize=pickWheelPrize(),rewardStatus=prize.reward?'pending':'none';
+  const inserted=await client.query(`INSERT INTO wheel_spins(user_id,source_type,referral_id,prize_key,odds_percent,reward_status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at`,[userId,sourceType,referralId,prize.key,prize.odds,rewardStatus]);
+  await client.query('COMMIT');const state=await wheelState(userId);
+  res.json({ok:true,spin_id:inserted.rows[0].id,created_at:inserted.rows[0].created_at,source:sourceType,prize,reward_status:rewardStatus,state});
+ }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Wheel spin failed:',error);res.status(503).json({error:'Не удалось прокрутить барабан. Попробуйте ещё раз.'});}
+ finally{client.release();}
+});
+app.get('/api/wheel/history',telegramAuth,async(req,res)=>{
+ try{const q=await pool.query('SELECT id,prize_key,odds_percent,reward_status,created_at FROM wheel_spins WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20',[req.telegramUser.id]);res.json({spins:q.rows});}
+ catch(error){console.error('Wheel history failed:',error);res.status(503).json({error:'История пока недоступна.'});}
+});
+
 app.get('/api/favorites', telegramAuth, async (req, res) => {
   await saveUser(req.telegramUser);
   const age16Allowed=await hasAge16Access(req.telegramUser.id);
