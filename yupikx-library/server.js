@@ -1236,37 +1236,19 @@ app.delete('/api/community/moderation/bans/:userId', telegramAuth, async (req,re
   res.json({ok:true});
 });
 
-app.get('/api/wheel/asset/:type', async (req,res) => {
+app.get('/api/wheel/asset/:type', (req,res) => {
   const type=String(req.params.type||'');
-  if(type==='stars'){
-    res.setHeader('Content-Type','image/svg+xml; charset=utf-8');
-    res.setHeader('Cache-Control','public, max-age=86400');
-    return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff7b8"/><stop offset=".32" stop-color="#ffe45c"/><stop offset=".7" stop-color="#f6a900"/><stop offset="1" stop-color="#d87900"/></linearGradient><radialGradient id="b"><stop stop-color="#fff8c5" stop-opacity=".9"/><stop offset="1" stop-color="#f9b51b" stop-opacity="0"/></radialGradient><filter id="s" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="64" cy="64" r="61" fill="url(#b)"/><path d="M64 7 78 43 117 45 87 70 97 108 64 87 31 108 41 70 11 45 50 43Z" fill="url(#g)" stroke="#fff2a1" stroke-width="3" stroke-linejoin="round" filter="url(#s)"/><path d="m64 15 10 31 33 2-25 21 8 31-26-18-26 18 8-31-25-21 33-2Z" fill="#fff2a0" opacity=".28"/></svg>`);
-  }
-  if(!bot) return res.status(503).end('Telegram bot unavailable');
-  if(!['bear','gift'].includes(type)) return res.status(404).end('Unknown wheel asset');
-  try {
-    const data=await bot.api.getAvailableGifts();
-    const wanted=type==='bear'?'🧸':'🎁';
-    const gifts=data?.gifts||[];
-    let gift=gifts.find(x=>x.sticker?.emoji===wanted);
-    if(!gift && type==='gift') gift=gifts.find(x=>x.sticker?.emoji==='🎀');
-    const sticker=gift?.sticker;
-    if(!sticker) return res.status(404).end('Matching Telegram gift sticker unavailable');
-    // Telegram gift stickers may be animated/video; use their static WEBP/JPG thumbnail for HTML img.
-    const image=sticker.thumbnail?.file_id ? sticker.thumbnail : (!sticker.is_animated&&!sticker.is_video ? sticker : null);
-    if(!image?.file_id) return res.status(404).end('Static Telegram gift thumbnail unavailable');
-    const file=await bot.api.getFile(image.file_id);
-    const tg=await fetch('https://api.telegram.org/file/bot'+BOT_TOKEN+'/'+file.file_path);
-    if(!tg.ok)return res.status(502).end('Telegram sticker unavailable');
-    const contentType=tg.headers.get('content-type')||'image/webp';
-    if(!/^image\/(webp|jpeg|png)$/i.test(contentType)) return res.status(415).end('Unsupported Telegram sticker image format');
-    res.setHeader('Content-Type',contentType);
-    res.setHeader('Cache-Control','public, max-age=86400, stale-while-revalidate=604800');
-    if(tg.body)require('stream').Readable.fromWeb(tg.body).pipe(res);else res.status(502).end();
-  } catch(e){console.error('Wheel Telegram asset:',e);res.status(502).end('Unable to load Telegram asset');}
+  const assets={
+    stars:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="gold" x2=".2" y2="1"><stop stop-color="#fff9b8"/><stop offset=".28" stop-color="#ffe45d"/><stop offset=".62" stop-color="#f8ad16"/><stop offset="1" stop-color="#b96508"/></linearGradient><linearGradient id="edge" x2="0" y2="1"><stop stop-color="#fffbd0"/><stop offset="1" stop-color="#c4770a"/></linearGradient><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="80" cy="80" r="72" fill="#f9bd28" opacity=".12"/><path d="M80 9 97 54 146 57 108 89 121 140 80 111 39 140 52 89 14 57 63 54Z" fill="url(#gold)" stroke="#fff0a0" stroke-width="5" stroke-linejoin="round" filter="url(#shadow)"/><path d="m80 20 13 38 41 2-32 26 11 42-33-24-33 24 11-42-32-26 41-2Z" fill="none" stroke="url(#edge)" stroke-width="2" opacity=".8"/><path d="m80 23 9 31 33 2-26 21 9 33-25-19-25 19 9-33-26-21 33-2Z" fill="#fff7ba" opacity=".18"/></svg>`,
+    bear:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><radialGradient id="fur" cx="35%" cy="25%" r="75%"><stop stop-color="#f8c98a"/><stop offset=".48" stop-color="#bd7540"/><stop offset="1" stop-color="#713b28"/></radialGradient><linearGradient id="ribbon" x2="1" y2="1"><stop stop-color="#fff0a1"/><stop offset=".5" stop-color="#e5a72c"/><stop offset="1" stop-color="#9d5416"/></linearGradient><filter id="drop" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dy="5"/><feComponentTransfer><feFuncA type="linear" slope=".35"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><ellipse cx="80" cy="142" rx="48" ry="9" fill="#000" opacity=".22"/><g filter="url(#drop)" stroke="#6a3825" stroke-width="3"><circle cx="48" cy="38" r="21" fill="url(#fur)"/><circle cx="112" cy="38" r="21" fill="url(#fur)"/><circle cx="48" cy="38" r="10" fill="#e9b17a" stroke="none"/><circle cx="112" cy="38" r="10" fill="#e9b17a" stroke="none"/><ellipse cx="80" cy="91" rx="49" ry="48" fill="url(#fur)"/><ellipse cx="80" cy="57" rx="42" ry="39" fill="url(#fur)"/><ellipse cx="80" cy="70" rx="25" ry="19" fill="#f2c995" stroke="#9b5a37" stroke-width="2"/><ellipse cx="68" cy="55" rx="4" ry="5" fill="#241812" stroke="none"/><ellipse cx="92" cy="55" rx="4" ry="5" fill="#241812" stroke="none"/><ellipse cx="80" cy="68" rx="6" ry="4" fill="#3c2119" stroke="none"/><path d="M74 77q6 6 12 0" fill="none" stroke="#633321" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="43" cy="100" rx="16" ry="24" fill="url(#fur)"/><ellipse cx="117" cy="100" rx="16" ry="24" fill="url(#fur)"/><ellipse cx="62" cy="127" rx="19" ry="13" fill="#9a5736"/><ellipse cx="98" cy="127" rx="19" ry="13" fill="#9a5736"/></g><path d="M80 91 67 82 67 102 80 112 93 102 93 82Z" fill="url(#ribbon)" stroke="#7a4518" stroke-width="2"/><path d="M80 91c-22-25-37-2-13 8 5 2 10-2 13-8 3 6 8 10 13 8 24-10 9-33-13-8Z" fill="#d93445" stroke="#8f1e2b" stroke-width="2"/><circle cx="80" cy="92" r="6" fill="#ffd76d" stroke="#9c5d1a" stroke-width="2"/></svg>`,
+    gift:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><linearGradient id="box" x2="1" y2="1"><stop stop-color="#ff6868"/><stop offset=".48" stop-color="#d51e39"/><stop offset="1" stop-color="#79152d"/></linearGradient><linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff2a4"/><stop offset=".5" stop-color="#ffc438"/><stop offset="1" stop-color="#b66a08"/></linearGradient><filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dy="5"/><feComponentTransfer><feFuncA type="linear" slope=".35"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><ellipse cx="80" cy="143" rx="52" ry="8" fill="#000" opacity=".25"/><g filter="url(#shadow)" stroke="#7d301d" stroke-width="3" stroke-linejoin="round"><path d="M31 68 80 51 129 68 80 87Z" fill="#ff9a8c"/><path d="M31 68 80 87 80 137 31 115Z" fill="url(#box)"/><path d="M80 87 129 68 129 115 80 137Z" fill="#a91431"/><path d="M69 57 91 57 91 131 69 127Z" fill="url(#gold)" stroke="#a76a16"/><path d="M31 68 80 51 129 68 129 83 80 101 31 83Z" fill="url(#box)"/><path d="M70 58c-29-39-54-8-12 9l22-7c-5-16-1-38 18-35 23 4 9 31-18 35" fill="none" stroke="url(#gold)" stroke-width="10" stroke-linecap="round"/><path d="M80 60c-27-34-47-7-11 7M80 60c28-34 47-7 11 7" fill="none" stroke="#ffe28a" stroke-width="5" stroke-linecap="round"/></g><path d="m43 76 17 7v43l-17-8Z" fill="#fff" opacity=".13"/><path d="m97 92 22-9v25l-22 10Z" fill="#fff" opacity=".1"/></svg>`
+  };
+  const svg=assets[type];
+  if(!svg)return res.status(404).end('Unknown wheel asset');
+  res.setHeader('Content-Type','image/svg+xml; charset=utf-8');
+  res.setHeader('Cache-Control','public, max-age=86400, stale-while-revalidate=604800');
+  res.end(svg);
 });
-
 app.get('/api/media/:id', async (req,res) => {
   if(!bot)return res.status(503).end('Telegram bot unavailable');
   const q=await pool.query("SELECT telegram_file_id,media_kind FROM media_imports WHERE id=$1 AND status<>'archived'",[req.params.id]);
