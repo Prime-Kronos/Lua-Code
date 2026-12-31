@@ -2327,3 +2327,7 @@ button svg,[data-icon] svg{pointer-events:none}
 
 /* Keep the embedded player visible at a stable size in Telegram WebView */
 .yx-music-panel .yx-music-youtube{display:block!important;visibility:visible!important;width:100%!important;height:200px!important;min-height:200px!important;max-height:200px!important;aspect-ratio:auto!important;border:0!important;border-radius:10px!important;background:#080808!important;opacity:1!important}
+
+/* Compact Spotify player: override broad iframe rules from the app theme */
+.yx-music-panel iframe.yx-music-spotify{display:block!important;visibility:visible!important;position:relative!important;width:100%!important;height:152px!important;min-height:152px!important;max-height:152px!important;aspect-ratio:auto!important;margin:10px 0 0!important;padding:0!important;border:0!important;border-radius:12px!important;background:#121212!important;opacity:1!important;transform:none!important}
+.yx-music-panel iframe.yx-music-youtube{display:none!important}
