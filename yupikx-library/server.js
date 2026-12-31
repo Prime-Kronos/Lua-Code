@@ -1436,7 +1436,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
   if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
   if(q.rows[0].release_at&&new Date(q.rows[0].release_at)>new Date())return res.status(423).end('Episode is not released yet.');
   const row = q.rows[0];
-  if (row.source_key && b2 && B2_BUCKET) {
+  if (row.source_key && !String(row.source_key).startsWith('media_import:') && b2 && B2_BUCKET) {
     try {
       if (B2_PUBLIC_BASE_URL) return res.redirect(302, B2_PUBLIC_BASE_URL + '/' + row.source_key.split('/').map(encodeURIComponent).join('/'));
       const url = await getSignedUrl(b2, new GetObjectCommand({ Bucket: B2_BUCKET, Key: row.source_key }), { expiresIn: 3600 });
