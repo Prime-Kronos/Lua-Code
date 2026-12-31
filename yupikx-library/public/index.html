@@ -170,6 +170,27 @@
     <section class="yx-wheel-ref"><div class="yx-wheel-section-label">03 / БОНУСНЫЕ ПОПЫТКИ</div><h3>Приглашай друзей</h3><p>За каждого нового участника, который впервые запустит Yupikx по твоей ссылке, начисляется дополнительная прокрутка.</p><div class="yx-wheel-ref-stats" id="wheelReferralStats">Загружаем статистику…</div><button class="yx-wheel-invite" id="wheelInviteBtn" type="button">ПРИГЛАСИТЬ ДРУГА ↗</button></section>
     <section class="yx-wheel-history"><div class="yx-wheel-section-label">04 / ТВОЯ АКТИВНОСТЬ</div><h3>Последние прокрутки</h3><div id="wheelHistoryList">Загружаем историю…</div></section>
   </div>
+  <section class="yx-promo-section" id="wheelPromoSection">
+    <div class="yx-wheel-section-label">05 / PROMO CODES</div>
+    <h3>Промокоды <span>Y.</span></h3>
+    <p>Введи код и получи дополнительную бесплатную прокрутку барабана.</p>
+    <form id="wheelPromoForm" class="yx-promo-form">
+      <input id="wheelPromoInput" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" placeholder="ВВЕДИ ПРОМОКОД" aria-label="Промокод">
+      <button type="submit" id="wheelPromoSubmit">АКТИВИРОВАТЬ ↗</button>
+    </form>
+    <div id="wheelPromoFeedback" class="yx-promo-feedback" role="status" aria-live="polite"></div>
+    <div class="yx-promo-balance" id="wheelPromoBalance">Бонусных прокруток по промокодам: 0</div>
+  </section>
+  <section class="yx-promo-admin hidden" id="wheelPromoAdmin">
+    <div class="yx-wheel-section-label">ADMIN / PROMO MANAGER</div><h3>Управление промокодами</h3>
+    <form id="wheelPromoCreateForm" class="yx-promo-admin-form">
+      <input id="wheelPromoNewCode" type="text" maxlength="32" placeholder="КОД (например YUPIKX2027)" required>
+      <input id="wheelPromoNewSpins" type="number" min="1" max="1000" value="1" aria-label="Количество прокруток">
+      <input id="wheelPromoMaxUses" type="number" min="1" placeholder="Лимит активаций (пусто — без лимита)">
+      <button type="submit">СОЗДАТЬ ПРОМОКОД</button>
+    </form>
+    <div id="wheelPromoAdminList"></div>
+  </section>
   <div class="wheel-result hidden" id="wheelResult" role="status" aria-live="polite"></div>
 </div></section>
       <section id="communityView" class="view hidden">
