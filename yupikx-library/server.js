@@ -521,7 +521,7 @@ async function captureTelegramPost(ctx, sourceType = 'channel') {
   const kind = m.video ? 'video' : m.animation ? 'animation' : m.document ? 'document' : m.audio ? 'audio' : 'photo';
   await pool.query(`INSERT INTO media_imports(source_type,source_chat,source_message_id,caption,telegram_file_id,media_kind,file_size)
     VALUES($1,$2,$3,$4,$5,$6,$7)`,
-    [sourceType, chat.username ? '@' + chat.username : String(chat.id), m.message_id, m.caption || '', media.file_id, kind, media.file_size || null]);
+    [sourceType, sourceType === 'admin' ? '@YupikxLibary_bot' : (chat.username ? '@' + chat.username : String(chat.id)), m.message_id, m.caption || '', media.file_id, kind, media.file_size || null]);
 }
 if (bot) {
   const isBotAdmin=ctx=>ADMIN_IDS.has(String(ctx.from?.id));
