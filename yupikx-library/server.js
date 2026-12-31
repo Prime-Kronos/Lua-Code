@@ -1370,7 +1370,12 @@ app.post('/api/wheel/spin',telegramAuth,async(req,res)=>{
   }
   const prize=pickWheelPrize(),rewardStatus=prize.reward?'pending':'none';
   const inserted=await client.query(`INSERT INTO wheel_spins(user_id,source_type,referral_id,prize_key,odds_percent,reward_status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at`,[userId,sourceType,referralId,prize.key,prize.odds,rewardStatus]);
-  await client.query('COMMIT');const state=await wheelState(userId);
+  await client.query('COMMIT');
+  if(prize.reward && bot && ADMIN_IDS.size){
+   const userLabel='Telegram ID: '+userId+(req.telegramUser.username?' · @'+req.telegramUser.username:'');
+   for(const adminId of ADMIN_IDS){try{await bot.api.sendMessage(adminId,'🎄 <b>Новогодний барабан Yupikx</b>\\n\\nПользователь выиграл: <b>'+prize.label+'</b>\\n'+userLabel+'\\nПрокрутка #'+inserted.rows[0].id+'\\nНужно проверить и выдать приз.',{parse_mode:'HTML'});}catch(error){console.warn('Wheel admin notification failed:',adminId,error.description||error.message);}}
+  }
+  const state=await wheelState(userId);
   res.json({ok:true,spin_id:inserted.rows[0].id,created_at:inserted.rows[0].created_at,source:sourceType,prize,reward_status:rewardStatus,state});
  }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Wheel spin failed:',error);res.status(503).json({error:'Не удалось прокрутить барабан. Попробуйте ещё раз.'});}
  finally{client.release();}
