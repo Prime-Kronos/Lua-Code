@@ -1507,7 +1507,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       }
       const length = end - start + 1;
       res.status(status);
-      res.setHeader('Content-Type', document?.mimeType || row.mt_media_kind === 'video' ? 'video/mp4' : 'application/octet-stream');
+      res.setHeader('Content-Type', document?.mimeType || (row.mt_media_kind === 'video' ? 'video/mp4' : 'application/octet-stream'));
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Content-Length', String(length));
