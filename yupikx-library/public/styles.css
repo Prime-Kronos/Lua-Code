@@ -2307,11 +2307,11 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-music-chevron{width:18px;height:18px;fill:none;stroke:#d8cfca;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}.yx-music-toggle.is-open .yx-music-chevron{transform:rotate(180deg)}
 .yx-music-panel{margin-bottom:9px;padding:13px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(20,17,19,.97);color:#f7f1ec;box-shadow:0 16px 48px rgba(0,0,0,.35);backdrop-filter:blur(20px)}
 .yx-music-panel.hidden{display:none}.yx-music-panel-head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 11px}.yx-music-panel-head>div{display:grid;gap:3px}.yx-music-panel-head b{font-size:12px}.yx-music-panel-head small{font-size:9px;color:#a99e99}.yx-music-panel-head button{width:28px;height:28px;border:1px solid #ffffff20;border-radius:50%;background:#ffffff0b;color:#fff;font-size:20px;line-height:1;cursor:pointer}
-.yx-music-panel iframe{display:block;overflow:hidden}.yx-music-panel p{margin:9px 2px 1px;color:#a99e99;font-size:9px;line-height:1.5}
+.yx-music-panel p{margin:9px 2px 1px;color:#a99e99;font-size:9px;line-height:1.5}
 @media(max-width:600px){.yx-music-dock{left:10px;bottom:calc(78px + env(safe-area-inset-bottom));width:min(310px,calc(100vw - 20px))}.yx-music-toggle{min-height:56px;border-radius:14px}.yx-music-disc{width:36px;height:36px}.yx-music-panel{padding:10px}}
 
 /* Compact Spotify handoff: never let a third-party embed take over the Mini App */
-.yx-music-panel iframe{display:none!important}
+
 .yx-music-track{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid #ffffff12;border-radius:12px;background:#ffffff08}
 .yx-music-track-art{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:10px;background:linear-gradient(145deg,#a72c31,#4b171e)}
 .yx-music-track-art svg{width:21px;height:21px;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -2319,3 +2319,8 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-music-play{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;margin-top:10px;border-radius:9px;background:#d72e36;color:#fff!important;text-decoration:none;font:900 9px Manrope,sans-serif;letter-spacing:1px}
 .yx-music-play svg{width:16px;height:16px;fill:currentColor}
 .yx-music-panel p{font-size:9px;line-height:1.55}
+
+/* In-app YouTube music player */
+.yx-music-youtube{display:block!important;width:100%;height:200px;margin-top:10px;border:0;border-radius:10px;background:#080808;overflow:hidden}
+.yx-music-live{margin-left:auto;padding:5px 7px;border:1px solid #ff514655;border-radius:5px;color:#ff7770;font:800 8px Manrope,sans-serif;letter-spacing:1px}
+@media(max-width:600px){.yx-music-youtube{height:200px}}
