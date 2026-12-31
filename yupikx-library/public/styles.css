@@ -2343,6 +2343,27 @@ button svg,[data-icon] svg{pointer-events:none}
 .yx-audio-volume input{width:65px;accent-color:#e3484e}
 
 /* Yupikx in-app episode player */
+/* Native fullscreen mode: keep the existing video control, remove surrounding app chrome. */
+.yx-video-player.yx-fullscreen{
+  position:fixed!important;inset:0!important;z-index:99999!important;
+  width:100vw!important;height:100vh!important;height:100dvh!important;
+  max-width:none!important;max-height:none!important;margin:0!important;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)!important;
+  border:0!important;border-radius:0!important;display:flex!important;
+  flex-direction:column!important;justify-content:center!important;
+  background:#000!important;overflow:visible!important;box-sizing:border-box!important
+}
+.yx-video-player.yx-fullscreen .yx-video-top,
+.yx-video-player.yx-fullscreen .yx-video-foot{display:none!important}
+.yx-video-player.yx-fullscreen video{
+  width:100%!important;height:100%!important;max-height:none!important;
+  aspect-ratio:auto!important;object-fit:contain!important;border-radius:0!important;
+  flex:1 1 auto!important;background:#000!important
+}
+body.yx-video-fullscreen .mobile-nav,
+body.yx-video-fullscreen .yx-desktop-nav{display:none!important}
+body.yx-video-fullscreen{overflow:hidden!important}
+
 .yx-video-player{margin:22px 0 28px;padding:14px;border:1px solid var(--line);background:var(--panel);border-radius:14px;overflow:hidden}
 .yx-video-player.hidden{display:none}
 .yx-video-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
