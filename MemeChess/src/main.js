@@ -2,62 +2,26 @@ import { Chess } from 'chess.js';
 import './style.css';
 
 const chess = new Chess();
-const glyph = {wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
-let selected = null, legal = [];
-let mode = 'classic';
-const openings = [
-  {name:'Bongcloud',line:'1. e4 e5 2. Ke2',fen:null,kind:'Meme'},
-  {name:'Halloween Gambit',line:'1. e4 e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5',fen:null,kind:'Gambit'},
-  {name:'ICBM Gambit',line:'Тактическая ловушка с жертвой коня',fen:null,kind:'Meme'},
-  {name:'The Cow',line:'Необычная схема развития фигур',fen:null,kind:'Meme'},
-  {name:'Sodium Attack',line:'1. Na3',fen:null,kind:'Meme'}
+const glyph={wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
+const openings=[
+{name:'Bongcloud Attack',tag:'MEME',desc:'Король выходит в центр',moves:['e4','e5','Ke2']},
+{name:'Halloween Gambit',tag:'GAMBIT',desc:'Агрессивная жертва коня',moves:['e4','e5','Nf3','Nc6','Nc3','Nf6','Nxe5']},
+{name:'Sodium Attack',tag:'MEME',desc:'Необычный первый ход',moves:['Na3']},
+{name:'King’s Gambit',tag:'CLASSIC',desc:'Открытая атака на короля',moves:['e4','e5','f4']}
 ];
-const app = document.querySelector('#app');
-app.innerHTML = `
-<header><div class="brand"><div class="mark">♞</div><div><h1>Шахматы Чингисхана</h1><p>CLASSIC CHESS · MEME OPENINGS</p></div></div><button class="ghost" id="profile">Гость</button></header>
-<nav class="tabs"><button class="tab active" data-mode="classic">Классика</button><button class="tab" data-mode="meme">Мемные шахматы</button></nav>
-<main class="grid"><section class="game panel"><div class="section-head"><div><small>ПАРТИЯ</small><h2 id="game-title">Классическая игра</h2></div><span class="turn" id="turn">Ход белых</span></div><div id="board" class="board"></div><div class="files">a　b　c　d　e　f　g　h</div><div class="controls"><button class="primary" id="reset">Новая партия</button><button id="undo">Отменить ход</button><button id="flip">Перевернуть</button></div><p class="status" id="status">Выберите фигуру, затем клетку для хода.</p></section>
-<aside class="panel side"><div class="section-head"><div><small>ИГРОВЫЕ РЕЖИМЫ</small><h2>Выбери формат</h2></div></div><div class="mode-box"><b>♟ Классика</b><p>Стандартные правила FIDE. Игра вдвоём на одном устройстве.</p></div><div class="mode-box"><b>😂 Мемные шахматы</b><p>Необычные дебюты, авторские сценарии и онлайн-матчи.</p></div><div class="section-head catalog-head"><div><small>КОЛЛЕКЦИЯ</small><h2>Мемные дебюты</h2></div></div><div id="openings"></div><div class="online"><b>🌐 Онлайн 1 на 1</b><p>Комнаты и синхронизация ходов будут подключены к серверу.</p><button id="online" disabled>Скоро</button></div></aside></main>
-<footer>Шахматы Чингисхана <span>Версия 0.1 · разработка</span></footer>`;
+let selected=null,legal=[],flipped=false,mode='classic',screen='home';
+const app=document.querySelector('#app');
+app.innerHTML=`
+<header class="topbar"><div class="brand"><div class="brand-mark">♞</div><div><div class="brand-name">Шахматы Чингисхана</div><div class="brand-sub">STRATEGY · HONOUR · VICTORY</div></div></div><div class="top-actions"><button class="icon-btn" id="home-btn" title="Главная">⌂</button></div></header>
+<section id="home-screen"><div class="hero"><div><div class="eyebrow">ТВОЯ ДОСКА. ТВОИ ПРАВИЛА.</div><h1>Искусство шахмат.<br><em>Дух победителя.</em></h1><p>Классические партии и мемные дебюты в одной игре. Выбирай режим и начинай сражение.</p></div><div class="hero-mark">♞</div></div><div class="section-label">Выбери режим игры</div><div class="mode-grid"><button class="mode-card" data-mode="classic"><div class="mode-symbol">♔</div><h2>Классические шахматы</h2><p>Чистая стратегия, точные ходы и вечная классика. Играй вдвоём на одном устройстве.</p><span class="mode-arrow">↗</span></button><button class="mode-card meme" data-mode="meme"><div class="mode-symbol">♟</div><h2>Мемные шахматы</h2><p>Знаменитые дебюты, неожиданные идеи и нестандартные партии.</p><span class="mode-arrow">↗</span></button></div><div class="home-bottom"><span>Создано для тех, кто любит играть с умом.</span><span class="online-pill"><i class="dot"></i> Онлайн-режим — в разработке</span></div></section>
+<section id="game-screen" class="hidden"><button class="secondary-btn back-btn" id="back">← Назад к режимам</button><main class="game-layout"><section class="game-panel"><div class="game-head"><div><div class="game-title" id="game-title">Классическая партия</div><div class="game-sub">ЛОКАЛЬНАЯ ИГРА · 2 ИГРОКА</div></div><span class="turn-pill" id="turn">Ход белых</span></div><div class="board-frame"><div id="board" class="board"></div></div><div class="board-coords"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div><div class="game-controls"><button class="primary-btn" id="reset">Новая партия</button><button class="secondary-btn" id="undo">↶ Отменить</button><button class="secondary-btn" id="flip">⇅ Перевернуть</button></div><p class="game-status" id="status">Выбери фигуру, затем клетку для хода.</p></section><aside class="info-panel"><h3 id="side-title">Партия</h3><p class="info-note" id="side-note">Соблюдай правила, думай на несколько ходов вперёд и не оставляй короля без защиты.</p><div class="stat-row"><span>Режим</span><b id="mode-label">Классика</b></div><div class="stat-row"><span>Сделано ходов</span><b id="move-count">0</b></div><div class="stat-row"><span>Статус</span><b id="game-state">В игре</b></div><div class="opening-list" id="opening-section"><div class="section-label">Попробуй дебют</div><div id="openings"></div></div></aside></main></section>
+<footer class="footer"><span>ШАХМАТЫ ЧИНГИСХАНА</span><span>Версия 0.2 · Сделано для игры</span></footer>`;
 
-const boardEl = document.querySelector('#board');
-let flipped = false;
-function renderBoard(){
-  boardEl.innerHTML='';
-  const files='abcdefgh', ranks='87654321';
-  const orderRanks=flipped?[...ranks].reverse():[...ranks], orderFiles=flipped?[...files].reverse():[...files];
-  for(const rank of orderRanks) for(const file of orderFiles){
-    const sq=file+rank, piece=chess.get(sq), el=document.createElement('button');
-    el.className='square '+(((files.indexOf(file)+Number(rank))%2===0)?'light':'dark');
-    el.dataset.square=sq;
-    if(piece) el.innerHTML='<span class="'+piece.color+'">'+glyph[piece.color+piece.type]+'</span>';
-    if(selected===sq) el.classList.add('selected');
-    if(legal.some(m=>m.to===sq)) el.classList.add('legal');
-    el.addEventListener('click',()=>tap(sq));
-    boardEl.append(el);
-  }
-  document.querySelector('#turn').textContent=chess.turn()==='w'?'Ход белых':'Ход чёрных';
-  document.querySelector('#status').textContent=chess.isCheckmate()?'Мат! Партия окончена':chess.isDraw()?'Ничья':chess.isCheck()?'Шах!':'Выберите фигуру, затем клетку для хода.';
-}
-function tap(sq){
-  if(selected && legal.some(m=>m.to===sq)){
-    try{chess.move({from:selected,to:sq,promotion:'q'});}catch{}
-    selected=null;legal=[];renderBoard();return;
-  }
-  const p=chess.get(sq);
-  if(p && p.color===chess.turn()){selected=sq;legal=chess.moves({square:sq,verbose:true});}
-  else{selected=null;legal=[];}
-  renderBoard();
-}
-function renderOpenings(){
- document.querySelector('#openings').innerHTML=openings.map(o=>`<button class="opening"><span><b>${o.name}</b><small>${o.line}</small></span><i>${o.kind}</i></button>`).join('');
-}
-document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
- mode=b.dataset.mode;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));
- document.querySelector('#game-title').textContent=mode==='classic'?'Классическая игра':'Мемная партия';
- document.querySelector('#status').textContent=mode==='meme'?'Выбери дебют в каталоге или начни партию.':'Стандартные шахматные правила.';
-}));
-document.querySelector('#reset').onclick=()=>{chess.reset();selected=null;legal=[];renderBoard();};
-document.querySelector('#undo').onclick=()=>{chess.undo();selected=null;legal=[];renderBoard();};
-document.querySelector('#flip').onclick=()=>{flipped=!flipped;renderBoard();};
-renderOpenings();renderBoard();
+const $=s=>document.querySelector(s), boardEl=$('#board');
+function start(nextMode){mode=nextMode;screen='game';chess.reset();selected=null;legal=[];flipped=false;$('#home-screen').classList.add('hidden');$('#game-screen').classList.remove('hidden');$('#game-title').textContent=mode==='classic'?'Классическая партия':'Мемная партия';$('#mode-label').textContent=mode==='classic'?'Классика':'Мемные шахматы';$('#side-title').textContent=mode==='classic'?'Чистая стратегия':'Мемные дебюты';$('#side-note').textContent=mode==='classic'?'Соблюдай правила, думай на несколько ходов вперёд и защищай короля.':'Выбери дебют ниже — партия автоматически начнётся с его последовательности ходов.';$('#opening-section').classList.toggle('hidden',mode!=='meme');renderOpenings();renderBoard();}
+function home(){screen='home';$('#game-screen').classList.add('hidden');$('#home-screen').classList.remove('hidden');}
+function renderBoard(){boardEl.innerHTML='';const files='abcdefgh',ranks='87654321';const rr=flipped?[...ranks].reverse():[...ranks],ff=flipped?[...files].reverse():[...files];for(const rank of rr)for(const file of ff){const sq=file+rank,p=chess.get(sq),el=document.createElement('button');el.className='square '+((files.indexOf(file)+Number(rank))%2===0?'light':'dark');if(p)el.innerHTML='<span class="'+p.color+'">'+glyph[p.color+p.type]+'</span>';if(selected===sq)el.classList.add('selected');const move=legal.find(m=>m.to===sq);if(move)el.classList.add('legal');if(move&&move.captured)el.classList.add('capture');el.addEventListener('click',()=>tap(sq));boardEl.append(el);}$('#turn').textContent=chess.turn()==='w'?'Ход белых':'Ход чёрных';$('#move-count').textContent=chess.history().length;let state=chess.isCheckmate()?'Мат':chess.isDraw()?'Ничья':chess.isCheck()?'Шах':'В игре';$('#game-state').textContent=state;$('#status').textContent=chess.isCheckmate()?'Мат! Партия окончена.':chess.isDraw()?'Ничья. Партия окончена.':chess.isCheck()?'Шах! Защити короля.':'Выбери фигуру, затем клетку для хода.';}
+function tap(sq){if(selected&&legal.some(m=>m.to===sq)){try{chess.move({from:selected,to:sq,promotion:'q'});}catch{}selected=null;legal=[];renderBoard();return;}const p=chess.get(sq);if(p&&p.color===chess.turn()){selected=sq;legal=chess.moves({square:sq,verbose:true});}else{selected=null;legal=[];}renderBoard();}
+function renderOpenings(){$('#openings').innerHTML=openings.map((o,i)=>'<button class="opening" data-opening="'+i+'"><span><b>'+o.name+'</b><small>'+o.desc+'</small></span><i>'+o.tag+'</i></button>').join('');document.querySelectorAll('[data-opening]').forEach(b=>b.onclick=()=>{chess.reset();selected=null;legal=[];const o=openings[Number(b.dataset.opening)];try{o.moves.forEach(m=>chess.move(m));}catch(e){chess.reset();}renderBoard();});}
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>start(b.dataset.mode)));
+$('#back').onclick=home;$('#home-btn').onclick=home;$('#reset').onclick=()=>{chess.reset();selected=null;legal=[];renderBoard();};$('#undo').onclick=()=>{chess.undo();selected=null;legal=[];renderBoard();};$('#flip').onclick=()=>{flipped=!flipped;renderBoard();};
