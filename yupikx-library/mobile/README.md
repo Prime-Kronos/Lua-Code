@@ -28,3 +28,6 @@ GitHub Actions produces an unsigned iOS Simulator app artifact. For installation
 
 ## Player validation
 The native builds verify that the WebView shell and plugins compile. Actual video playback still needs device testing on Android and iOS with real catalog entries and Telegram media, because CI cannot verify device-specific codecs, autoplay rules or Telegram delivery.
+
+
+The local `web/index.html` is a minimal Capacitor webDir fallback used during native project generation; production runtime still loads the live Yupikx website from Render.
