@@ -221,15 +221,29 @@ async function openSeries(id){
       const now=Date.now();if(!force&&now-lastProgressSave<10000)return;lastProgressSave=now;
       try{await api('/api/progress/'+activePlaybackEpisode,{method:'POST',body:JSON.stringify({position_seconds:Math.floor(video.currentTime),duration_seconds:Math.floor(video.duration)})})}catch(e){console.warn('Yupikx playback progress was not saved:',e.message)}
     };
-    // Expand the existing native video fullscreen control into a clean player view.
+    // Fullscreen the whole Yupikx player, not just the video element.
+    const isYxFullscreen=()=>!!(document.fullscreenElement===player||document.fullscreenElement===video||document.webkitFullscreenElement===player||document.webkitFullscreenElement===video||video?.webkitDisplayingFullscreen||player?.classList.contains('yx-fullscreen'));
     const syncNativeVideoFullscreen=()=>{
-      const active=!!(document.fullscreenElement===video||document.webkitFullscreenElement===video||video?.webkitDisplayingFullscreen);
+      const active=!!(document.fullscreenElement===player||document.fullscreenElement===video||document.webkitFullscreenElement===player||document.webkitFullscreenElement===video||video?.webkitDisplayingFullscreen);
       player?.classList.toggle('yx-fullscreen',active);
       document.body.classList.toggle('yx-video-fullscreen',active);
       if(active){try{tg?.expand?.()}catch{}}
     };
-    const enterYxFullscreen=async()=>{if(!player||!video)return;try{if(tg?.expand)tg.expand();if(video.requestFullscreen)await video.requestFullscreen();else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();else if(player.requestFullscreen)await player.requestFullscreen();}catch(e){console.warn('Native fullscreen unavailable; using immersive player view',e)}if(!document.fullscreenElement&&!document.webkitFullscreenElement&&!video.webkitDisplayingFullscreen){player.classList.add('yx-fullscreen');document.body.classList.add('yx-video-fullscreen')}};
-    const exitYxFullscreen=async()=>{try{if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();else if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen();}catch{}player?.classList.remove('yx-fullscreen');document.body.classList.remove('yx-video-fullscreen')};
+    const enterYxFullscreen=async()=>{
+      if(!player||!video)return;
+      try{tg?.expand?.()}catch{}
+      try{
+        if(player.requestFullscreen)await player.requestFullscreen();
+        else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();
+        else if(video.requestFullscreen)await video.requestFullscreen();
+        else throw new Error('Fullscreen API unavailable');
+      }catch(e){console.warn('Using Yupikx immersive fullscreen fallback',e);player.classList.add('yx-fullscreen');document.body.classList.add('yx-video-fullscreen')}
+      if(!document.fullscreenElement&&!document.webkitFullscreenElement&&!video.webkitDisplayingFullscreen){player.classList.add('yx-fullscreen');document.body.classList.add('yx-video-fullscreen')}
+    };
+    const exitYxFullscreen=async()=>{
+      try{if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();else if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen()}catch{}
+      player?.classList.remove('yx-fullscreen');document.body.classList.remove('yx-video-fullscreen');
+    };
     video?.addEventListener('dblclick',()=>{if(player?.classList.contains('yx-fullscreen'))exitYxFullscreen();else enterYxFullscreen()});
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&player?.classList.contains('yx-fullscreen'))exitYxFullscreen();if((e.key==='f'||e.key==='F')&&player&&!player.classList.contains('hidden'))enterYxFullscreen()});
     document.addEventListener('fullscreenchange',syncNativeVideoFullscreen);
