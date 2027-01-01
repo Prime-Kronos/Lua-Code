@@ -3,6 +3,7 @@ let tg = window.Telegram?.WebApp;
 let initData = tg?.initData || '';
 let allSeries = [], allCatalogs = [], searchIndex = [], searchDebounceTimer = null, catalogResults = [], currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
 let spotlightTimer = null, spotlightCurrentId = null;
+let spotlightPreviewTimer = null, spotlightPreviewIndex = 0;
 const HISTORY_KEY='yupikx-watch-history-v1';
 function readHistory(){try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]').filter(x=>x&&x.id).slice(0,30)}catch{return []}}
 function saveHistory(items){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(items.slice(0,30)))}catch{}}
@@ -24,6 +25,27 @@ function renderSpotlight(selected){
   if(img){img.src=s.banner_url||s.poster_url||'';img.alt='Постер '+s.title}
   if(btn)btn.dataset.seriesId=s.id;
   startSpotlightRotation();
+  startSpotlightPreview();
+}
+function startSpotlightPreview(){
+  if(spotlightPreviewTimer)return;
+  spotlightPreviewTimer=window.setInterval(()=>{
+    const root=$('#spotlightPreview');
+    if(!root||currentView!=='home'||document.hidden)return;
+    const items=allSeries.filter(x=>x&&x.title&&(x.poster_url||x.banner_url));
+    if(!items.length)return;
+    const cards=[...root.querySelectorAll('.spotlight-preview-card')];
+    const item=items[spotlightPreviewIndex%items.length];
+    spotlightPreviewIndex=(spotlightPreviewIndex+1)%items.length;
+    const card=cards.shift();
+    if(!card)return;
+    const img=card.querySelector('img'),label=card.querySelector('span');
+    card.classList.add('is-entering');
+    if(img){img.src=item.poster_url||item.banner_url;img.alt=''}
+    if(label)label.textContent=item.title;
+    root.appendChild(card);
+    window.requestAnimationFrame(()=>card.classList.remove('is-entering'));
+  },500);
 }
 function startSpotlightRotation(){
   if(spotlightTimer||allSeries.length<2)return;
