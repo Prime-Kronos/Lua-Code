@@ -2408,3 +2408,11 @@ body.yx-video-fullscreen{overflow:hidden!important}
 body.yx-video-fullscreen .mobile-nav,body.yx-video-fullscreen .yx-desktop-nav{display:none!important}
 body.yx-video-fullscreen{overflow:hidden!important}
 @media(max-width:520px){.yx-volume-range{width:42px}.yx-controls{gap:5px;padding:7px}.yx-controls button{min-width:32px;height:34px}}
+
+/* Final fullscreen override: CSS immersive mode activates immediately, even if WebView's Fullscreen API silently does nothing. */
+.yx-video-player.yx-fullscreen{position:fixed!important;inset:0!important;z-index:2147483647!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)!important;border:0!important;border-radius:0!important;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:stretch!important;background:#000!important;overflow:hidden!important;box-sizing:border-box!important}
+.yx-video-player.yx-fullscreen .yx-video-top,.yx-video-player.yx-fullscreen .yx-video-foot{display:none!important}
+.yx-video-player.yx-fullscreen video{display:block!important;width:100%!important;height:auto!important;max-height:calc(100dvh - 90px)!important;aspect-ratio:16/9!important;object-fit:contain!important;flex:0 1 auto!important;background:#000!important}
+.yx-video-player.yx-fullscreen .yx-controls{display:flex!important;flex:0 0 auto!important;width:100%!important;max-width:900px!important;margin:10px auto 0!important;background:#171717!important;border:1px solid #444!important;color:#fff!important}
+.yx-video-player.yx-fullscreen .yx-controls button{color:#fff!important}
+body.yx-video-fullscreen{overflow:hidden!important}
