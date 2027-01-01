@@ -5,8 +5,6 @@ const config: CapacitorConfig = {
   appName: 'Юпикс',
   webDir: 'web',
   server: {
-    // Keep the first release visually identical to the live Yupikx website.
-    // The existing Render origin also preserves relative API requests and sessions.
     url: 'https://yupikx-library.onrender.com',
     cleartext: false,
     allowNavigation: ['yupikx-library.onrender.com', '*.onrender.com', 't.me', '*.telegram.org']
@@ -18,6 +16,22 @@ const config: CapacitorConfig = {
   ios: {
     contentInset: 'automatic',
     scrollEnabled: true
+  },
+  plugins: {
+    SplashScreen: {
+      launchShowDuration: 1600,
+      launchAutoHide: true,
+      backgroundColor: '#080808',
+      showSpinner: false,
+      androidScaleType: 'CENTER_CROP',
+      splashFullScreen: true,
+      splashImmersive: false
+    },
+    StatusBar: {
+      style: 'LIGHT',
+      backgroundColor: '#080808',
+      overlaysWebView: false
+    }
   }
 };
 
