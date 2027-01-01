@@ -1,0 +1,6 @@
+{
+  "appId": "com.primekronos.chingiskhan",
+  "appName": "Шахматы Чингисхана",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
