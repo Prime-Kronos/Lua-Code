@@ -193,7 +193,7 @@ async function openSeries(id){
     const castHtml=renderCast(x);
     const officialPromo=x.slug==='avengers-doomsday'?'<div class="episode-delivery-note"><b>Официальный трейлер</b><p>Смотрите только официальный ролик Marvel Studios.</p><a class="primary-btn" href="https://youtu.be/hGaXQ8L_Z28" target="_blank" rel="noopener">Смотреть трейлер</a></div>':'';
     const hero='<div class="detail-hero"><div class="detail-backdrop">'+(x.banner_url||x.poster_url?'<img src="'+escapeHtml(x.banner_url||x.poster_url)+'" alt="">':'')+'<div></div></div><div class="detail-heading"><div class="eyebrow muted">YUPIKX / КОЛЛЕКЦИЯ</div><h1>'+escapeHtml(x.title)+'</h1><p>'+escapeHtml(x.description||'')+'</p><div class="detail-genres">'+escapeHtml((x.genres||[]).join(' · '))+(x.year?' · '+x.year:'')+'</div><div class="detail-actions"><button class="primary-btn detail-catalog-btn" type="button" id="detailFavorite" data-fav="'+x.id+'">'+icon('heart')+' '+(favorites.has(Number(x.id))?'В избранном':'Добавить в избранное')+'</button><button class="secondary-btn" type="button" id="detailNotifications">🔔 Уведомлять о новых сериях</button></div></div></div>';
-     const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Официальные ссылки откроются отдельно. Видео с Telegram file_id можно смотреть прямо здесь.</p></div>':'<div class="episode-delivery-note"><b>Смотри прямо в Yupikx</b><p>Выбери серию — встроенный плеер откроет видео без перехода в чат с ботом.</p></div>')+'<section class="yx-video-player hidden" id="yxVideoPlayer"><div class="yx-video-top"><div><span class="eyebrow muted">YUPIKX PLAYER</span><h3 id="yxVideoTitle">Выберите серию</h3></div><button type="button" id="yxVideoClose" aria-label="Закрыть плеер">×</button></div><video id="yxEpisodeVideo" controls preload="metadata" controlsList="nodownload"></video><div class="yx-player-fallback hidden" id="yxPlayerFallback" role="dialog" aria-live="polite"><div class="yx-player-fallback-card"><b>Видео долго не загружается</b><p>Можно немного подождать или открыть серию в чате с Yupikx.</p><div class="yx-player-fallback-actions"><button type="button" id="yxWaitVideo">Подождать</button><button type="button" id="yxWatchInBot">Смотреть в боте</button></div></div></div><div class="yx-video-foot"><span id="yxVideoStatus">Готов к просмотру</span><span id="yxVideoTime">00:00</span></div></section>':'';
+     const hasOfficialLinks=episodes.some(ep=>ep.source_url&&!ep.telegram_file_id);const intro=episodes.length?(hasOfficialLinks?'<div class="episode-delivery-note"><b>Официальный просмотр</b><p>Официальные ссылки откроются отдельно. Видео с Telegram file_id можно смотреть прямо здесь.</p></div>':'<div class="episode-delivery-note"><b>Смотри прямо в Yupikx</b><p>Выбери серию — встроенный плеер откроет видео без перехода в чат с ботом.</p></div>')+'<section class="yx-video-player hidden" id="yxVideoPlayer"><div class="yx-video-top"><div><span class="eyebrow muted">YUPIKX PLAYER</span><h3 id="yxVideoTitle">Выберите серию</h3></div><button type="button" id="yxVideoClose" aria-label="Закрыть плеер">×</button></div><video id="yxEpisodeVideo" playsinline webkit-playsinline preload="metadata" disablepictureinpicture></video><div class="yx-controls" id="yxControls"><button type="button" id="yxPlayToggle" class="yx-control-play" aria-label="Воспроизвести">▶</button><div class="yx-control-timeline"><input id="yxSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="Перемотка"><div class="yx-control-times"><span id="yxCurrentTime">00:00</span><span id="yxDuration">00:00</span></div></div><button type="button" id="yxMuteToggle" class="yx-control-icon" aria-label="Выключить звук">🔊</button><input id="yxVolume" class="yx-volume-range" type="range" min="0" max="1" step="0.05" value="1" aria-label="Громкость"><button type="button" id="yxFullscreenToggle" class="yx-control-icon" aria-label="На весь экран">⛶</button></div><div class="yx-player-fallback hidden" id="yxPlayerFallback" role="dialog" aria-live="polite"><div class="yx-player-fallback-card"><b>Видео долго не загружается</b><p>Можно немного подождать или открыть серию в чате с Yupikx.</p><div class="yx-player-fallback-actions"><button type="button" id="yxWaitVideo">Подождать</button><button type="button" id="yxWatchInBot">Смотреть в боте</button></div></div></div><div class="yx-video-foot"><span id="yxVideoStatus">Готов к просмотру</span><span id="yxVideoTime">00:00</span></div></section>':'';
     const seasonHtml=seasons.filter(se=>episodes.some(ep=>String(ep.season_id)===String(se.id))).sort((a,b)=>Number(a.season_number)-Number(b.season_number)).map(se=>{
       const items=episodes.filter(ep=>String(ep.season_id)===String(se.id));
       return '<details class="season-block season-accordion"><summary><span>'+escapeHtml(se.title||('Сезон '+se.season_number))+'</span><span class="season-count">'+items.length+' сер.</span><span class="season-chevron">⌄</span></summary><div class="season-episodes">'+
@@ -221,36 +221,23 @@ async function openSeries(id){
       const now=Date.now();if(!force&&now-lastProgressSave<10000)return;lastProgressSave=now;
       try{await api('/api/progress/'+activePlaybackEpisode,{method:'POST',body:JSON.stringify({position_seconds:Math.floor(video.currentTime),duration_seconds:Math.floor(video.duration)})})}catch(e){console.warn('Yupikx playback progress was not saved:',e.message)}
     };
-    // Fullscreen the whole Yupikx player, not just the video element.
-    const isYxFullscreen=()=>!!(document.fullscreenElement===player||document.fullscreenElement===video||document.webkitFullscreenElement===player||document.webkitFullscreenElement===video||video?.webkitDisplayingFullscreen||player?.classList.contains('yx-fullscreen'));
-    const syncNativeVideoFullscreen=()=>{
-      const active=!!(document.fullscreenElement===player||document.fullscreenElement===video||document.webkitFullscreenElement===player||document.webkitFullscreenElement===video||video?.webkitDisplayingFullscreen);
-      player?.classList.toggle('yx-fullscreen',active);
-      document.body.classList.toggle('yx-video-fullscreen',active);
-      if(active){try{tg?.expand?.()}catch{}}
-    };
-    const enterYxFullscreen=async()=>{
-      if(!player||!video)return;
-      try{tg?.expand?.()}catch{}
-      try{
-        if(player.requestFullscreen)await player.requestFullscreen();
-        else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();
-        else if(video.requestFullscreen)await video.requestFullscreen();
-        else throw new Error('Fullscreen API unavailable');
-      }catch(e){console.warn('Using Yupikx immersive fullscreen fallback',e);player.classList.add('yx-fullscreen');document.body.classList.add('yx-video-fullscreen')}
-      if(!document.fullscreenElement&&!document.webkitFullscreenElement&&!video.webkitDisplayingFullscreen){player.classList.add('yx-fullscreen');document.body.classList.add('yx-video-fullscreen')}
-    };
-    const exitYxFullscreen=async()=>{
-      try{if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();else if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen()}catch{}
-      player?.classList.remove('yx-fullscreen');document.body.classList.remove('yx-video-fullscreen');
-    };
-    video?.addEventListener('dblclick',()=>{if(player?.classList.contains('yx-fullscreen'))exitYxFullscreen();else enterYxFullscreen()});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&player?.classList.contains('yx-fullscreen'))exitYxFullscreen();if((e.key==='f'||e.key==='F')&&player&&!player.classList.contains('hidden'))enterYxFullscreen()});
-    document.addEventListener('fullscreenchange',syncNativeVideoFullscreen);
-    document.addEventListener('webkitfullscreenchange',syncNativeVideoFullscreen);
-    video?.addEventListener('webkitbeginfullscreen',syncNativeVideoFullscreen);
-    video?.addEventListener('webkitendfullscreen',syncNativeVideoFullscreen);
-    video?.addEventListener('timeupdate',()=>{if(videoTime)videoTime.textContent=fmtTime(video.currentTime)+' / '+fmtTime(video.duration);savePlaybackProgress(false)});
+    // Custom Yupikx controls: no reliance on Telegram's native video toolbar.
+    const playButton=$('#yxPlayToggle'),seek=$('#yxSeek'),currentTimeLabel=$('#yxCurrentTime'),durationLabel=$('#yxDuration'),muteButton=$('#yxMuteToggle'),volume=$('#yxVolume'),fullscreenButton=$('#yxFullscreenToggle');
+    const syncPlayButton=()=>{if(playButton){playButton.textContent=video?.paused?'▶':'Ⅱ';playButton.setAttribute('aria-label',video?.paused?'Воспроизвести':'Пауза')}};
+    const isYxFullscreen=()=>!!(document.fullscreenElement===player||document.webkitFullscreenElement===player||player?.classList.contains('yx-fullscreen'));
+    const syncFullscreen=()=>{const active=document.fullscreenElement===player||document.webkitFullscreenElement===player;player?.classList.toggle('yx-fullscreen',!!active);document.body.classList.toggle('yx-video-fullscreen',!!active||!!player?.classList.contains('yx-fullscreen'));if(fullscreenButton)fullscreenButton.textContent=isYxFullscreen()?'⤢':'⛶'};
+    const enterYxFullscreen=async()=>{if(!player)return;try{tg?.expand?.()}catch{}try{if(player.requestFullscreen)await player.requestFullscreen();else throw new Error('Fullscreen API unavailable')}catch(e){player.classList.add('yx-fullscreen');document.body.classList.add('yx-video-fullscreen');syncFullscreen();console.warn('Yupikx immersive fullscreen fallback',e)}};
+    const exitYxFullscreen=async()=>{try{if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();else if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen()}catch{}player?.classList.remove('yx-fullscreen');document.body.classList.remove('yx-video-fullscreen');syncFullscreen()};
+    playButton?.addEventListener('click',()=>{if(video?.paused)video.play().catch(()=>{});else video?.pause()});
+    seek?.addEventListener('input',()=>{if(video&&Number.isFinite(video.duration)&&video.duration>0){video.currentTime=(Number(seek.value)/1000)*video.duration}});
+    muteButton?.addEventListener('click',()=>{if(!video)return;video.muted=!video.muted;muteButton.textContent=video.muted?'🔇':'🔊';muteButton.setAttribute('aria-label',video.muted?'Включить звук':'Выключить звук')});
+    volume?.addEventListener('input',()=>{if(!video)return;video.volume=Number(volume.value);video.muted=video.volume===0;if(muteButton)muteButton.textContent=video.muted?'🔇':'🔊'});
+    fullscreenButton?.addEventListener('click',()=>{if(isYxFullscreen())exitYxFullscreen();else enterYxFullscreen()});
+    video?.addEventListener('play',syncPlayButton);video?.addEventListener('pause',syncPlayButton);video?.addEventListener('ended',syncPlayButton);
+    document.addEventListener('fullscreenchange',syncFullscreen);document.addEventListener('webkitfullscreenchange',syncFullscreen);
+    video?.addEventListener('dblclick',()=>{if(isYxFullscreen())exitYxFullscreen();else enterYxFullscreen()});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isYxFullscreen())exitYxFullscreen();if((e.key==='f'||e.key==='F')&&player&&!player.classList.contains('hidden'))enterYxFullscreen()});
+    video?.addEventListener('timeupdate',()=>{const now=fmtTime(video.currentTime),duration=fmtTime(video.duration);if(videoTime)videoTime.textContent=now+' / '+duration;if(currentTimeLabel)currentTimeLabel.textContent=now;if(durationLabel)durationLabel.textContent=duration;if(seek&&Number.isFinite(video.duration)&&video.duration>0)seek.value=String(Math.round(video.currentTime/video.duration*1000));savePlaybackProgress(false)});video?.addEventListener('loadedmetadata',()=>{if(durationLabel)durationLabel.textContent=fmtTime(video.duration);if(seek)seek.value='0';syncPlayButton()});
     video?.addEventListener('ended',()=>savePlaybackProgress(true));
     video?.addEventListener('waiting',()=>{if(videoStatus)videoStatus.textContent='Загрузка видео…';armPlaybackWait()});
     video?.addEventListener('playing',()=>{clearTimeout(videoWaitTimer);hidePlaybackFallback();if(videoStatus)videoStatus.textContent='Воспроизведение'});
