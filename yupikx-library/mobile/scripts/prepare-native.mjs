@@ -11,6 +11,12 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(OfflineDownloadsPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+
+    @Override
     public void onBackPressed() {
         if (getBridge() != null && getBridge().getWebView() != null
                 && getBridge().getWebView().canGoBack()) {
@@ -18,6 +24,112 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         super.onBackPressed();
+    }
+}
+`);
+
+fs.writeFileSync(path.join(javaDir, 'OfflineDownloadsPlugin.java'), `package app.yupikx.cinema;
+
+import android.app.DownloadManager;
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+import android.util.Base64;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.Map;
+
+@CapacitorPlugin(name = "OfflineDownloads")
+public class OfflineDownloadsPlugin extends Plugin {
+    private DownloadManager manager() {
+        return (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+    }
+
+    @PluginMethod
+    public void enqueue(PluginCall call) {
+        String url = call.getString("url");
+        String title = call.getString("title", "Yupikx episode");
+        String episodeId = call.getString("episodeId");
+        if (url == null || episodeId == null || !url.startsWith("https://yupikx-library.onrender.com/")) {
+            call.reject("Недопустимый адрес загрузки.");
+            return;
+        }
+        try {
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+            request.setTitle(title);
+            request.setDescription("Загрузка серии для просмотра офлайн");
+            request.setMimeType("video/mp4");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(false);
+            request.setDestinationInExternalFilesDir(getContext(), Environment.DIRECTORY_MOVIES, "Yupikx/episode-" + episodeId + ".mp4");
+            long id = manager().enqueue(request);
+            getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE)
+                .edit().putString("episode_" + episodeId, String.valueOf(id)).apply();
+            JSObject result = new JSObject();
+            result.put("downloadId", String.valueOf(id));
+            result.put("episodeId", episodeId);
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Не удалось начать загрузку: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void list(PluginCall call) {
+        JSArray items = new JSArray();
+        Map<String, ?> saved = getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE).getAll();
+        DownloadManager dm = manager();
+        for (Map.Entry<String, ?> entry : saved.entrySet()) {
+            if (!entry.getKey().startsWith("episode_")) continue;
+            String episodeId = entry.getKey().substring(8);
+            long id;
+            try { id = Long.parseLong(String.valueOf(entry.getValue())); } catch (Exception ex) { continue; }
+            DownloadManager.Query query = new DownloadManager.Query().setFilterById(id);
+            try (Cursor cursor = dm.query(query)) {
+                if (cursor == null || !cursor.moveToFirst()) continue;
+                int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                long soFar = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                long total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                String reason = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                JSObject item = new JSObject();
+                item.put("episodeId", episodeId);
+                item.put("downloadId", String.valueOf(id));
+                item.put("status", status == DownloadManager.STATUS_SUCCESSFUL ? "completed" :
+                    status == DownloadManager.STATUS_FAILED ? "failed" :
+                    status == DownloadManager.STATUS_PAUSED ? "paused" :
+                    status == DownloadManager.STATUS_PENDING ? "pending" : "downloading");
+                item.put("downloadedBytes", soFar);
+                item.put("totalBytes", total);
+                item.put("reason", reason);
+                Uri uri = status == DownloadManager.STATUS_SUCCESSFUL ? dm.getUriForDownloadedFile(id) : null;
+                if (uri != null) item.put("uri", uri.toString());
+                items.put(item);
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("downloads", items);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void delete(PluginCall call) {
+        String episodeId = call.getString("episodeId");
+        if (episodeId == null) { call.reject("Не указан номер серии."); return; }
+        String key = "episode_" + episodeId;
+        String raw = getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE).getString(key, null);
+        if (raw != null) {
+            try { manager().remove(Long.parseLong(raw)); } catch (Exception ignored) {}
+            getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE).edit().remove(key).apply();
+        }
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
     }
 }
 `);
