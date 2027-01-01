@@ -38,7 +38,7 @@ if (!fs.existsSync(logoPath) && fs.existsSync(logoB64Path)) {
   fs.writeFileSync(logoPath, Buffer.from(fs.readFileSync(logoB64Path, 'utf8').trim(), 'base64'));
 }
 if (!fs.existsSync(logoPath)) throw new Error('Missing official Yupikx logo asset');
-const logo = sharp(logoPath).rotate();
+const logo = sharp(logoPath, { failOn: 'none' }).rotate();
 const padded = (size, ratio = 0.88) => logo.clone().resize(Math.round(size * ratio), Math.round(size * ratio), { fit: 'contain', background: '#ffffff' }).extend({
   top: Math.round(size * (1-ratio)/2), bottom: Math.round(size * (1-ratio)/2),
   left: Math.round(size * (1-ratio)/2), right: Math.round(size * (1-ratio)/2), background: '#ffffff'
