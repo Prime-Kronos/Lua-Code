@@ -1075,10 +1075,11 @@ app.get('/api/poster/:slug', async (req, res) => {
 app.get('/api/catalog', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   await refreshCatalogSlugAllowlist();
+  const mobileApp = req.headers['x-yupikx-mobile-app'] === '1';
   const webUser = verifyTelegramInitData(req.headers['x-telegram-init-data']);
   const cfg = await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
   const requiredChannel = String(cfg.rows[0]?.required_channel || '');
-  if (requiredChannel && !webUser?.id) {
+  if (requiredChannel && !webUser?.id && !mobileApp) {
     return res.status(401).json({ error: 'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.' });
   }
   if (webUser?.id) {
@@ -1125,8 +1126,9 @@ app.get('/api/catalog', async (req, res) => {
   return res.json(payload);});
 app.get('/api/series/:slug', async (req, res) => {
   await refreshCatalogSlugAllowlist();
-  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
-  if (req.params.slug === 'avengers-doomsday') {
+  const mobileApp=req.headers['x-yupikx-mobile-app']==='1';
+  const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id&&!mobileApp)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel&&!mobileApp){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
+  if (req.params.slug === 'avengers-doomsday' && !mobileApp) {
     if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @ShriftoGrammer.' });
     try {
       const member = await bot.api.getChatMember('@ShriftoGrammer', webUser.id);
