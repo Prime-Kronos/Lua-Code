@@ -7,7 +7,7 @@
     "cap:android": "cap sync android",
     "cap:ios": "cap sync ios",
     "prepare:native": "node scripts/prepare-native.mjs",
-    "android:debug": "cap sync android && npm run prepare:native && cd android && ./gradlew assembleDebug",
+    "android:debug": "npm run prepare:native && cap sync android && cd android && ./gradlew assembleDebug",
     "ios:simulator": "cap sync ios && xcodebuild -workspace ios/App/App.xcworkspace -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO"
   },
   "dependencies": {
@@ -19,6 +19,7 @@
     "@capacitor/status-bar": "^7.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.4.3"
+    "@capacitor/cli": "^7.4.3",
+    "sharp": "^0.34.5"
   }
 }
