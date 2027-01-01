@@ -2,6 +2,7 @@ const $ = s => document.querySelector(s);
 let tg = window.Telegram?.WebApp;
 let initData = tg?.initData || '';
 let allSeries = [], allCatalogs = [], searchIndex = [], searchDebounceTimer = null, catalogResults = [], currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
+let spotlightTimer = null, spotlightCurrentId = null;
 const HISTORY_KEY='yupikx-watch-history-v1';
 function readHistory(){try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]').filter(x=>x&&x.id).slice(0,30)}catch{return []}}
 function saveHistory(items){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(items.slice(0,30)))}catch{}}
@@ -11,7 +12,47 @@ function relativeTime(ts){const mins=Math.max(0,Math.floor((Date.now()-Number(ts
 function continueCard(s,entry){const age=Math.max(0,Date.now()-Number(entry.at||Date.now()));const activity=Math.max(12,100-Math.min(88,Math.round(age/3600000*2)));const fav=favorites.has(Number(s.id));const detail=entry.episode_title?'Последняя серия: '+escapeHtml(entry.episode_title):'Открыто '+relativeTime(entry.at);return '<article class="series-card continue-card" data-id="'+s.id+'"><div class="poster">'+poster(s)+'<span class="continue-chip">НЕДАВНО</span><button class="favorite-btn'+(fav?' is-favorite':'')+'" data-fav="'+s.id+'" aria-label="'+(fav?'Убрать из избранного':'Добавить в избранное')+'" aria-pressed="'+fav+'">'+icon('heart')+'</button></div><div class="card-meta"><h3>'+escapeHtml(s.title)+'</h3><p>'+detail+'</p><div class="activity-track" role="img" aria-label="Недавняя активность"><i style="width:'+activity+'%"></i></div></div></article>'}
 async function renderContinue(){const el=$('#continueGrid');if(!el)return;const byId=new Map(allSeries.map(s=>[String(s.id),s]));let entries=[];try{const d=await api('/api/progress');entries=(d.progress||[]).map(p=>({series:byId.get(String(p.series_id)),entry:{at:new Date(p.last_requested_at||p.updated_at).getTime(),episode_title:p.episode_title,episode_number:p.episode_number}})).filter(x=>x.series)}catch{}if(!entries.length)entries=readHistory().map(x=>({entry:x,series:byId.get(String(x.id))})).filter(x=>x.series);entries=entries.slice(0,5);el.innerHTML=entries.length?entries.map(x=>continueCard(x.series,x.entry)).join(''):'<div class="empty-state">Откройте карточку или запросите серию — она появится здесь.</div>';bindCards()}
 function renderHistory(){const el=$('#historyGrid');if(!el)return;const list=historySeries();el.innerHTML=list.length?list.map(card).join(''):'<div class="empty-state">История пока пуста. Откройте фильм или сериал, чтобы добавить его сюда.</div>';bindCards()}
-function renderSpotlight(){const s=allSeries.find(x=>x.featured)||allSeries[0];if(!s)return;const title=$('#spotlightTitle'),desc=$('#spotlightDescription'),meta=$('#spotlightMeta'),img=$('#spotlightImage'),btn=$('#spotlightOpen');if(title)title.textContent=s.title;if(desc)desc.textContent=s.description||'Откройте эту историю в библиотеке Yupikx.';if(meta)meta.textContent=[s.year||'YUPIKX SELECTION',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join('  /  ');if(img){img.src=s.banner_url||s.poster_url||'';img.alt='Постер '+s.title}if(btn)btn.dataset.seriesId=s.id;}
+function renderSpotlight(selected){
+  const candidates=allSeries.filter(x=>x&&x.title&&(x.banner_url||x.poster_url));
+  const s=selected||candidates.find(x=>x.featured)||candidates[0];
+  if(!s)return;
+  spotlightCurrentId=String(s.id);
+  const title=$('#spotlightTitle'),desc=$('#spotlightDescription'),meta=$('#spotlightMeta'),img=$('#spotlightImage'),btn=$('#spotlightOpen');
+  if(title)title.textContent=s.title;
+  if(desc)desc.textContent=s.description||'Откройте эту историю в библиотеке Yupikx.';
+  if(meta)meta.textContent=[s.year||'YUPIKX SELECTION',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join('  /  ');
+  if(img){img.src=s.banner_url||s.poster_url||'';img.alt='Постер '+s.title}
+  if(btn)btn.dataset.seriesId=s.id;
+  startSpotlightRotation();
+}
+function startSpotlightRotation(){
+  if(spotlightTimer||allSeries.length<2)return;
+  spotlightTimer=window.setInterval(()=>{
+    const section=$('#spotlight');
+    if(!section||section.hidden||currentView!=='home'||document.hidden||section.matches(':hover')||section.contains(document.activeElement))return;
+    const pool=allSeries.filter(x=>x&&x.title&&(x.banner_url||x.poster_url)&&String(x.id)!==spotlightCurrentId);
+    if(!pool.length)return;
+    const next=pool[Math.floor(Math.random()*pool.length)];
+    const source=next.banner_url||next.poster_url;
+    const preload=new Image();
+    preload.onload=()=>{
+      if(section.hidden||currentView!=='home')return;
+      section.classList.add('is-changing');
+      window.setTimeout(()=>{
+        renderSpotlight(next);
+        window.requestAnimationFrame(()=>section.classList.remove('is-changing'));
+      },220);
+    };
+    preload.onerror=()=>{
+      section.classList.add('is-changing');
+      window.setTimeout(()=>{
+        renderSpotlight(next);
+        window.requestAnimationFrame(()=>section.classList.remove('is-changing'));
+      },220);
+    };
+    preload.src=source;
+  },5000);
+}
 const icons = {
 home:'<path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-7v6h-4A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-7h6v7"/>',
 clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
