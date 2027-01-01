@@ -14,19 +14,17 @@ jobs:
       run:
         working-directory: yupikx-library/mobile
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: yupikx-library/mobile/package.json
-      - name: Install Capacitor
+      - name: Install Capacitor plugins
         run: npm install
       - name: Generate iOS project
         run: npx cap add ios
-      - name: Sync website shell
+      - name: Sync native plugins
         run: npx cap sync ios
       - name: Build iOS Simulator app
         run: |
