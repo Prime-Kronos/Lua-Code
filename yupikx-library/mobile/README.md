@@ -1,40 +1,30 @@
 # Юпикс — Android + iOS
 
-This is the first cross-platform native shell for the existing Yupikx website.
+The native shell loads the existing Yupikx website at https://yupikx-library.onrender.com. It reuses the live Render API, Neon catalog, Telegram file IDs, player, favorites and history. No second catalog or video database is created.
 
-## Design and backend strategy
+## Native shell features
+- App display name: Юпикс.
+- Dark splash screen with automatic dismissal.
+- Dark status bar styling and non-overlay WebView layout.
+- Android launcher icon generated as a native adaptive icon.
+- Android system Back navigates browser history; exits only when there is no page history.
+- iOS uses the native WKWebView navigation stack and standard edge-swipe back navigation.
+- Capacitor App, Splash Screen and Status Bar plugins installed.
 
-The app loads the existing production site at `https://yupikx-library.onrender.com` inside Capacitor. This keeps the first mobile release pixel-identical to the current website and reuses the existing Render API, Neon catalog, Telegram file IDs, player, favorites and history. No catalog or video records are copied into a second database.
+## Android APK
+GitHub Actions workflow: **Yupikx Android APK**. Run it manually from Actions or push a change under this directory. The debug APK is uploaded as an artifact named `yupikx-android-debug-apk`.
 
-Changes deployed to the website are reflected in the app automatically. This first version requires an internet connection.
-
-## Android debug APK
-
-From this directory:
-
+Local build:
 ```bash
 npm install
 npx cap add android
+npm run prepare:native
 npx cap sync android
-cd android
-./gradlew assembleDebug
+cd android && ./gradlew assembleDebug
 ```
-
-APK output: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## iOS
+GitHub Actions produces an unsigned iOS Simulator app artifact. For installation on a physical iPhone or App Store distribution, open the generated project in Xcode on macOS and configure Apple Developer signing and provisioning.
 
-Generate the native project on macOS:
-
-```bash
-npm install
-npx cap add ios
-npx cap sync ios
-```
-
-Open `ios/App/App.xcworkspace` in Xcode. A device/App Store build needs an Apple Developer account, signing certificate and provisioning profile. The CI workflow can build an unsigned iOS Simulator app, not a signed installable iPhone IPA.
-
-## App identity
-
-- Display name: Юпикс
-- Bundle ID: app.yupikx.cinema
+## Player validation
+The native builds verify that the WebView shell and plugins compile. Actual video playback still needs device testing on Android and iOS with real catalog entries and Telegram media, because CI cannot verify device-specific codecs, autoplay rules or Telegram delivery.
