@@ -1,0 +1,20 @@
+{
+  "name": "yupikx-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Yupikx Android and iOS app shell",
+  "scripts": {
+    "cap:android": "cap sync android",
+    "cap:ios": "cap sync ios",
+    "android:debug": "cap sync android && cd android && ./gradlew assembleDebug",
+    "ios:simulator": "cap sync ios && xcodebuild -workspace ios/App/App.xcworkspace -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/ios": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}
