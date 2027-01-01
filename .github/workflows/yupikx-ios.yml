@@ -1,0 +1,43 @@
+name: Yupikx iOS Simulator
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'yupikx-library/mobile/**'
+      - '.github/workflows/yupikx-ios.yml'
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: yupikx-library/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: yupikx-library/mobile/package.json
+      - name: Install Capacitor
+        run: npm install
+      - name: Generate iOS project
+        run: npx cap add ios
+      - name: Sync website shell
+        run: npx cap sync ios
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Package simulator app
+        run: |
+          cd build/Build/Products/Debug-iphonesimulator
+          zip -r yupikx-ios-simulator.zip App.app
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: yupikx-ios-simulator
+          path: yupikx-library/mobile/build/Build/Products/Debug-iphonesimulator/yupikx-ios-simulator.zip
+          if-no-files-found: error
