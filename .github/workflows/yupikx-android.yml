@@ -26,6 +26,11 @@ jobs:
           java-version: '21'
       - name: Install Capacitor plugins
         run: npm install
+      - name: Verify bundled offline web app
+        run: |
+          test -s web/index.html
+          test -s web/app.js
+          test -s web/styles.css
       - name: Generate Android project
         run: npx cap add android
       - name: Configure native shell, icon and back navigation
