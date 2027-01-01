@@ -1,0 +1,46 @@
+name: Yupikx Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'yupikx-library/mobile/**'
+      - '.github/workflows/yupikx-android.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: yupikx-library/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: yupikx-library/mobile/package.json
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Capacitor
+        run: npm install
+      - name: Generate Android project
+        run: npx cap add android
+      - name: Sync website shell
+        run: npx cap sync android
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yupikx-android-debug-apk
+          path: yupikx-library/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
