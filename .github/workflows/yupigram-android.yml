@@ -1,0 +1,66 @@
+name: YUPIGRAM Android baseline
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "YUPIGRAM/**"
+      - ".github/workflows/yupigram-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yupigram-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-upstream-baseline:
+    name: Build Telegram Android upstream baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout YUPIGRAM project notes
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install upstream Android toolchain
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Checkout official Telegram Android source with submodules
+        uses: actions/checkout@v4
+        with:
+          repository: DrKLO/Telegram
+          ref: master
+          path: upstream/Telegram
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Build standalone baseline APK
+        working-directory: upstream/Telegram
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :TMessagesProj_AppStandalone:assembleAfatStandalone
+
+      - name: Upload baseline APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yupigram-upstream-baseline-apk
+          path: upstream/Telegram/TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
