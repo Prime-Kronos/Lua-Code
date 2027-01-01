@@ -780,6 +780,10 @@ body:after{
 .spotlight{min-height:285px;margin:30px 0 8px;position:relative;display:grid;grid-template-columns:1.1fr .9fr;overflow:hidden;border:1px solid rgba(255,255,255,.1);border-radius:22px;background:linear-gradient(115deg,#21171a,#100e13 72%);box-shadow:0 22px 55px rgba(0,0,0,.22);isolation:isolate}
 .spotlight:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 80% 45%,rgba(228,72,60,.22),transparent 45%)}
 .spotlight-copy{padding:30px 34px;align-self:center;z-index:2}
+.spotlight-copy{transition:opacity .22s ease,transform .22s ease}
+.spotlight-art img{transition:opacity .22s ease,transform .55s ease}
+.spotlight.is-changing .spotlight-copy{opacity:0;transform:translateY(8px)}
+.spotlight.is-changing .spotlight-art img{opacity:0;transform:scale(1.035)}
 .spotlight-kicker{margin-top:20px;color:#ffb7aa;font-size:9px;letter-spacing:.16em;font-weight:900;text-transform:uppercase}
 .spotlight-copy h2{max-width:480px;margin:9px 0 10px;color:#fff;font-family:Unbounded,Manrope,sans-serif;font-size:clamp(22px,3vw,36px);line-height:1.15;letter-spacing:-.045em}
 .spotlight-copy p{max-width:460px;margin:0;color:#c8b9bc;font-size:11px;line-height:1.8}
