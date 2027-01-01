@@ -47,3 +47,17 @@ const colorsFile = path.join(valuesDir, 'yupikx_colors.xml');
 fs.writeFileSync(colorsFile, `<?xml version="1.0" encoding="utf-8"?>
 <resources><color name="yupikx_launcher_background">#E51B2B</color></resources>
 `);
+
+const sharp = (await import('sharp')).default;
+const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" rx="230" fill="#E51B2B"/>
+<path d="M220 250h145l147 183 147-183h145L585 515v260H439V515z" fill="#fff"/>
+<circle cx="760" cy="760" r="76" fill="#fff" opacity=".96"/>
+</svg>`);
+const iosIconDir = path.join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset');
+fs.mkdirSync(iosIconDir, { recursive: true });
+await sharp(svg).png().toFile(path.join(iosIconDir, 'AppIcon-1024.png'));
+fs.writeFileSync(path.join(iosIconDir, 'Contents.json'), JSON.stringify({
+  images: [{ filename: 'AppIcon-1024.png', idiom: 'universal', platform: 'ios', size: '1024x1024' }],
+  info: { author: 'xcode', version: 1 }
+}, null, 2));
