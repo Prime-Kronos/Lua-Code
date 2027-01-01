@@ -31,3 +31,5 @@ The native builds verify that the WebView shell and plugins compile. Actual vide
 
 
 The local `web/index.html` is a minimal Capacitor webDir fallback used during native project generation; production runtime still loads the live Yupikx website from Render.
+
+Capacitor TypeScript configuration is compiled with the TypeScript dev dependency in this workspace.
