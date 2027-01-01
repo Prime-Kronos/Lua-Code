@@ -24,6 +24,8 @@ jobs:
         run: npm install
       - name: Generate iOS project
         run: npx cap add ios
+      - name: Prepare native app icon
+        run: npm run prepare:native
       - name: Sync native plugins
         run: npx cap sync ios
       - name: Build iOS Simulator app
