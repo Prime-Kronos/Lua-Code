@@ -1410,13 +1410,16 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     return res.status(502).json({ error: 'Не удалось отправить видео. Сначала откройте бота Yupikx и нажмите /start.' });
   } finally { client.release(); }
 });
-app.post('/api/episodes/:id/playback', telegramAuth, async (req,res) => {
-  const episodeId=Number(req.params.id), user=req.telegramUser;
+app.post('/api/episodes/:id/playback', async (req,res) => {
+  const mobileApp=req.headers['x-yupikx-mobile-app']==='1';
+  const user=verifyTelegramInitData(req.headers['x-telegram-init-data'])||(mobileApp?{id:-1}:null);
+  if(!user?.id)return res.status(401).json({error:'Откройте Yupikx через приложение или Telegram.'});
+  const episodeId=Number(req.params.id);
   if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Некорректный номер серии.'});
   try{
     const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');
     const channel=String(cfg.rows[0]?.required_channel||'');
-    if(channel){
+    if(channel&&!mobileApp){
       try{
         const member=await bot.api.getChatMember('@'+channel,user.id);
         if(!(['creator','administrator','member'].includes(member.status)||(member.status==='restricted'&&member.is_member)))return res.status(403).json({error:'Для просмотра подпишитесь на @'+channel+'.'});
@@ -1435,8 +1438,8 @@ app.post('/api/episodes/:id/playback', telegramAuth, async (req,res) => {
     const exp=Math.floor(Date.now()/1000)+21600;
     const payload=user.id+'.'+episodeId+'.'+exp;
     const signature=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
-    const progress=await pool.query('SELECT position_seconds,duration_seconds,completed FROM watch_progress WHERE user_id=$1 AND episode_id=$2',[user.id,episodeId]);
-    await saveUser(user);
+    const progress=mobileApp?{rows:[]} : await pool.query('SELECT position_seconds,duration_seconds,completed FROM watch_progress WHERE user_id=$1 AND episode_id=$2',[user.id,episodeId]);
+    if(!mobileApp)await saveUser(user);
     return res.json({ok:true,stream_url:'/api/episodes/'+episodeId+'/stream?token='+encodeURIComponent(payload+'.'+signature),progress:progress.rows[0]||{position_seconds:0,duration_seconds:0,completed:false}});
   }catch(e){console.error('Episode playback setup failed:',e);return res.status(500).json({error:'Не удалось подготовить видеоплеер.'});}
 });
@@ -1453,7 +1456,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       const payload=userId+'.'+episodeId+'.'+expires;
       const expected=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
       const a=Buffer.from(expected,'hex'),b=Buffer.from(signature,'hex');
-      if(/^\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
+      if(/^-?\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
     }
   }
   const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind,mi.caption AS mt_caption,mi.created_at AS mt_created_at FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true`, [req.params.id]);
