@@ -2435,3 +2435,13 @@ body.yx-video-fullscreen{overflow:hidden!important}
 .yx-video-player.yx-fullscreen .yx-controls button svg{width:21px;height:21px}
 .yx-video-player.yx-fullscreen video{max-height:100dvh!important}
 @media(max-width:520px){.yx-controls{gap:7px;padding:8px}.yx-controls button{width:36px;min-width:36px;height:36px}.yx-video-player.yx-fullscreen .yx-controls{bottom:max(16px,env(safe-area-inset-bottom));gap:7px;padding:9px 10px}.yx-video-player.yx-fullscreen .yx-controls button{width:37px;min-width:37px;height:37px}.yx-volume-range{width:48px}}
+
+
+/* Next-episode action appears only after the current episode ends. */
+.yx-next-episode{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid rgba(229,9,20,.38);border-radius:12px;padding:10px 14px;background:rgba(229,9,20,.12);color:#fff;font-size:12px;font-weight:700;opacity:0;pointer-events:none;transform:translateY(5px);transition:opacity .2s ease,transform .2s ease,background .2s ease}
+.yx-next-episode.is-ready{opacity:1;pointer-events:auto;transform:translateY(0);background:#e50914}
+.yx-next-episode svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.yx-video-player.yx-fullscreen .yx-video-foot{position:absolute;left:16px;right:16px;bottom:92px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}
+.yx-video-player.yx-fullscreen .yx-video-foot>*{pointer-events:auto}
+.yx-video-player.yx-fullscreen .yx-next-episode{margin-left:auto}
+@media(max-width:520px){.yx-video-player.yx-fullscreen .yx-video-foot{bottom:82px;left:12px;right:12px}.yx-next-episode{padding:9px 11px;font-size:11px}}
