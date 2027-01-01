@@ -1450,7 +1450,7 @@ app.post('/api/episodes/:id/playback', async (req,res) => {
     if(!(await hasCatalogAgeAccess(user.id,ep.min_age)))return res.status(403).json({error:Number(ep.min_age||0)>=18?'Этот материал недоступен.':'Для просмотра необходимо подтвердить возраст 16+.'});
     if(ep.release_at&&new Date(ep.release_at)>new Date())return res.status(423).json({error:'Серия ещё закрыта по таймеру.'});
     if(!ep.telegram_file_id&&!ep.source_url&&!ep.source_key)return res.status(409).json({error:'Для этой серии пока нет источника видео.'});
-    const exp=Math.floor(Date.now()/1000)+21600;
+    const exp=Math.floor(Date.now()/1000)+(mobileApp?172800:21600);
     const payload=user.id+'.'+episodeId+'.'+exp;
     const signature=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
     const progress=mobileApp?{rows:[]} : await pool.query('SELECT position_seconds,duration_seconds,completed FROM watch_progress WHERE user_id=$1 AND episode_id=$2',[user.id,episodeId]);
