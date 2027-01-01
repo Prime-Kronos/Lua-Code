@@ -11,6 +11,9 @@ function saveHistory(items){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(
 const FAVORITES_KEY='yupikx-guest-favorites-v1';
 function readFavorites(){try{return new Set((JSON.parse(localStorage.getItem(FAVORITES_KEY)||'[]')||[]).map(Number).filter(Number.isFinite))}catch{return new Set()}}
 function saveFavorites(){try{localStorage.setItem(FAVORITES_KEY,JSON.stringify([...favorites]))}catch{}}
+const GUEST_PROGRESS_KEY='yupikx-guest-progress-v1';
+function readGuestProgress(){try{return JSON.parse(localStorage.getItem(GUEST_PROGRESS_KEY)||'{}')||{}}catch{return {}}}
+function saveGuestProgress(id,data){try{const all=readGuestProgress();all[String(id)]={...data,saved_at:Date.now()};localStorage.setItem(GUEST_PROGRESS_KEY,JSON.stringify(all))}catch{}}
 favorites=isYupikxMobileApp?readFavorites():new Set();
 function rememberSeries(series){const next=[{id:Number(series.id),at:Date.now()},...readHistory().filter(x=>String(x.id)!==String(series.id))].slice(0,30);saveHistory(next);renderContinue()}
 function historySeries(){const byId=new Map(allSeries.map(s=>[String(s.id),s]));return readHistory().map(x=>byId.get(String(x.id))).filter(Boolean)}
@@ -294,7 +297,7 @@ async function openSeries(id){
     const savePlaybackProgress=async(force=false)=>{
       if(!activePlaybackEpisode||!video||!Number.isFinite(video.duration)||video.duration<=0)return;
       const now=Date.now();if(!force&&now-lastProgressSave<10000)return;lastProgressSave=now;
-      try{await api('/api/progress/'+activePlaybackEpisode,{method:'POST',body:JSON.stringify({position_seconds:Math.floor(video.currentTime),duration_seconds:Math.floor(video.duration)})})}catch(e){console.warn('Yupikx playback progress was not saved:',e.message)}
+      if(isYupikxMobileApp){saveGuestProgress(activePlaybackEpisode,{position_seconds:Math.floor(video.currentTime),duration_seconds:Math.floor(video.duration),completed:video.currentTime>=video.duration-15});return}try{await api('/api/progress/'+activePlaybackEpisode,{method:'POST',body:JSON.stringify({position_seconds:Math.floor(video.currentTime),duration_seconds:Math.floor(video.duration)})})}catch(e){console.warn('Yupikx playback progress was not saved:',e.message)}
     };
     // Custom Yupikx controls: no reliance on Telegram's native video toolbar.
     const playButton=$('#yxPlayToggle'),seek=$('#yxSeek'),currentTimeLabel=$('#yxCurrentTime'),durationLabel=$('#yxDuration'),muteButton=$('#yxMuteToggle'),volume=$('#yxVolume'),fullscreenButton=$('#yxFullscreenToggle');
@@ -330,7 +333,7 @@ async function openSeries(id){
       if(external){try{const result=await api('/api/episodes/'+encodeURIComponent(episodeId)+'/request',{method:'POST'});if(result.url){if(tg?.openLink)tg.openLink(result.url);else window.open(result.url,'_blank','noopener')}}catch(e){toast(e.message)}return}
       b.disabled=true;const label=b.querySelector('.episode-button-label'),original=label?.textContent||'Смотреть в плеере';if(label)label.textContent='Подготавливаем…';
       try{
-        const result=await api('/api/episodes/'+encodeURIComponent(episodeId)+'/playback',{method:'POST'});
+        const result=await api('/api/episodes/'+encodeURIComponent(episodeId)+'/playback',{method:'POST'});if(isYupikxMobileApp){const local=readGuestProgress()[String(episodeId)];if(local)result.progress=local}
         if(!player||!video)throw new Error('Плеер не найден. Обновите Mini App.');
         if(activePlaybackEpisode&&activePlaybackEpisode!==episodeId)await savePlaybackProgress(true);
         video.pause();activePlaybackEpisode=episodeId;updateNextEpisode();nextEpisodeButton?.classList.remove('is-ready');videoTitle.textContent=(currentSeries?.series?.title||'Yupikx')+' · '+(b.closest('.episode-row')?.querySelector('.episode-info b')?.textContent||'Серия');
