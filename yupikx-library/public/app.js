@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const isYupikxMobileApp=!!window.Capacitor?.isNativePlatform?.();
+const isYupikxMobileApp=(()=>{try{return new URLSearchParams(window.location.search).get('yxapp')==='1'||!!window.Capacitor?.isNativePlatform?.()}catch{return !!window.Capacitor?.isNativePlatform?.()}})();
 let tg = window.Telegram?.WebApp;
 let initData = tg?.initData || '';
 let allSeries = [], allCatalogs = [], searchIndex = [], searchDebounceTimer = null, catalogResults = [], currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
