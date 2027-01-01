@@ -2485,3 +2485,20 @@ body.yx-video-fullscreen{overflow:hidden!important}
 .spotlight-title-row .spotlight-preview-card:nth-child(3){right:38px;transform:rotate(-16deg) translateY(10px)}
 .spotlight-title-row .spotlight-preview>small{right:0;bottom:0;font-size:5px}
 @media(max-width:760px){.spotlight-title-row{gap:5px;margin:9px 0 10px}.spotlight-title-row h2{font-size:clamp(18px,5.2vw,22px)!important}.spotlight-title-row .spotlight-preview{flex-basis:70px;width:70px;height:70px;transform:none}}
+
+/* Yupikx Android offline library */
+.episode-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.episode-download-btn{width:42px;min-width:42px;height:42px;padding:0!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:13px!important;background:rgba(255,255,255,.06)!important;color:#fff!important;font-size:24px!important;line-height:1}
+.offline-library{margin-top:22px;padding:20px;border:1px solid rgba(255,255,255,.1);border-radius:20px;background:rgba(255,255,255,.035)}
+.offline-library h3{margin:6px 0;font-size:20px}
+.offline-library p{margin:0;color:var(--muted,#aaa);font-size:13px}
+#yxOfflineRefresh{margin-top:14px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.12)}
+.offline-download-list{display:grid;gap:10px;margin-top:14px}
+.offline-download-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border-radius:14px;background:rgba(255,255,255,.045)}
+.offline-download-item>div{min-width:0;flex:1}
+.offline-download-item b,.offline-download-item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.offline-download-item small{margin-top:4px;color:var(--muted,#aaa);font-size:12px}
+.offline-download-item button{padding:8px 10px;border-radius:10px;background:rgba(255,70,70,.12);color:#ff8585;border:1px solid rgba(255,70,70,.2)}
+.offline-progress{height:4px;margin-top:8px;border-radius:8px;background:rgba(255,255,255,.1);overflow:hidden}
+.offline-progress i{display:block;height:100%;border-radius:8px;background:#64d6a0}
+@media(max-width:560px){.episode-actions{gap:5px}.episode-download-btn{width:38px;min-width:38px;height:38px}}
