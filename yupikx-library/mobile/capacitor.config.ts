@@ -5,7 +5,6 @@ const config: CapacitorConfig = {
   appName: 'Юпикс',
   webDir: 'web',
   server: {
-    url: 'https://yupikx-library.onrender.com/?yxapp=1',
     cleartext: false,
     allowNavigation: ['yupikx-library.onrender.com', '*.onrender.com', 't.me', '*.telegram.org']
   },
