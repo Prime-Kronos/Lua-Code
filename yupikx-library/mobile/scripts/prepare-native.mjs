@@ -50,10 +50,10 @@ for (const [density, size] of [['mdpi',48],['hdpi',72],['xhdpi',96],['xxhdpi',14
   await padded(size, 0.88).png().toFile(path.join(dir, 'ic_launcher.png'));
   await padded(size, 0.88).png().toFile(path.join(dir, 'ic_launcher_round.png'));
 }
-const adaptive = '<?xml version="1.0" encoding="utf-8"?>\\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\\n    <background android:drawable="@color/yupikx_launcher_background"/>\\n    <foreground android:drawable="@drawable/ic_yupikx_foreground"/>\\n</adaptive-icon>\\n';
+const adaptive = '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/yupikx_launcher_background"/>\n    <foreground android:drawable="@drawable/ic_yupikx_foreground"/>\n</adaptive-icon>\n';
 fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher.xml'), adaptive);
 fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher_round.xml'), adaptive);
-fs.writeFileSync(path.join(valuesDir, 'yupikx_colors.xml'), '<?xml version="1.0" encoding="utf-8"?>\\n<resources><color name="yupikx_launcher_background">#FFFFFF</color></resources>\\n');
+fs.writeFileSync(path.join(valuesDir, 'yupikx_colors.xml'), '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="yupikx_launcher_background">#FFFFFF</color></resources>\n');
 
 const svg = await padded(1024, 0.88).png().toBuffer();
 const iosIconDir = path.join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset');
