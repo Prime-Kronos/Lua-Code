@@ -2445,3 +2445,17 @@ body.yx-video-fullscreen{overflow:hidden!important}
 .yx-video-player.yx-fullscreen .yx-video-foot>*{pointer-events:auto}
 .yx-video-player.yx-fullscreen .yx-next-episode{margin-left:auto}
 @media(max-width:520px){.yx-video-player.yx-fullscreen .yx-video-foot{bottom:82px;left:12px;right:12px}.yx-next-episode{padding:9px 11px;font-size:11px}}
+
+
+/* Double-tap seek zones and in-video next episode overlay. */
+.yx-video-player{position:relative}
+.yx-seek-zones{position:absolute;z-index:3;left:0;right:0;top:64px;bottom:74px;display:flex;pointer-events:auto;touch-action:pan-y}
+.yx-seek-zone{width:50%;display:flex;align-items:center;justify-content:center;pointer-events:auto;color:#fff;opacity:0}
+.yx-seek-zone span{display:flex;align-items:center;justify-content:center;min-width:78px;height:78px;border-radius:50%;background:rgba(0,0,0,.5);font-size:13px;font-weight:700;backdrop-filter:blur(8px);transform:scale(.8);transition:opacity .16s ease,transform .16s ease}
+.yx-seek-zone.is-active{opacity:1}.yx-seek-zone.is-active span{transform:scale(1)}
+.yx-video-player.yx-fullscreen .yx-seek-zones{top:0;bottom:0}
+.yx-video-player.yx-controls-hidden .yx-seek-zones{cursor:none}
+.yx-next-overlay{position:absolute;z-index:8;left:0;right:0;top:50%;display:flex;justify-content:center;transform:translateY(-50%);pointer-events:none}
+.yx-next-overlay .yx-next-episode{pointer-events:none;opacity:0;transform:translateY(10px) scale(.96);padding:15px 22px;border-radius:16px;background:rgba(229,9,20,.94);box-shadow:0 12px 42px rgba(0,0,0,.5);font-size:14px;backdrop-filter:blur(14px)}
+.yx-next-overlay .yx-next-episode.is-ready{pointer-events:auto;opacity:1;transform:translateY(0) scale(1)}
+.yx-video-player.yx-fullscreen .yx-next-overlay{top:50%}
