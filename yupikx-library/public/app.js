@@ -2,7 +2,6 @@ const $ = s => document.querySelector(s);
 let tg = window.Telegram?.WebApp || null;
 let initData = tg?.initData || '';
 let allSeries = [], allCatalogs = [], searchIndex = [], searchDebounceTimer = null, catalogResults = [], currentSeries = null, currentView = 'home', detailReturnView = 'home', favorites = new Set(), selectedCatalog = 'all', selectedGenre = '', selectedYear = '', episodeCountdownInterval=null;
-favorites=readFavorites();
 let spotlightTimer = null, spotlightCurrentId = null;
 let spotlightPreviewTimer = null, spotlightPreviewIndex = 0;
 const HISTORY_KEY='yupikx-watch-history-v1';
@@ -11,6 +10,7 @@ function saveHistory(items){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(
 const FAVORITES_KEY='yupikx-guest-favorites-v1';
 function readFavorites(){try{return new Set((JSON.parse(localStorage.getItem(FAVORITES_KEY)||'[]')||[]).map(Number).filter(Number.isFinite))}catch{return new Set()}}
 function saveFavorites(){try{localStorage.setItem(FAVORITES_KEY,JSON.stringify([...favorites]))}catch{}}
+favorites=readFavorites();
 function rememberSeries(series){const next=[{id:Number(series.id),at:Date.now()},...readHistory().filter(x=>String(x.id)!==String(series.id))].slice(0,30);saveHistory(next);renderContinue()}
 function historySeries(){const byId=new Map(allSeries.map(s=>[String(s.id),s]));return readHistory().map(x=>byId.get(String(x.id))).filter(Boolean)}
 function relativeTime(ts){const mins=Math.max(0,Math.floor((Date.now()-Number(ts||Date.now()))/60000));if(mins<1)return 'только что';if(mins<60)return mins+' мин. назад';const hours=Math.floor(mins/60);if(hours<24)return hours+' ч. назад';return Math.floor(hours/24)+' дн. назад'}
