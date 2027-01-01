@@ -1,16 +1,263 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#080808">
-  <title>Юпикс</title>
-  <style>
-    html,body{margin:0;width:100%;height:100%;background:#080808;color:#fff;font-family:system-ui,-apple-system,sans-serif}
-    body{display:grid;place-items:center}
-    .brand{display:grid;gap:12px;justify-items:center;font-weight:800;letter-spacing:.08em}
-    .mark{width:64px;height:64px;border-radius:20px;background:#e51b2b;display:grid;place-items:center;font-size:34px}
-  </style>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#141013">
+  <meta name="description" content="Yupikx Library — библиотека историй, сериалов и анимации.">
+  <title>Юпикс. Library</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=20270102-offline-1">
+  <script async src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script defer src="/app.js?v=20270102-offline-1"></script>
 </head>
-<body><main class="brand"><div class="mark">Ю</div><span>ЮПИКС</span></main></body>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Юпикс Library">
+        <span class="brand-mark">
+          <svg viewBox="0 0 120 80" aria-hidden="true">
+            <defs><clipPath id="yx-rhalf-side"><rect x="58" y="0" width="62" height="80"/></clipPath></defs>
+            <g fill="none" stroke="#F7F1EC" stroke-width="13" stroke-linecap="round">
+              <path d="M12 14V66"/><path d="M12 40H34"/><circle cx="54" cy="40" r="21"/><path d="M68 40 104 12"/><path d="M68 40 104 68"/>
+            </g>
+            <g clip-path="url(#yx-rhalf-side)" fill="none" stroke="#FF2A20" stroke-width="13" stroke-linecap="round">
+              <circle cx="54" cy="40" r="21"/><path d="M68 40 104 12"/><path d="M68 40 104 68"/>
+            </g>
+          </svg>
+        </span>
+        <span class="brand-name">Юпикс<span>.</span><small>LIBRARY</small></span>
+      </a>
+      <div class="side-label">НАВИГАЦИЯ</div>
+      <button class="nav-item active" data-view="home"><span class="ico" data-icon="home"></span>Главная</button>
+      <button class="nav-item" data-view="catalog"><span class="ico" data-icon="grid"></span>Каталог</button>
+      <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>Избранное</button>
+      <button class="nav-item" data-view="history"><span class="ico" data-icon="clock"></span>История просмотров</button>
+      <button class="nav-item" data-view="profile"><span class="ico" data-icon="shield"></span>Мой профиль</button>
+      <button class="nav-item" data-view="community"><span class="ico" data-icon="users"></span>Сообщество <span class="guard-mini">GUARD</span></button>
+      <button class="nav-item" data-view="wheel"><span class="ico" data-icon="wheel"></span>Новогодний барабан <span class="guard-mini">2027</span></button>
+      <div class="side-bottom">
+        <div class="side-label">ПРОЕКТ</div>
+        <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
+
+        <a class="channel-link" href="https://t.me/ShriftoGrammer" target="_blank" rel="noopener"><span class="ico" data-icon="megaphone"></span>Официальный канал <span class="brand-dot">↗</span></a>
+        <div class="sidebar-foot">Истории, которые хочется пересматривать.</div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <a class="mobile-brand" href="#" aria-label="Yupikx Library">
+          <span class="brand-mark">
+            <svg viewBox="0 0 120 80" aria-hidden="true">
+              <defs><clipPath id="yx-rhalf-mobile"><rect x="58" y="0" width="62" height="80"/></clipPath></defs>
+              <g fill="none" stroke="#F7F1EC" stroke-width="13" stroke-linecap="round"><path d="M12 14V66"/><path d="M12 40H34"/><circle cx="54" cy="40" r="21"/><path d="M68 40 104 12"/><path d="M68 40 104 68"/></g>
+              <g clip-path="url(#yx-rhalf-mobile)" fill="none" stroke="#FF2A20" stroke-width="13" stroke-linecap="round"><circle cx="54" cy="40" r="21"/><path d="M68 40 104 12"/><path d="M68 40 104 68"/></g>
+            </svg>
+          </span>
+          <span>ЮПИКС<span>.</span></span>
+        </a>
+        <nav class="yx-desktop-nav" aria-label="Основная навигация">
+          <button class="active" data-view="home">Главная</button>
+          <button data-view="catalog">Каталог</button>
+          <button data-view="favorites">Избранное</button>
+          <button data-view="history">История</button>
+          <button data-view="community">Сообщество</button>
+          <button data-view="profile">Профиль</button>
+        </nav>
+        <div class="breadcrumbs" aria-hidden="true">YUPIKX <span>/</span> <b id="crumb">Главная</b></div>
+        <div class="top-actions">
+          <div class="search-wrap"><label class="search"><span data-icon="search"></span><input id="searchInput" placeholder="Поиск по библиотеке..." autocomplete="off" aria-label="Поиск по библиотеке"></label><div class="search-results hidden" id="searchResults" role="listbox" aria-label="Результаты поиска"></div></div>
+          <button class="icon-btn" id="themeToggleMobile" aria-label="Сменить тему"><span data-icon="sun"></span></button><button class="profile-trigger" id="profileOpen" aria-label="Мой профиль"><span id="profileAvatarMini">Y</span></button>
+
+        </div>
+      </header>
+
+      <section id="homeView" class="view">
+        <div class="hero">
+          <div class="hero-grid"></div>
+          <div class="hero-copy">
+            <div class="eyebrow"><i></i> YUPIKX LIBRARY <b>•</b> ТВОЯ КОЛЛЕКЦИЯ</div>
+            <h1>Истории,<br><em>которые остаются.</em></h1>
+            <p>Собрали библиотеку в одном месте. Выбирай любимые истории, открывай новые серии и возвращайся к тому, что нравится.</p>
+            <div class="hero-actions"><button class="primary-btn" id="exploreBtn"><span data-icon="play"></span>Открыть каталог <span class="btn-arrow">↗</span></button><a class="secondary-btn" href="https://t.me/ShriftoGrammer" target="_blank" rel="noopener"><span data-icon="megaphone"></span>Официальный канал</a></div>
+          </div>
+          <aside class="hero-discovery" aria-label="Быстрый выбор истории">
+            <div class="hero-discovery-kicker"><span></span> YUPIKX DISCOVERY</div>
+            <h2>Не знаешь,<br>что посмотреть?</h2>
+            <p>Пусть Yupikx выберет следующую историю за тебя.</p>
+            <button type="button" id="randomPickBtn"><span data-icon="shuffle"></span> Выбрать историю</button>
+            <small id="heroCount">ЗАГРУЖАЕМ КАТАЛОГ…</small>
+          </aside>
+          <div class="hero-index">01 <span>/</span> LIBRARY</div>
+        </div>
+
+        <div class="ticker" aria-hidden="true"><div class="ticker-track">
+          <span>ЮПИКС.</span><i>✦</i><span>ИСТОРИИ И АНИМАЦИЯ</span><i>✦</i><span>НОВЫЕ СЕРИИ</span><i>✦</i><span>ТВОЯ БИБЛИОТЕКА</span><i>✦</i>
+          <span>ЮПИКС.</span><i>✦</i><span>ИСТОРИИ И АНИМАЦИЯ</span><i>✦</i><span>НОВЫЕ СЕРИИ</span><i>✦</i><span>ТВОЯ БИБЛИОТЕКА</span><i>✦</i>
+        </div></div>
+
+        <section class="spotlight" id="spotlight" aria-label="Рекомендуемая история"><div class="spotlight-copy"><div class="eyebrow"><i></i> В ЦЕНТРЕ ВНИМАНИЯ</div>
+          <div class="spotlight-kicker" id="spotlightMeta">YUPIKX SELECTION</div><div class="spotlight-title-row"><h2 id="spotlightTitle">Выбираем историю для вас…</h2><div class="spotlight-preview" id="spotlightPreview" aria-hidden="true"><div class="spotlight-preview-card"><img alt=""><span></span></div><div class="spotlight-preview-card"><img alt=""><span></span></div><div class="spotlight-preview-card"><img alt=""><span></span></div><small>СЕЙЧАС ВЫБИРАЕМ</small></div></div><p id="spotlightDescription">Подборка редакции Yupikx.</p><div class="spotlight-actions"><button class="primary-btn" id="spotlightOpen"><span data-icon="play"></span>Открыть историю</button><button class="spotlight-secondary" data-goto="catalog">Вся библиотека ↗</button></div></div><div class="spotlight-art"><img id="spotlightImage" alt="" loading="lazy"><div class="spotlight-art-shade"></div><span class="spotlight-stamp">YUPIKX<br><b>FEATURED</b></span></div></section>
+
+        <div class="section-head"><div><div class="eyebrow muted">ВЫБОР РЕДАКЦИИ</div><h2>Популярные <em>истории</em></h2></div><button class="text-btn" data-goto="catalog">Весь каталог <span>↗</span></button></div>
+        <div class="series-grid" id="featuredGrid"><div class="empty-state">Загружаем библиотеку…</div></div>
+        <section class="v12-recommendations"><div class="section-head"><div><div class="eyebrow muted">YUPIKX FOR YOU</div><h2>Подобрано <em>для тебя</em></h2></div></div><div class="series-grid" id="recommendationsGrid"><div class="empty-state">Подбираем истории…</div></div></section><div class="section-head continue-head"><div><div class="eyebrow muted">ТВОЯ ЛЕНТА</div><h2>Последние <em>серии</em></h2></div><button class="text-btn" data-goto="history">Вся история <span>↗</span></button></div>
+        <div class="series-grid compact-grid" id="continueGrid"><div class="empty-state">Открытые истории появятся здесь.</div></div>
+        <div class="section-head latest-head"><div><div class="eyebrow muted">СВЕЖИЕ ОБНОВЛЕНИЯ</div><h2>Недавно <em>добавлено</em></h2></div></div>
+        <div class="series-grid compact-grid" id="latestGrid"></div><section class="release-calendar"><div class="section-head"><div><div class="eyebrow muted">UPCOMING / YUPIKX</div><h2>Календарь <em>релизов</em></h2></div><span class="calendar-period">Ближайшие премьеры</span></div><div id="releaseCalendarList" class="release-list"><div class="empty-state">Загружаем расписание…</div></div></section>
+      </section>
+
+      <section id="catalogView" class="view hidden">
+        <div class="page-intro"><div class="eyebrow muted">YUPIKX / COLLECTION</div><h1>Каталог <em>историй</em></h1><p>Найди то, что захочется посмотреть сегодня.</p></div>
+        <div class="category-filters" id="categoryFilters"></div><div class="filter-row"><span id="catalogCount">Все материалы</span><select id="sortSelect"><option value="featured">Популярное</option><option value="newest">Сначала новые</option><option value="recent">Недавно открытые</option><option value="az">По алфавиту</option></select></div>
+        <div class="filter-row advanced-filters">
+          <label>Жанр <select id="genreFilter"><option value="">Все жанры</option></select></label>
+          <label>Год <select id="yearFilter"><option value="">Любой год</option></select></label>
+        </div>
+        <div class="series-grid" id="catalogGrid"></div>
+        <section class="requests-panel" aria-labelledby="requestsTitle">
+          <div class="eyebrow muted">YUPIKX COMMUNITY</div>
+          <h2 id="requestsTitle">Предложить <em>фильм или аниме</em></h2>
+          <p>Предложи название для библиотеки и поддержи идеи других пользователей.</p>
+          <form id="requestForm" class="request-form">
+            <input id="requestTitle" name="title" maxlength="120" minlength="3" placeholder="Название фильма, сериала или аниме" required>
+            <textarea id="requestDetails" name="details" maxlength="500" rows="2" placeholder="Комментарий (необязательно)"></textarea>
+            <button class="primary-btn" type="submit">＋ Отправить предложение</button>
+          </form>
+          <div id="requestsList" class="requests-list"><div class="empty-state">Загружаем предложения…</div></div>
+        </section>
+      </section>
+
+      <section id="favoritesView" class="view hidden">
+        <div class="page-intro"><div class="eyebrow muted">YOUR PERSONAL LIST</div><h1>Моё <em>избранное</em></h1><p>Сохраняй любимые истории, чтобы быстро находить их снова.</p></div>
+        <div class="series-grid" id="favoritesGrid"></div>
+      </section>
+      <section id="historyView" class="view hidden">
+        <div class="page-intro"><div class="eyebrow muted">YOUR WATCH HISTORY</div><h1>История <em>просмотров</em></h1><p>Недавно открытые фильмы и сериалы на этом устройстве.</p></div>
+        <div class="series-grid" id="historyGrid"></div>
+      </section>
+      <section id="profileView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">YOUR YUPIKX SPACE</div><h1>Твой <em>профиль</em></h1><p>Личная статистика и твоя коллекция историй.</p></div><div id="profileContent"></div></section>
+      <section id="wheelView" class="view hidden"><div class="yx-wheel">
+  <header class="yx-wheel-head">
+    <div class="yx-wheel-brand"><span>Y.</span><div><b>ЮПИКС<span>.</span></b><small>СПЕЦИАЛЬНОЕ СОБЫТИЕ · 2027</small></div></div>
+    <div class="yx-wheel-status"><i></i> БАРАБАН АКТИВЕН</div>
+  </header>
+  <div class="yx-wheel-intro"><div class="eyebrow"><i></i> YUPIKX / WINTER DROP</div><h1>Твоя удача.<br><em>Твой приз.</em></h1><p>Один поворот — и результат уже твой. Испытай удачу в новогоднем событии Yupikx.</p></div>
+  <div class="yx-event-countdown" id="wheelEventCountdown">ИВЕНТ ЗАВЕРШИТСЯ ЧЕРЕЗ <b>10 ДНЕЙ</b></div>
+  <div class="yx-wheel-layout">
+    <div class="yx-wheel-play">
+      <div class="yx-wheel-play-top"><span>01 / LUCKY SPIN</span><span>2027 EDITION</span></div>
+      <div class="yx-wheel-stage"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" id="wheelDisc" aria-label="Барабан с восемью секторами"><div class="wheel-sector-labels"><span>100<br>STARS</span><span>МИШКА<br>15 STARS</span><span>КОШЕЛЁК</span><span>ПОДАРОК<br>50 STARS</span><span>РЕКЛАМА<br>30 МИН</span><span>БЕЗ<br>ПРИЗА</span><span>БЕЗ<br>ПРИЗА</span><span>БЕЗ<br>ПРИЗА</span></div><div class="wheel-hub">Y<span>.</span></div></div></div>
+      <button class="yx-wheel-spin" id="wheelSpinBtn" type="button"><span>КРУТИТЬ БАРАБАН</span><b>↗</b></button>
+      <div class="yx-wheel-countdown" id="wheelCountdown">Проверяем доступные попытки…</div>
+      <div class="yx-wheel-footnote">РЕЗУЛЬТАТ ФОРМИРУЕТСЯ СЕРВЕРОМ · YUPIKX LIBRARY</div>
+    </div>
+    <aside class="yx-wheel-info">
+      <div class="yx-wheel-section-label">02 / ПРИЗОВОЙ ФОНД</div><h2>Что можно<br><em>забрать?</em></h2>
+      <p class="yx-wheel-info-lead">Выигранный приз можно получить лично у администратора проекта.</p>
+      <div class="yx-wheel-prizes">
+        <div><span>01</span><b>100 Telegram Stars</b><small>Звёзды Telegram</small></div>
+        <div><span>02</span><b>Мишка · 15 Stars</b><small>Подарок Telegram</small></div>
+        <div><span>03</span><b>Открытие кошелька</b><small>Специальный бонус</small></div>
+        <div><span>04</span><b>Подарок · 50 Stars</b><small>Подарок Telegram</small></div>
+        <div class="yx-wheel-prize-featured"><span>05</span><b>Рекламный пост в ТГК</b><small>Размещение на 30 минут</small><i>НОВЫЙ ПРИЗ</i></div>
+      </div>
+      <div class="yx-wheel-claim"><div class="yx-wheel-claim-mark">Y.</div><div><b>Выиграл? Забирай.</b><p>Напиши администратору и отправь скрин результата.</p><a href="https://t.me/Rost1ksOfficial" target="_blank" rel="noopener">@Rost1ksOfficial ↗</a></div></div>
+    </aside>
+  </div>
+  <div class="yx-wheel-bottom">
+    <section class="yx-wheel-ref"><div class="yx-wheel-section-label">03 / БОНУСНЫЕ ПОПЫТКИ</div><h3>Приглашай друзей</h3><p>За каждого нового участника, который впервые запустит Yupikx по твоей ссылке, начисляется дополнительная прокрутка.</p><div class="yx-wheel-ref-stats" id="wheelReferralStats">Загружаем статистику…</div><button class="yx-wheel-invite" id="wheelInviteBtn" type="button">ПРИГЛАСИТЬ ДРУГА ↗</button></section>
+    <section class="yx-wheel-history"><div class="yx-wheel-section-label">04 / ТВОЯ АКТИВНОСТЬ</div><h3>Последние прокрутки</h3><div id="wheelHistoryList">Загружаем историю…</div></section>
+  </div>
+  <section class="yx-promo-section" id="wheelPromoSection">
+    <div class="yx-wheel-section-label">05 / PROMO CODES</div>
+    <h3>Промокоды <span>Y.</span></h3>
+    <p>Введи код и получи дополнительную бесплатную прокрутку барабана.</p>
+    <form id="wheelPromoForm" class="yx-promo-form">
+      <input id="wheelPromoInput" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" placeholder="ВВЕДИ ПРОМОКОД" aria-label="Промокод">
+      <button type="submit" id="wheelPromoSubmit">АКТИВИРОВАТЬ ↗</button>
+    </form>
+    <div id="wheelPromoFeedback" class="yx-promo-feedback" role="status" aria-live="polite"></div>
+    <div class="yx-promo-balance" id="wheelPromoBalance">Бонусных прокруток по промокодам: 0</div>
+  </section>
+  <section class="yx-promo-admin hidden" id="wheelPromoAdmin">
+    <div class="yx-wheel-section-label">ADMIN / PROMO MANAGER</div><h3>Управление промокодами</h3>
+    <form id="wheelPromoCreateForm" class="yx-promo-admin-form">
+      <input id="wheelPromoNewCode" type="text" maxlength="32" placeholder="КОД (например YUPIKX2027)" required>
+      <input id="wheelPromoNewSpins" type="number" min="1" max="1000" value="1" aria-label="Количество прокруток">
+      <input id="wheelPromoMaxUses" type="number" min="1" placeholder="Лимит активаций (пусто — без лимита)">
+      <button type="submit">СОЗДАТЬ ПРОМОКОД</button>
+    </form>
+    <div id="wheelPromoAdminList"></div>
+  </section>
+  <div class="wheel-result hidden" id="wheelResult" role="status" aria-live="polite"></div>
+</div></section>
+      <section id="communityView" class="view hidden">
+        <div class="community-hero"><div class="guard-mark">G</div><div><div class="eyebrow muted">YUPIKX COMMUNITY</div><h1>Наше <em>сообщество</em></h1><p>Общайтесь уважительно. Guard следит за порядком и помогает поддерживать безопасную атмосферу.</p></div><span class="guard-status">GUARD ACTIVE</span></div>
+        <div class="community-rules"><b>Правила сообщества</b><span>Без оскорблений, травли, угроз, спама и публикации личных данных.</span><span>3 подтверждённых предупреждения — блокировка именно в сообществе.</span></div>
+        <div id="communityStatus" class="community-status"></div>
+        <div id="communityComposer" class="community-composer"><textarea id="communityMessage" maxlength="500" rows="3" placeholder="Напишите что-нибудь хорошее…"></textarea><div><small>До 500 символов · уважительное общение</small><button class="primary-btn" id="communitySend">Опубликовать</button></div></div>
+        <section id="guardModPanel" class="guard-mod-panel hidden"><div class="guard-mod-head"><div><div class="eyebrow muted">GUARD CONTROL</div><h2>Панель модератора</h2></div><span class="guard-status">MODERATOR</span></div><div id="guardModContent"></div></section>
+        <div class="community-feed-head"><h2>Обсуждения</h2><button class="outline-btn" id="communityRefresh">Обновить</button></div>
+        <div id="communityFeed" class="community-feed"></div>
+      </section>
+
+      <section id="detailView" class="view hidden"><button class="back-btn" id="backBtn">← Вернуться в библиотеку</button><div id="detailContent"></div></section>
+      <footer class="footer"><span>ЮПИКС<span>.</span> LIBRARY</span><span>СОБРАНО ДЛЯ ЛЮБИТЕЛЕЙ ИСТОРИЙ <b>✦</b></span></footer>
+    </main>
+  </div>
+  <nav class="mobile-nav" aria-label="Нижняя навигация"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="wheel"><span data-icon="wheel"></span>Барабан</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
+
+  <section class="yx-music-dock" id="yxMusicDock" aria-label="Музыка Yupikx">
+    <button class="yx-music-toggle" id="yxMusicToggle" type="button" aria-expanded="false" aria-controls="yxMusicPanel" aria-label="Открыть музыкальный плеер">
+      <span class="yx-music-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span>
+      <span class="yx-music-copy"><b>YUPIKX SOUND</b><small>GOLDEN HOUR · PIANO</small></span>
+      <svg class="yx-music-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+    </button>
+    <div class="yx-music-panel hidden" id="yxMusicPanel">
+      <div class="yx-music-panel-head"><div><b>Golden Hour</b><small>Piano Version · Cozy Rabbit</small></div><button id="yxMusicClose" type="button" aria-label="Закрыть плеер">×</button></div>
+      <div class="yx-music-track"><span class="yx-music-track-art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span><b>Golden Hour</b><small>Piano Version · Cozy Rabbit</small></span><span class="yx-music-live">PLAYER</span></div>
+      <audio id="yxMusicAudio" preload="metadata" src="/api/music/stream"></audio>
+      <div class="yx-audio-controls">
+        <button id="yxAudioPlay" class="yx-audio-play" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24"><path d="m9 6 10 6-10 6z"/></svg></button>
+        <span class="yx-audio-state" id="yxAudioState">ГОТОВ К ВОСПРОИЗВЕДЕНИЮ</span>
+        <label class="yx-audio-volume"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zM17 9a5 5 0 0 1 0 6"/></svg><input id="yxAudioVolume" type="range" min="0" max="100" value="50" aria-label="Громкость"></label>
+      </div>
+      <p>Музыка воспроизводится прямо внутри Yupikx. Начальная громкость — 50%.</p>
+      <p>Слушай прямо здесь: нажми Play в компактном плеере. Для воспроизведения может потребоваться аккаунт Spotify.</p>
+    </div>
+  </section>
+  <script>
+  (() => {
+    const toggle = document.getElementById('yxMusicToggle');
+    const panel = document.getElementById('yxMusicPanel');
+    const close = document.getElementById('yxMusicClose');
+    if (!toggle || !panel || !close) return;
+    const setOpen = (open) => {
+      panel.classList.toggle('hidden', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Свернуть музыкальный плеер' : 'Открыть музыкальный плеер');
+      toggle.classList.toggle('is-open', open);
+    };
+    toggle.addEventListener('click', () => setOpen(panel.classList.contains('hidden')));
+    close.addEventListener('click', () => setOpen(false));
+    const audio=document.getElementById('yxMusicAudio');
+    const play=document.getElementById('yxAudioPlay');
+    const volume=document.getElementById('yxAudioVolume');
+    const state=document.getElementById('yxAudioState');
+    if(audio&&play&&volume&&state){
+      audio.volume=0.5;
+      const paint=()=>{const on=!audio.paused;play.innerHTML=on?'<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM15 5h4v14h-4z"/></svg>':'<svg viewBox="0 0 24 24"><path d="m9 6 10 6-10 6z"/></svg>';play.setAttribute('aria-label',on?'Пауза':'Воспроизвести');state.textContent=on?'СЕЙЧАС ИГРАЕТ':'НА ПАУЗЕ';};
+      play.addEventListener('click',async()=>{try{if(audio.paused){await audio.play()}else audio.pause();paint()}catch(e){state.textContent='НЕ УДАЛОСЬ ЗАПУСТИТЬ';}});
+      volume.addEventListener('input',()=>{audio.volume=Number(volume.value)/100;});
+      audio.addEventListener('play',paint);audio.addEventListener('pause',paint);audio.addEventListener('ended',paint);
+      audio.addEventListener('error',()=>{state.textContent='ОШИБКА ЗАГРУЗКИ АУДИО';});
+    }
+  })();
+  </script>
+  <div class="toast" id="toast"></div>
+
+\n</body>
 </html>
