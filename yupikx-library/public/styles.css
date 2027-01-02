@@ -2502,3 +2502,24 @@ body.yx-video-fullscreen{overflow:hidden!important}
 .offline-progress{height:4px;margin-top:8px;border-radius:8px;background:rgba(255,255,255,.1);overflow:hidden}
 .offline-progress i{display:block;height:100%;border-radius:8px;background:#64d6a0}
 @media(max-width:560px){.episode-actions{gap:5px}.episode-download-btn{width:38px;min-width:38px;height:38px}}
+
+
+/* Yupikx episode delivery chooser */
+.yx-delivery-overlay{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(3,7,14,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:yxDeliveryFade .18s ease}
+.yx-delivery-card{position:relative;width:min(100%,430px);padding:30px 22px 22px;border:1px solid rgba(151,190,255,.18);border-radius:24px;background:linear-gradient(155deg,#172238,#0b1220 72%);box-shadow:0 28px 90px rgba(0,0,0,.48);color:#f4f7ff;animation:yxDeliveryRise .24s cubic-bezier(.2,.8,.2,1)}
+.yx-delivery-close{position:absolute;top:12px;right:14px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:25px;line-height:1;cursor:pointer}
+.yx-delivery-card h2{margin:12px 35px 5px 0;font-size:25px;letter-spacing:-.7px}
+.yx-delivery-subtitle{margin:0 0 22px;color:#9eacc3;font-size:13px}
+.yx-delivery-option{display:flex;align-items:center;gap:14px;width:100%;margin-top:11px;padding:16px 14px;border:1px solid rgba(161,190,235,.16);border-radius:16px;background:rgba(255,255,255,.045);color:#f5f7ff;text-align:left;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+.yx-delivery-option:active{transform:scale(.985)}
+.yx-delivery-option:hover{background:rgba(110,160,235,.12);border-color:rgba(132,180,255,.4)}
+.yx-delivery-option:disabled{opacity:.55;cursor:wait}
+.yx-delivery-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:13px;background:rgba(113,165,255,.13);color:#a9caff;font-size:20px}
+.yx-delivery-option b,.yx-delivery-option small{display:block}
+.yx-delivery-option b{font-size:15px;font-weight:700}
+.yx-delivery-option small{margin-top:4px;color:#a4b1c6;font-size:11px;line-height:1.4}
+.yx-delivery-arrow{margin-left:auto;color:#93b8f5;font-size:18px}
+.yx-delivery-foot{margin-top:18px;color:#77869d;font-size:10px;text-align:center}
+@keyframes yxDeliveryFade{from{opacity:0}to{opacity:1}}
+@keyframes yxDeliveryRise{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.yx-delivery-overlay,.yx-delivery-card{animation:none}}
