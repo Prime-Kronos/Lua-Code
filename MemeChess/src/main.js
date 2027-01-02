@@ -17,7 +17,7 @@ const pieceSvg = (type, color) => {
   };
   return '<svg class="piece-svg '+(color==='w'?'piece-white':'piece-black')+'" viewBox="0 0 100 100" aria-hidden="true"><g fill="'+fill+'" stroke="'+stroke+'" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">'+shapes[type]+'</g><path d="M25 86h50" stroke="'+stroke+'" stroke-width="4" stroke-linecap="round"/></svg>';
 };
-let botEnabled = true, botThinking = false;
+let botEnabled = true, botThinking = false, botTimer = null;
 const pieceValue = {p:100,n:310,b:330,r:500,q:900,k:20000};
 function evaluateForWhite() {
   if (chess.isCheckmate()) return chess.turn() === 'w' ? -20000 : 20000;
@@ -37,7 +37,7 @@ function playBot() {
   $('#status').textContent = 'Бот 500 Elo думает…';
   $('#turn').textContent = 'Ход бота';
   renderBoard();
-  window.setTimeout(() => {
+  botTimer = window.setTimeout(() => {
     const moves = chess.moves({verbose:true});
     if (!moves.length) { botThinking = false; renderBoard(); return; }
     let chosen;
@@ -179,8 +179,8 @@ function nextStudyMove() {
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => start(b.dataset.mode)));
 $('#back').onclick = home; $('#home-btn').onclick = home;
-$('#reset').onclick = () => { botThinking = false; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; renderBoard(); updateStudy(); };
+$('#reset').onclick = () => { window.clearTimeout(botTimer); botThinking = false; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; renderBoard(); updateStudy(); };
 $('#undo').onclick = () => { if (botThinking) return; if (chess.undo()) { if (botEnabled && chess.turn()==='b' && chess.history().length) chess.undo(); if (activeOpening && practiceIndex > 0) practiceIndex--; selected = null; legal = []; renderBoard(); updateStudy(); } };
 $('#flip').onclick = () => { flipped = !flipped; renderBoard(); };
-$('#opponent').onclick = () => { botThinking = false; botEnabled = !botEnabled; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; $('#game-sub').textContent = botEnabled ? 'ПАРТИЯ ПРОТИВ БОТА · 500 ELO' : 'ЛОКАЛЬНАЯ ИГРА · 2 ИГРОКА'; $('#opponent').innerHTML = botEnabled ? '<span>Бот · 500 Elo</span>' : '<span>2 игрока</span>'; renderBoard(); updateStudy(); };
+$('#opponent').onclick = () => { window.clearTimeout(botTimer); botThinking = false; botEnabled = !botEnabled; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; $('#game-sub').textContent = botEnabled ? 'ПАРТИЯ ПРОТИВ БОТА · 500 ELO' : 'ЛОКАЛЬНАЯ ИГРА · 2 ИГРОКА'; $('#opponent').innerHTML = botEnabled ? '<span>Бот · 500 Elo</span>' : '<span>2 игрока</span>'; renderBoard(); updateStudy(); };
 $('#study-reset').onclick = resetStudy; $('#study-next').onclick = nextStudyMove;
