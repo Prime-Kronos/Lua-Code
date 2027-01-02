@@ -141,6 +141,7 @@ $('#yxTerms')?.remove();
 
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2400)}
 // Universal fallback for failed remote artwork (cards, search, spotlight and random picker).
+// In the standalone app, API-relative poster paths must resolve against the Render API host.
 function assetUrl(value){const url=String(value||'').trim();if(!url)return '';if(isYupikxMobileApp&&url.startsWith('/api/'))return new URL(url,API_BASE).href;return url}
 function posterProxyUrl(series){return isYupikxMobileApp&&series?.slug?new URL('/api/poster/'+encodeURIComponent(series.slug),API_BASE).href:'/api/poster/'+encodeURIComponent(series?.slug||'')}
 document.addEventListener('error',event=>{
