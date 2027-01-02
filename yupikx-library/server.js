@@ -1185,7 +1185,8 @@ app.get('/api/series/:slug', async (req, res) => {
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
-  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
+  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url,
+       (NULLIF(BTRIM(e.telegram_file_id),'') IS NOT NULL OR NULLIF(BTRIM(e.source_key),'') IS NOT NULL) AS downloadable
     FROM episodes e JOIN seasons s ON s.id=e.season_id
     WHERE s.series_id=$1 AND e.published=true
       AND (NULLIF(BTRIM(e.telegram_file_id),'') IS NOT NULL OR NULLIF(BTRIM(e.source_url),'') IS NOT NULL)
