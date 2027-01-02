@@ -360,7 +360,7 @@ async function openSeries(id){
     const channel=e.message.match(/@([a-zA-Z0-9_]{5,32})/);
     if(channel&&channel[1].toLowerCase()==='shriftogrammer'){
       showView('detail');
-      $('#detailContent').innerHTML='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / ДОСТУП</div><h1>🔒 Нужна подписка</h1><p>Чтобы открыть карточку «Мстители: Судный день», подпишитесь на канал @ShriftoGrammer.</p><a class="primary-btn" href="https://t.me/ShriftoGrammer" target="_blank" rel="noopener">Подписаться на канал</a><button class="secondary-btn" id="checkDoomsdaySub" type="button">Я подписался — проверить</button></div>';
+      $('#detailContent').innerHTML='<div class="detail-heading"><div class="eyebrow muted">YUPIKX / ДОСТУП</div><h1>🔒 Нужна подписка</h1><p>Чтобы открыть карточку «Мстители: Судный день», подпишитесь на канал @yupikxTg.</p><a class="primary-btn" href="https://t.me/yupikxTg" target="_blank" rel="noopener">Подписаться на канал</a><button class="secondary-btn" id="checkDoomsdaySub" type="button">Я подписался — проверить</button></div>';
       $('#checkDoomsdaySub').addEventListener('click',()=>openSeries(id));
     }else toast(e.message);
     console.error('Yupikx series load failed:',e)
