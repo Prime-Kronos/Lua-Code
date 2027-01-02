@@ -1,6 +1,6 @@
 {
   "name": "yupikx-mobile",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Юпикс cross-platform app shell",
   "scripts": {
@@ -16,7 +16,8 @@
     "@capacitor/core": "^7.4.3",
     "@capacitor/ios": "^7.4.3",
     "@capacitor/splash-screen": "^7.0.0",
-    "@capacitor/status-bar": "^7.0.0"
+    "@capacitor/status-bar": "^7.0.0",
+    "@capacitor/local-notifications": "^7.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
