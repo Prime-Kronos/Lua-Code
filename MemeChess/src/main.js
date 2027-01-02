@@ -5,19 +5,22 @@ const chess = new Chess();
 const glyph = {wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
 
 const pieceSvg = (type, color) => {
-  const fill = color === 'w' ? '#fffdf4' : '#252522';
-  const stroke = color === 'w' ? '#5b5a54' : '#d0cdbf';
+  const white = color === 'w';
+  const fill = white ? '#f8f5e9' : '#292a2b';
+  const edge = white ? '#777367' : '#111213';
+  const detail = white ? '#c9c2ae' : '#55575a';
   const shapes = {
-    p:'<circle cx="50" cy="22" r="11"/><path d="M40 36h20l5 17-8 9 12 19H31l12-19-8-9z"/>',
-    r:'<path d="M25 18h12v12h8V18h10v12h8V18h12v22H25z"/><path d="M31 42h38l-5 32 9 10H27l9-10z"/>',
-    n:'<path d="M27 79c5-17 7-28 17-39l-7-13 18-9 14 10 7 19-7 13 7 19z"/><path d="M43 42c8-8 17-8 24-2l-8 12-13-1z"/>',
-    b:'<path d="M50 12c-13 9-15 21-5 32l-9 11 8 13-13 15h38L56 68l8-13-9-11c10-11 8-23-5-32z"/><path d="m44 30 12 13" fill="none" stroke-width="5"/>',
-    q:'<circle cx="22" cy="20" r="6"/><circle cx="39" cy="12" r="6"/><circle cx="61" cy="12" r="6"/><circle cx="78" cy="20" r="6"/><path d="m22 29 9 42h38l9-42-18 16-10-27-10 27z"/><path d="M30 76h40v8H30z"/>',
-    k:'<path d="M45 9h10v12h12v9H55v12h-10V30H33v-9h12z"/><path d="M36 47h28l-4 17 12 17H28l12-17z"/>'
+    p:'<path d="M50 13c-9 0-15 7-15 16 0 7 4 12 10 15l-5 8-4 20H64l-4-20-5-8c6-3 10-8 10-15 0-9-6-16-15-16z"/><path d="M34 72h32l8 10H26z"/>',
+    r:'<path d="M25 14h13v13h8V14h8v13h8V14h13v22H25z"/><path d="M31 38h38l-4 31 8 9H27l8-9z"/><path d="M25 78h50v8H25z"/>',
+    n:'<path d="M27 78c3-12 9-22 18-31l-8-17 8-13 17 4 14 17-3 20 8 20z"/><path d="M41 36c8-6 18-6 25 1l-9 12-14-2z"/><path d="M50 28h2" stroke-width="5"/>',
+    b:'<path d="M50 10c-11 8-15 17-12 27 2 6 7 10 12 14-8 6-10 13-13 20l-9 9h44l-9-9c-3-7-5-14-13-20 5-4 10-8 12-14 3-10-1-19-12-27z"/><path d="m43 25 14 15" fill="none" stroke-width="5"/><path d="M31 79h38"/>',
+    q:'<path d="M22 20l13 13 15-21 15 21 13-13-7 49H29z"/><circle cx="22" cy="17" r="5"/><circle cx="50" cy="10" r="5"/><circle cx="78" cy="17" r="5"/><path d="M29 72h42l6 9H23z"/><path d="M31 82h38"/>',
+    k:'<path d="M45 8h10v13h13v9H55v13H45V30H32v-9h13z"/><path d="M34 48h32l-5 19 12 12H27l12-12z"/><path d="M25 80h50v7H25z"/>'
   };
-  return '<svg class="piece-svg '+(color==='w'?'piece-white':'piece-black')+'" viewBox="0 0 100 100" aria-hidden="true"><g fill="'+fill+'" stroke="'+stroke+'" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">'+shapes[type]+'</g><path d="M25 86h50" stroke="'+stroke+'" stroke-width="4" stroke-linecap="round"/></svg>';
+  return '<svg class="piece-svg '+(white?'piece-white':'piece-black')+'" viewBox="0 0 100 100" role="img" aria-label="'+({k:'король',q:'ферзь',r:'ладья',b:'слон',n:'конь',p:'пешка'}[type])+'"><g fill="'+fill+'" stroke="'+edge+'" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">'+shapes[type]+'</g><path d="M27 89h46" stroke="'+detail+'" stroke-width="2.5" stroke-linecap="round"/></svg>';
 };
 let botEnabled = true, botThinking = false, botTimer = null;
+let soundEnabled = true, audioCtx = null, lastMoveReview = null, moveReviews = [];
 const pieceValue = {p:100,n:310,b:330,r:500,q:900,k:20000};
 function evaluateForWhite() {
   if (chess.isCheckmate()) return chess.turn() === 'w' ? -20000 : 20000;
@@ -101,13 +104,55 @@ const app = document.querySelector('#app');
 app.innerHTML = `
 <header class="topbar"><div class="brand"><div class="brand-mark"><img src="/brand.svg" alt="Логотип" /></div><div><div class="brand-name">Шахматы Чингисхана</div><div class="brand-sub">СТРАТЕГИЯ · ЧЕСТЬ · ПОБЕДА</div></div></div><div class="top-actions"><button class="icon-btn" id="home-btn" title="Главная" aria-label="Главная"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Главная</span></button></div></header>
 <section id="home-screen"><div class="hero"><div><div class="eyebrow">ТВОЯ ДОСКА. ТВОИ ПРАВИЛА.</div><h1>Искусство шахмат.<br><em>Дух победителя.</em></h1><p>Классические партии и мемные дебюты в одной игре. Выбирай режим и начинай сражение.</p></div><div class="hero-mark"><img src="/brand.svg" alt="" /></div></div><div class="section-label">Выбери режим игры</div><div class="mode-grid"><button class="mode-card" data-mode="classic"><div class="mode-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 4 3 5-7 5 7 4-3-2 12H5z"/><path d="M5 20h14"/></svg></div><div class="mode-copy"><h2>Классические шахматы</h2><p>Настоящие шахматные дебюты, стратегия и игра вдвоём на одном устройстве.</p></div><span class="mode-cta">Играть <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg></span></button><button class="mode-card meme" data-mode="meme"><div class="mode-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></div><div class="mode-copy"><h2>Мемные шахматы</h2><p>Необычные дебюты, рискованные идеи и шуточные варианты.</p></div><span class="mode-cta">Играть <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg></span></button></div><div class="home-bottom"><span>Создано для тех, кто любит играть с умом.</span><span class="online-pill"><i class="dot"></i> Сетевая игра — в разработке</span></div></section>
-<section id="game-screen" class="hidden"><button class="secondary-btn back-btn" id="back"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg><span>Назад к режимам</span></button><main class="game-layout"><section class="game-panel"><div class="game-head"><div><div class="game-title" id="game-title">Классическая партия</div><div class="game-sub" id="game-sub">ПАРТИЯ ПРОТИВ БОТА · 500 ELO</div></div><span class="turn-pill" id="turn">Ход белых</span></div><div class="player-card bot-card" id="bot-player"><div class="player-avatar bot-avatar">♟</div><div class="player-meta"><strong>Соперник</strong><small>Компьютер · уровень 500 Elo</small></div><span class="player-rating">500</span></div><div class="board-frame"><div id="board" class="board"></div></div><div class="player-card human-card active-turn" id="human-player"><div class="player-avatar human-avatar">♙</div><div class="player-meta"><strong>Белые · Ты</strong><small>Игрок за белых</small></div><span class="player-rating">YOU</span></div><div class="board-coords"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div><div class="game-controls"><button class="primary-btn" id="reset"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg><span>Новая партия</span></button><button class="secondary-btn" id="undo"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-2"/></svg><span>Отменить ход</span></button><button class="secondary-btn" id="opponent"><span>Бот · 500 Elo</span></button><button class="secondary-btn" id="flip"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h13a3 3 0 0 1 3 3v1"/><path d="m16 21 4-4-4-4"/><path d="M20 17H7a3 3 0 0 1-3-3v-1"/></svg><span>Перевернуть доску</span></button></div><p class="game-status" id="status">Выбери фигуру, затем клетку для хода.</p></section><aside class="info-panel"><h3 id="side-title">Партия</h3><p class="info-note" id="side-note">Соблюдай правила, думай на несколько ходов вперёд и защищай короля.</p><div class="stat-row"><span>Режим</span><b id="mode-label">Классика</b></div><div class="stat-row"><span>Сделано ходов</span><b id="move-count">0</b></div><div class="stat-row"><span>Статус</span><b id="game-state">В игре</b></div><div class="opening-list" id="opening-section"><div class="section-label">Изучи дебют</div><div id="openings"></div><div class="opening-study"><h4 id="study-title">Выбери дебют</h4><p id="study-idea">Здесь появится объяснение идеи и планов обеих сторон.</p><p class="study-progress" id="study-progress">Ходы: 0 / 0</p><div class="study-controls"><button class="secondary-btn" id="study-reset"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg><span>Сначала</span></button><button class="primary-btn" id="study-next"><span>Следующий ход</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg></button></div></div></div></aside></main></section>
+<section id="game-screen" class="hidden"><button class="secondary-btn back-btn" id="back"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg><span>Назад к режимам</span></button><main class="game-layout"><section class="game-panel"><div class="game-head"><div><div class="game-title" id="game-title">Классическая партия</div><div class="game-sub" id="game-sub">ПАРТИЯ ПРОТИВ БОТА · 500 ELO</div></div><span class="turn-pill" id="turn">Ход белых</span></div><div class="player-card bot-card" id="bot-player"><div class="player-avatar bot-avatar">♟</div><div class="player-meta"><strong>Соперник</strong><small>Компьютер · уровень 500 Elo</small></div><span class="player-rating">500</span></div><div class="board-frame"><div id="board" class="board"></div></div><div class="player-card human-card active-turn" id="human-player"><div class="player-avatar human-avatar">♙</div><div class="player-meta"><strong>Белые · Ты</strong><small>Игрок за белых</small></div><span class="player-rating">YOU</span></div><div class="board-coords"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div><div class="game-controls"><button class="primary-btn" id="reset"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg><span>Новая партия</span></button><button class="secondary-btn" id="undo"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-2"/></svg><span>Отменить ход</span></button><button class="secondary-btn" id="opponent"><span>Бот · 500 Elo</span></button><button class="secondary-btn" id="flip"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h13a3 3 0 0 1 3 3v1"/><path d="m16 21 4-4-4-4"/><path d="M20 17H7a3 3 0 0 1-3-3v-1"/></svg><span>Перевернуть доску</span></button></div><p class="game-status" id="status">Выбери фигуру, затем клетку для хода.</p></section><aside class="info-panel"><h3 id="side-title">Партия</h3><p class="info-note" id="side-note">Соблюдай правила, думай на несколько ходов вперёд и защищай короля.</p><div class="stat-row"><span>Режим</span><b id="mode-label">Классика</b></div><div class="stat-row"><span>Сделано ходов</span><b id="move-count">0</b></div><div class="stat-row"><span>Статус</span><b id="game-state">В игре</b></div><div class="move-review" id="move-review"><div class="review-head"><strong>Оценка последнего хода</strong><button id="sound-toggle" class="sound-toggle" type="button">🔊 Звук вкл.</button></div><div class="review-grade" id="review-grade">—</div><p id="review-note">Сделай ход — здесь появится его разбор.</p><div class="review-list" id="review-list"></div><small class="review-disclaimer">Предварительная оценка по тактическим признакам, не анализ Stockfish.</small></div><div class="opening-list" id="opening-section"><div class="section-label">Изучи дебют</div><div id="openings"></div><div class="opening-study"><h4 id="study-title">Выбери дебют</h4><p id="study-idea">Здесь появится объяснение идеи и планов обеих сторон.</p><p class="study-progress" id="study-progress">Ходы: 0 / 0</p><div class="study-controls"><button class="secondary-btn" id="study-reset"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg><span>Сначала</span></button><button class="primary-btn" id="study-next"><span>Следующий ход</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg></button></div></div></div></aside></main></section>
 <footer class="footer"><span>ШАХМАТЫ ЧИНГИСХАНА</span><span>Версия 0.3 · Учись играть</span></footer>`;
 
 const $ = s => document.querySelector(s), boardEl = $('#board');
+function playSound(kind='move') {
+  if (!soundEnabled) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx ||= new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const patterns = {move:[520,0.055,'sine'],capture:[260,0.12,'triangle'],check:[740,0.16,'square'],mate:[880,0.22,'sine'],castle:[420,0.1,'sine'],promote:[660,0.18,'triangle'],error:[180,0.14,'sawtooth']};
+    const [freq,duration,wave]=patterns[kind]||patterns.move;
+    const osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+    osc.type=wave; osc.frequency.setValueAtTime(freq,audioCtx.currentTime);
+    if(kind==='mate') osc.frequency.exponentialRampToValueAtTime(440,audioCtx.currentTime+duration);
+    gain.gain.setValueAtTime(0.0001,audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.12,audioCtx.currentTime+0.012); gain.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+duration);
+    osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime+duration+0.02);
+  } catch {}
+}
+function materialTotal(color) { let n=0; chess.board().flat().forEach(p=>{if(p&&p.color===color)n+=pieceValue[p.type]||0}); return n; }
+function reviewMove(move, beforeWhite, beforeBlack) {
+  const mover=move.color, ownBefore=mover==='w'?beforeWhite:beforeBlack, oppBefore=mover==='w'?beforeBlack:beforeWhite;
+  const ownAfter=materialTotal(mover), oppAfter=materialTotal(mover==='w'?'b':'w');
+  const ownLoss=ownBefore-ownAfter, gained=oppBefore-oppAfter;
+  const attacked=chess.moves({verbose:true}).some(m=>m.to===move.to && m.captured);
+  let grade='Хороший', note='Ход не допускает очевидной потери материала.';
+  if(chess.isCheckmate()){grade='Мат';note='Ход завершил партию матом.';}
+  else if(chess.isCheck()){grade='Сильный ход';note='Ход с шахом: соперник обязан защитить короля.';}
+  else if(gained>=900){grade='Отличный';note='Выигран ферзь соперника.';}
+  else if(gained>=500){grade='Отличный';note='Выиграна ладья соперника.';}
+  else if(gained>=300){grade='Хороший';note='Выиграна лёгкая фигура соперника.';}
+  else if(attacked && ownLoss===0){grade='Неточность';note='Фигура на '+move.to+' находится под ударом. Проверь, защищена ли она.';}
+  else if(ownLoss>=(pieceValue[move.piece]||100)){grade='Зевок';note='После ответа соперник забрал фигуру без компенсации.';}
+  else if(move.captured){grade='Хороший';note='Размен: взята фигура соперника.';}
+  else if(move.san?.includes('O-O')){grade='Хороший';note='Рокировка: король уходит в безопасность.';}
+  else if(move.piece==='q' && chess.history().length<12){grade='Неточность';note='Ферзь вышел рано — соперник может получить темп на развитие.';}
+  lastMoveReview={san:move.san,grade,note}; moveReviews.unshift(lastMoveReview); moveReviews=moveReviews.slice(0,8); renderReview();
+  if(chess.isCheckmate()) playSound('mate'); else if(chess.isCheck()) playSound('check'); else if(move.promotion) playSound('promote'); else if(move.flags.includes('k')||move.flags.includes('q')) playSound('castle'); else if(move.captured) playSound('capture'); else playSound('move');
+}
+function renderReview(){
+ const grade=$('#review-grade'), note=$('#review-note'), list=$('#review-list'); if(!grade)return;
+ grade.textContent=lastMoveReview?lastMoveReview.grade:'—'; grade.dataset.grade=lastMoveReview?lastMoveReview.grade:'none';
+ note.textContent=lastMoveReview?lastMoveReview.san+' · '+lastMoveReview.note:'Сделай ход — здесь появится его разбор.';
+ list.innerHTML=moveReviews.slice(0,5).map((r,i)=>'<div class="review-item"><span>'+(i+1)+'. '+r.san+'</span><b>'+r.grade+'</b></div>').join('');
+}
 function start(nextMode) {
   window.clearTimeout(botTimer); botThinking = false;
-  mode = nextMode; chess.reset(); selected = null; legal = []; flipped = false; activeOpening = null; practiceIndex = 0; botThinking = false; botEnabled = true;
+  mode = nextMode; chess.reset(); selected = null; legal = []; flipped = false; activeOpening = null; practiceIndex = 0; botThinking = false; botEnabled = true; lastMoveReview=null; moveReviews=[]; renderReview();
   $('#home-screen').classList.add('hidden'); $('#game-screen').classList.remove('hidden');
   $('#game-title').textContent = mode === 'classic' ? 'Классическая партия' : 'Мемная партия';
   $('#game-sub').textContent = botEnabled ? 'ПАРТИЯ ПРОТИВ БОТА · 500 ELO' : 'ЛОКАЛЬНАЯ ИГРА · 2 ИГРОКА';
@@ -129,6 +174,7 @@ function renderBoard() {
     el.dataset.file = file; el.dataset.rank = rank;
     el.setAttribute('aria-label', (p ? (p.color === 'w' ? 'Белая ' : 'Чёрная ') + ({k:'король',q:'ферзь',r:'ладья',b:'слон',n:'конь',p:'пешка'}[p.type]) : 'Пустая клетка') + ' ' + file + rank);
     if (p) el.innerHTML = pieceSvg(p.type,p.color);
+    if (chess.isCheck() && p?.type==='k' && p.color===chess.turn()) el.classList.add('king-in-check');
     if (ff.indexOf(file) === 0) { const coord = document.createElement('span'); coord.className = 'coord-rank'; coord.textContent = rank; el.append(coord); }
     if (rr.indexOf(rank) === rr.length - 1) { const coord = document.createElement('span'); coord.className = 'coord-file'; coord.textContent = file; el.append(coord); }
     if (selected === sq) el.classList.add('selected');
@@ -141,7 +187,7 @@ function renderBoard() {
   document.querySelector('#bot-player')?.classList.toggle('active-turn', chess.turn()==='b' && botEnabled);
   document.querySelector('#human-player')?.classList.toggle('active-turn', chess.turn()==='w' || !botEnabled);
   $('#move-count').textContent = chess.history().length;
-  const state = chess.isCheckmate() ? 'Мат' : chess.isDraw() ? 'Ничья' : chess.isCheck() ? 'Шах' : 'В игре';
+  const state = chess.isCheckmate() ? 'МАТ' : chess.isDraw() ? 'НИЧЬЯ' : chess.isCheck() ? 'ШАХ' : 'В игре';
   $('#game-state').textContent = state;
   $('#status').textContent = chess.isCheckmate() ? (chess.turn()==='w' ? 'Мат. Победил бот.' : 'Мат. Ты победил!') : chess.isDraw() ? 'Ничья. Партия окончена.' : chess.isCheck() ? 'Шах! Защити короля.' : botThinking ? 'Бот 500 Elo думает…' : botEnabled ? (chess.turn()==='w' ? 'Твой ход. Бот играет чёрными.' : 'Ход бота.') : 'Выбери фигуру, затем клетку для хода.';
 }
@@ -165,7 +211,7 @@ function selectOpening(index) {
   window.clearTimeout(botTimer); botThinking = false; botEnabled = false;
   $('#game-sub').textContent = 'ИЗУЧЕНИЕ ДЕБЮТА · РЕЖИМ ПРАКТИКИ';
   $('#opponent').innerHTML = '<span>2 игрока</span>';
-  activeOpening = openings[index]; practiceIndex = 0; chess.reset(); selected = null; legal = [];
+  activeOpening = openings[index]; practiceIndex = 0; chess.reset(); selected = null; legal = []; lastMoveReview=null; moveReviews=[]; renderReview();
   $('#study-title').textContent = activeOpening.name; $('#study-idea').textContent = activeOpening.idea;
   renderBoard(); updateStudy();
 }
@@ -185,8 +231,9 @@ function nextStudyMove() {
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => start(b.dataset.mode)));
 $('#back').onclick = home; $('#home-btn').onclick = home;
-$('#reset').onclick = () => { window.clearTimeout(botTimer); botThinking = false; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; renderBoard(); updateStudy(); };
+$('#reset').onclick = () => { window.clearTimeout(botTimer); botThinking = false; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; lastMoveReview=null; moveReviews=[]; renderReview(); renderBoard(); updateStudy(); };
 $('#undo').onclick = () => { if (botThinking) return; if (chess.undo()) { if (botEnabled && chess.turn()==='b' && chess.history().length) chess.undo(); if (activeOpening && practiceIndex > 0) practiceIndex--; selected = null; legal = []; renderBoard(); updateStudy(); } };
 $('#flip').onclick = () => { flipped = !flipped; renderBoard(); };
-$('#opponent').onclick = () => { window.clearTimeout(botTimer); botThinking = false; botEnabled = !botEnabled; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; $('#game-sub').textContent = botEnabled ? 'ПАРТИЯ ПРОТИВ БОТА · 500 ELO' : 'ЛОКАЛЬНАЯ ИГРА · 2 ИГРОКА'; $('#opponent').innerHTML = botEnabled ? '<span>Бот · 500 Elo</span>' : '<span>2 игрока</span>'; renderBoard(); updateStudy(); };
+$('#opponent').onclick = () => { window.clearTimeout(botTimer); botThinking = false; botEnabled = !botEnabled; chess.reset(); selected = null; legal = []; activeOpening = null; practiceIndex = 0; lastMoveReview=null; moveReviews=[]; renderReview(); $('#game-sub').textContent = botEnabled ? 'ПАРТИЯ ПРОТИВ БОТА · 500 ELO' : 'ЛОКАЛЬНАЯ ИГРА · 2 ИГРОКА'; $('#opponent').innerHTML = botEnabled ? '<span>Бот · 500 Elo</span>' : '<span>2 игрока</span>'; renderBoard(); updateStudy(); };
 $('#study-reset').onclick = resetStudy; $('#study-next').onclick = nextStudyMove;
+$('#sound-toggle').onclick = () => { soundEnabled=!soundEnabled; $('#sound-toggle').textContent=soundEnabled?'🔊 Звук вкл.':'🔇 Звук выкл.'; if(soundEnabled) playSound('move'); };
