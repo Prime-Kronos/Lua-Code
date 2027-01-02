@@ -149,3 +149,20 @@ button{-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px 
 .player-rating{margin-left:auto;padding:6px 9px;border-radius:5px;background:#22221f;border:1px solid #ffffff16;color:#c8c6bc;font-size:10px;font-weight:800;letter-spacing:.4px}
 .bot-card{margin-bottom:10px}.human-card{margin-top:10px;margin-bottom:0}
 @media(max-width:600px){.player-card{min-height:49px;padding:7px 9px;gap:9px;margin-bottom:7px}.player-avatar{width:32px;height:32px;font-size:22px}.player-meta strong{font-size:11px}.player-meta small{font-size:9px}.player-rating{padding:5px 7px;font-size:9px}.human-card{margin-top:7px}}
+
+/* Move feedback, sound and check alerts */
+.move-review{margin:18px 0 8px;padding:15px;background:#20211e;border:1px solid #ffffff1a;border-radius:9px}
+.review-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.review-head strong{font-size:12px;color:#f1f0e9}
+.sound-toggle{border:1px solid #ffffff20;background:#343630;color:#e7e6df;border-radius:6px;padding:7px 9px;font-size:10px;font-weight:700}
+.review-grade{display:inline-flex;margin-top:13px;padding:7px 11px;border-radius:5px;background:#394b2e;color:#bce18d;font-size:13px;font-weight:900;letter-spacing:.2px}
+.review-grade[data-grade="Зевок"],.review-grade[data-grade="Ошибка"]{background:#542e2b;color:#ffaaa2}
+.review-grade[data-grade="Неточность"]{background:#55462a;color:#f0cc7d}
+.review-grade[data-grade="Мат"]{background:#4b3158;color:#e5c1ff}
+.move-review p{font-size:11px;line-height:1.55;color:#c5c3bb;margin:9px 0}
+.review-item{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #ffffff12;font-size:10px;color:#bdbbb4}
+.review-item b{color:#d9dfce}
+.review-disclaimer{display:block;color:#85847d;font-size:9px;line-height:1.45;margin-top:10px}
+.square.king-in-check{background:#d85b4d!important;box-shadow:inset 0 0 0 4px #8f241d!important;animation:check-pulse .75s infinite alternate}
+@keyframes check-pulse{from{filter:brightness(1)}to{filter:brightness(1.22)}}
+@media(max-width:600px){.move-review{padding:12px;margin:13px 0 6px}.review-head strong{font-size:11px}}
