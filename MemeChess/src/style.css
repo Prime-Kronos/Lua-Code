@@ -31,3 +31,77 @@
 .opening-study{border-radius:7px}
 #study-next .ui-icon{transform:rotate(180deg)}
 @media(max-width:800px){.mode-card{min-height:150px;padding:18px;grid-template-columns:48px minmax(0,1fr);column-gap:13px}.mode-icon{width:46px;height:46px}.mode-copy h2{font-size:17px}.mode-cta{margin-top:12px}.icon-btn{min-height:39px;padding:0 11px}.game-controls button{flex:1 1 calc(50% - 8px)}.game-controls #reset{flex-basis:100%}}
+
+
+/* Premium classic chess interface */
+:root{--green:#81b64c;--green-hi:#a4cf70;--panel:#262522;--muted:#bdbbb4}
+body{background:radial-gradient(ellipse at 50% -20%,#48463f 0%,#302e2b 58%);background-attachment:fixed}
+#app{max-width:1480px;padding:0 32px 34px}
+.topbar{height:76px;margin-bottom:28px;border-bottom:1px solid #ffffff17}
+.brand{gap:14px}.brand-mark{width:44px;height:44px;border-radius:10px;box-shadow:0 2px 8px #0003}
+.brand-name{font-size:18px;letter-spacing:-.55px}.brand-sub{font-size:9px;letter-spacing:2.2px}
+.icon-btn{height:42px;border:1px solid #ffffff1c;border-radius:8px;background:#3d3b37}
+.hero{min-height:290px;padding:48px 54px;border:1px solid #ffffff12;border-radius:14px;background:linear-gradient(112deg,#22221f,#292a25 56%,#263d29);box-shadow:0 14px 38px #0002;position:relative}
+.hero:after{content:"";position:absolute;right:18%;top:-110px;width:360px;height:360px;border:1px solid #a7ce7830;border-radius:50%;box-shadow:0 0 0 32px #a7ce7808,0 0 0 64px #a7ce7806;pointer-events:none}
+.eyebrow{display:inline-flex;align-items:center;gap:10px;color:#a9d477;font-size:10px;letter-spacing:2.4px}.eyebrow:before{content:"";width:22px;height:2px;background:#91c65b}
+.hero h1{font-size:clamp(40px,5.2vw,66px);line-height:1.02;letter-spacing:-2.7px;margin:17px 0 16px}
+.hero p{font-size:14px;line-height:1.75;color:#c0bfb8;max-width:500px}
+.hero-mark{width:220px;height:220px;opacity:.22;position:relative;z-index:1}
+.section-label{margin:32px 0 16px;font-size:11px;letter-spacing:1.5px;color:#e1dfd8}
+.mode-grid{gap:18px}
+.mode-card{min-height:190px;padding:28px;grid-template-columns:62px minmax(0,1fr);column-gap:20px;border-radius:12px;background:linear-gradient(145deg,#393833,#302f2b);border:1px solid #ffffff1b;border-bottom:3px solid var(--green);box-shadow:0 8px 24px #0002}
+.mode-card:hover{background:linear-gradient(145deg,#42413b,#34352e);box-shadow:0 12px 28px #0003;border-color:#a4cf70}
+.mode-icon{width:60px;height:60px;border-radius:12px;background:#435738;color:#b6dc8a}
+.mode-copy h2{font-size:22px;letter-spacing:-.6px}.mode-copy p{font-size:13px;line-height:1.7;color:#c2c0b9}
+.mode-cta{font-size:13px;color:#b6dc8a}.home-bottom{margin-top:24px;font-size:12px}
+.online-pill{background:#26252280;border-radius:8px;padding:9px 13px}
+.game-layout{grid-template-columns:minmax(0,1.45fr) minmax(330px,.8fr);gap:20px;max-width:1240px}
+.game-panel,.info-panel{background:#262522;border:1px solid #ffffff16;border-radius:12px;padding:20px;box-shadow:0 12px 30px #0002}
+.game-head{margin-bottom:18px;padding-bottom:15px}.game-title{font-size:23px}.game-sub{font-size:10px;letter-spacing:1.45px}
+.turn-pill{padding:9px 13px;border-radius:7px;font-size:12px}
+.board-frame{max-width:720px;border-radius:5px;box-shadow:0 8px 24px #0005,0 0 0 5px #1e1d1a}
+.board{border:1px solid #161612}
+.square{font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-size:clamp(32px,5.4vw,68px);transition:filter .12s}
+.square:hover{filter:brightness(1.07)}
+.square .w{color:#fff;text-shadow:0 2px 1px #333,0 0 2px #222,0 0 5px #333}
+.square .b{color:#25241f;text-shadow:0 1px 1px #fff9,0 0 2px #fff7}
+.square.selected{box-shadow:inset 0 0 0 4px #f6f669}
+.square.legal:after{width:27%;height:27%;background:#25331f77}
+.square.capture:after{width:88%;height:88%;border-width:5px}
+.square[data-file="a"][data-rank]::before{content:attr(data-rank);position:absolute;top:3px;left:4px;font:700 10px/1 "DM Sans",sans-serif;color:var(--coord-color,#526f3c);z-index:2;pointer-events:none}
+.square[data-rank="1"]::after{content:attr(data-file);position:absolute;right:4px;bottom:3px;font:700 10px/1 "DM Sans",sans-serif;color:var(--coord-color,#526f3c);pointer-events:none}
+.square.dark{--coord-color:#eeeed2}.square.light{--coord-color:#769656}.board-coords{display:none}
+.game-controls{margin-top:18px;gap:10px}.game-controls button{min-height:46px;padding:0 17px;border-radius:8px;font-size:12px}
+.primary-btn{background:linear-gradient(#91c65b,#81b64c);border:1px solid #a3d477;color:#18210f;box-shadow:0 2px 0 #4d7132,inset 0 1px #ffffff55}
+.primary-btn:hover{background:#9bce68;transform:translateY(-1px);box-shadow:0 3px 0 #4d7132}
+.secondary-btn{background:#3b3a36;border:1px solid #ffffff20;color:#f0efe9}.secondary-btn:hover{background:#4a4943;border-color:#ffffff35}
+.game-status{padding:13px 15px;border:1px solid #ffffff12;background:#32312c;border-radius:8px;font-size:12px}
+.info-panel h3{font-size:20px;margin-bottom:14px}.info-note{font-size:13px;line-height:1.7;color:#c1bfb8}
+.stat-row{padding:13px 2px;font-size:13px}.stat-row b{font-weight:800}
+.opening-list{margin-top:22px}.opening-list>.section-label{margin:0 0 10px}
+.opening{padding:14px 12px;border-top:1px solid #ffffff12;border-radius:7px}.opening:hover{background:#3b4034}
+.opening b{font-size:13px}.opening small{font-size:11px;line-height:1.5}.opening i{font-size:9px;letter-spacing:.4px;padding:6px 8px}
+.opening-study{padding:16px;margin-top:18px;background:#302f2b;border:1px solid #ffffff1a;border-radius:9px}
+.opening-study h4{font-size:16px}.opening-study p{font-size:12px;line-height:1.7}.study-controls{margin-top:12px}.study-controls button{min-height:43px}
+.back-btn{margin:0 auto 16px 0}.footer{max-width:1240px;margin-top:30px;padding-top:18px;font-size:10px;letter-spacing:.5px}
+button{-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px solid #a6d879;outline-offset:3px}
+@media(max-width:900px){#app{padding:0 16px 28px}.topbar{margin-bottom:18px}.hero{min-height:245px;padding:34px 28px}.hero-mark{width:150px;height:160px}.game-layout{grid-template-columns:minmax(0,1fr);max-width:720px}.info-panel{display:block}}
+@media(max-width:600px){
+#app{padding:0 11px 22px}.topbar{height:64px;margin-bottom:13px}.brand-mark{width:38px;height:38px}.brand-name{font-size:14px}.brand-sub{font-size:8px;letter-spacing:1.5px}
+.icon-btn{min-height:38px;padding:0 10px;font-size:11px}.hero{padding:29px 21px;min-height:230px;border-radius:11px}
+.hero h1{font-size:clamp(36px,10vw,48px);letter-spacing:-1.8px}.hero p{font-size:12px;max-width:310px}.hero-mark{display:none}
+.section-label{margin:24px 0 13px}.mode-grid{gap:12px}
+.mode-card{min-height:150px;padding:18px;grid-template-columns:46px minmax(0,1fr);column-gap:13px;border-radius:10px}
+.mode-icon{width:44px;height:44px;border-radius:9px}.mode-icon .ui-icon{width:26px;height:26px}
+.mode-copy h2{font-size:16px}.mode-copy p{font-size:11px;line-height:1.55}.mode-cta{font-size:11px;margin-top:10px}
+.game-panel,.info-panel{padding:10px;border-radius:9px}.game-head{margin-bottom:12px;padding-bottom:11px}
+.game-title{font-size:17px}.game-sub{font-size:8px;letter-spacing:1px}.turn-pill{font-size:10px;padding:7px 9px}
+.board-frame{box-shadow:0 5px 16px #0005,0 0 0 3px #1e1d1a}.square{font-size:clamp(29px,10vw,48px)}
+.square[data-file="a"][data-rank]::before,.square[data-rank="1"]::after{font-size:8px;top:2px;left:3px}
+.square[data-rank="1"]::after{top:auto;left:auto;right:3px;bottom:2px}
+.game-controls{gap:7px;margin-top:13px}.game-controls button{min-height:42px;padding:0 10px;font-size:10px;flex:1 1 calc(50% - 7px)}
+.game-controls #reset{flex-basis:100%}.game-status{font-size:11px;padding:10px}
+.info-panel h3{font-size:17px}.info-note{font-size:11px}.stat-row{font-size:11px;padding:10px 1px}
+.opening{padding:12px 8px}.opening b{font-size:11px}.opening small{font-size:9px}
+.opening-study{padding:12px}.opening-study h4{font-size:14px}.opening-study p{font-size:10px}.study-controls button{font-size:10px}.footer{font-size:9px}
+}
