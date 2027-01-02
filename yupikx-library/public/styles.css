@@ -2523,3 +2523,65 @@ body.yx-video-fullscreen{overflow:hidden!important}
 @keyframes yxDeliveryFade{from{opacity:0}to{opacity:1}}
 @keyframes yxDeliveryRise{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.yx-delivery-overlay,.yx-delivery-card{animation:none}}
+
+
+/* Yupikx — centered premium playback method dialog (layout override) */
+#yxDeliveryChoice.yx-delivery-overlay{
+  position:fixed!important;inset:0!important;top:0!important;right:0!important;bottom:0!important;left:0!important;
+  z-index:2147483000!important;display:flex!important;flex-direction:column!important;
+  align-items:center!important;justify-content:center!important;
+  width:100vw!important;height:100vh!important;height:100dvh!important;min-height:100svh!important;
+  margin:0!important;padding:24px 20px!important;box-sizing:border-box!important;
+  background:rgba(5,8,15,.78)!important;backdrop-filter:blur(18px) saturate(.8)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(.8)!important;overflow-y:auto!important;
+  animation:yxDeliveryFade .2s ease both!important;
+}
+#yxDeliveryChoice .yx-delivery-card{
+  position:relative!important;display:block!important;flex:0 0 auto!important;
+  width:min(100%,420px)!important;max-width:420px!important;max-height:calc(100dvh - 48px)!important;
+  overflow-y:auto!important;margin:auto!important;padding:30px 24px 22px!important;
+  border:1px solid rgba(174,199,239,.2)!important;border-radius:28px!important;
+  background:radial-gradient(ellipse at 100% 0%,rgba(89,139,220,.19),transparent 42%),linear-gradient(155deg,#18243a 0%,#101827 58%,#0b111d 100%)!important;
+  box-shadow:0 34px 100px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.07)!important;
+  color:#f5f7fc!important;text-align:left!important;animation:yxDeliveryRise .28s cubic-bezier(.2,.8,.2,1) both!important;
+}
+#yxDeliveryChoice .yx-delivery-card:before{content:"";display:block;width:42px;height:4px;border-radius:8px;background:linear-gradient(90deg,#6ea8ff,#a9c9ff);margin:0 0 23px;opacity:.95}
+#yxDeliveryChoice .yx-delivery-close{
+  top:18px!important;right:18px!important;width:36px!important;height:36px!important;
+  display:grid!important;place-items:center!important;border:1px solid rgba(255,255,255,.1)!important;
+  border-radius:50%!important;background:rgba(255,255,255,.07)!important;color:#dce7f8!important;
+  font-size:23px!important;line-height:1!important;transition:background .2s,transform .2s!important;
+}
+#yxDeliveryChoice .yx-delivery-close:hover{background:rgba(255,255,255,.14)!important;transform:rotate(90deg)}
+#yxDeliveryChoice .eyebrow{color:#8fb8f5!important;font-size:9px!important;letter-spacing:2.3px!important;font-weight:800!important}
+#yxDeliveryChoice h2{margin:13px 35px 7px 0!important;color:#f7f9ff!important;font-size:27px!important;line-height:1.12!important;letter-spacing:-1px!important;font-weight:800!important}
+#yxDeliveryChoice .yx-delivery-subtitle{margin:0 0 24px!important;color:#93a2b9!important;font-size:12px!important;line-height:1.5!important}
+#yxDeliveryChoice .yx-delivery-option{
+  position:relative!important;display:flex!important;align-items:center!important;gap:15px!important;
+  width:100%!important;min-height:82px!important;margin:10px 0 0!important;padding:15px 16px!important;
+  border:1px solid rgba(164,190,232,.15)!important;border-radius:19px!important;
+  background:linear-gradient(110deg,rgba(255,255,255,.075),rgba(255,255,255,.025))!important;
+  color:#f5f7fc!important;text-align:left!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)!important;
+  transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease!important;
+}
+#yxDeliveryChoice .yx-delivery-option:hover,#yxDeliveryChoice .yx-delivery-option:focus-visible{
+  border-color:rgba(130,177,255,.55)!important;background:linear-gradient(110deg,rgba(75,130,220,.2),rgba(255,255,255,.045))!important;
+  box-shadow:0 8px 28px rgba(0,0,0,.18)!important;outline:none!important;
+}
+#yxDeliveryChoice .yx-delivery-option:active{transform:scale(.985)!important}
+#yxDeliveryChoice .yx-delivery-icon{
+  display:grid!important;place-items:center!important;flex:0 0 48px!important;width:48px!important;height:48px!important;
+  border:1px solid rgba(137,180,245,.18)!important;border-radius:15px!important;
+  background:linear-gradient(145deg,rgba(102,160,255,.22),rgba(71,112,184,.09))!important;
+  color:#b9d5ff!important;font-size:21px!important;
+}
+#yxDeliveryChoice .yx-delivery-option b{display:block!important;color:#f5f7ff!important;font-size:15px!important;line-height:1.25!important;font-weight:750!important}
+#yxDeliveryChoice .yx-delivery-option small{display:block!important;margin-top:5px!important;color:#a6b4c9!important;font-size:11px!important;line-height:1.4!important;font-weight:450!important}
+#yxDeliveryChoice .yx-delivery-arrow{margin-left:auto!important;color:#9bbef4!important;font-size:19px!important}
+#yxDeliveryChoice .yx-delivery-foot{margin:20px 0 0!important;color:#74839a!important;font-size:10px!important;line-height:1.5!important;text-align:center!important}
+@media(max-width:480px){
+  #yxDeliveryChoice.yx-delivery-overlay{padding:18px 16px!important}
+  #yxDeliveryChoice .yx-delivery-card{width:100%!important;padding:27px 19px 19px!important;border-radius:25px!important}
+  #yxDeliveryChoice h2{font-size:25px!important}
+}
+@media(prefers-reduced-motion:reduce){#yxDeliveryChoice.yx-delivery-overlay,#yxDeliveryChoice .yx-delivery-card{animation:none!important}}
