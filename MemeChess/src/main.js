@@ -53,7 +53,7 @@ function playBot() {
       }).sort((a,b) => a.score-b.score);
       chosen = ranked[Math.floor(Math.random()*Math.min(4,ranked.length))].move;
     }
-    chess.move({from:chosen.from,to:chosen.to,promotion:chosen.promotion || 'q'});
+    chess.move({from:chosen.from,to:chosen.to,...(chosen.promotion ? {promotion:chosen.promotion} : {})});
     botThinking = false;
     renderBoard();
     if (!chess.isGameOver()) $('#status').textContent = 'Твой ход. Бот играет чёрными.';
