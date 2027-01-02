@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(OfflineDownloadsPlugin.class);
+        registerPlugin(YupikxPipPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -55,7 +56,13 @@ public class OfflineDownloadsPlugin extends Plugin {
         String url = call.getString("url");
         String title = call.getString("title", "Yupikx episode");
         String episodeId = call.getString("episodeId");
-        if (url == null || episodeId == null || !url.startsWith("https://yupikx-library.onrender.com/")) {
+        Uri parsedUrl = url == null ? null : Uri.parse(url);
+        if (url == null || episodeId == null || parsedUrl == null
+                || !"https".equals(parsedUrl.getScheme())
+                || !"yupikx-library.onrender.com".equals(parsedUrl.getHost())
+                || parsedUrl.getPort() != -1
+                || parsedUrl.getPath() == null
+                || !parsedUrl.getPath().matches("/api/episodes/[0-9]+/stream")) {
             call.reject("Недопустимый адрес загрузки.");
             return;
         }
@@ -70,7 +77,7 @@ public class OfflineDownloadsPlugin extends Plugin {
             request.setDestinationInExternalFilesDir(getContext(), Environment.DIRECTORY_MOVIES, "Yupikx/episode-" + episodeId + ".mp4");
             long id = manager().enqueue(request);
             getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE)
-                .edit().putString("episode_" + episodeId, String.valueOf(id)).apply();
+                .edit().putString("episode_" + episodeId, String.valueOf(id)).putString("title_" + episodeId, title).apply();
             JSObject result = new JSObject();
             result.put("downloadId", String.valueOf(id));
             result.put("episodeId", episodeId);
@@ -99,6 +106,7 @@ public class OfflineDownloadsPlugin extends Plugin {
                 String reason = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
                 JSObject item = new JSObject();
                 item.put("episodeId", episodeId);
+                item.put("title", getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE).getString("title_" + episodeId, "Серия #" + episodeId));
                 item.put("downloadId", String.valueOf(id));
                 item.put("status", status == DownloadManager.STATUS_SUCCESSFUL ? "completed" :
                     status == DownloadManager.STATUS_FAILED ? "failed" :
@@ -107,8 +115,9 @@ public class OfflineDownloadsPlugin extends Plugin {
                 item.put("downloadedBytes", soFar);
                 item.put("totalBytes", total);
                 item.put("reason", reason);
-                Uri uri = status == DownloadManager.STATUS_SUCCESSFUL ? dm.getUriForDownloadedFile(id) : null;
-                if (uri != null) item.put("uri", uri.toString());
+                String localUri = status == DownloadManager.STATUS_SUCCESSFUL
+                    ? cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)) : null;
+                if (localUri != null) item.put("uri", localUri);
                 items.put(item);
             }
         }
@@ -125,7 +134,7 @@ public class OfflineDownloadsPlugin extends Plugin {
         String raw = getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE).getString(key, null);
         if (raw != null) {
             try { manager().remove(Long.parseLong(raw)); } catch (Exception ignored) {}
-            getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE).edit().remove(key).apply();
+            getContext().getSharedPreferences("yupikx_offline", Context.MODE_PRIVATE).edit().remove(key).remove("title_" + episodeId).apply();
         }
         JSObject result = new JSObject();
         result.put("ok", true);
@@ -175,3 +184,53 @@ fs.writeFileSync(path.join(iosIconDir, 'Contents.json'), JSON.stringify({
   images: [{ filename: 'AppIcon-1024.png', idiom: 'universal', platform: 'ios', size: '1024x1024' }],
   info: { author: 'xcode', version: 1 }
 }, null, 2));
+
+
+fs.writeFileSync(path.join(javaDir, 'YupikxPipPlugin.java'), `package app.yupikx.cinema;
+
+import android.app.PictureInPictureParams;
+import android.os.Build;
+import android.util.Rational;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.JSObject;
+
+@CapacitorPlugin(name = "YupikxPip")
+public class YupikxPipPlugin extends Plugin {
+    @PluginMethod
+    public void enter(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            call.reject("Picture-in-Picture требует Android 8.0 или новее.");
+            return;
+        }
+        try {
+            int width = Math.max(1, call.getInt("width", 16));
+            int height = Math.max(1, call.getInt("height", 9));
+            PictureInPictureParams params = new PictureInPictureParams.Builder()
+                .setAspectRatio(new Rational(width, height))
+                .build();
+            boolean entered = getActivity().enterPictureInPictureMode(params);
+            if (!entered) {
+                call.reject("Android не разрешил режим плавающего окна.");
+                return;
+            }
+            JSObject result = new JSObject();
+            result.put("entered", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Не удалось включить Picture-in-Picture.", error);
+        }
+    }
+}
+`);
+
+const manifestPath = path.join(root, 'android/app/src/main/AndroidManifest.xml');
+if (fs.existsSync(manifestPath)) {
+  let manifest = fs.readFileSync(manifestPath, 'utf8');
+  if (!manifest.includes('android:supportsPictureInPicture="true"')) {
+    manifest = manifest.replace(/<activity\b/, '<activity android:supportsPictureInPicture="true" android:resizeableActivity="true"');
+    fs.writeFileSync(manifestPath, manifest);
+  }
+}

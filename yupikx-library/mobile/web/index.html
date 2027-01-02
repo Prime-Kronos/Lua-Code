@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=20270102-offline-2">
+  <link rel="stylesheet" href="/styles.css?v=20270102-guest-poster-fix-5">
   <script async src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="/app.js?v=20270102-offline-2"></script>
+  <script defer src="/app.js?v=20270102-guest-poster-fix-5"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -34,10 +34,11 @@
       <button class="nav-item active" data-view="home"><span class="ico" data-icon="home"></span>Главная</button>
       <button class="nav-item" data-view="catalog"><span class="ico" data-icon="grid"></span>Каталог</button>
       <button class="nav-item" data-view="favorites"><span class="ico" data-icon="heart"></span>Избранное</button>
+      <button class="nav-item" data-view="downloads"><span class="ico" data-icon="download"></span>Мои загрузки</button>
       <button class="nav-item" data-view="history"><span class="ico" data-icon="clock"></span>История просмотров</button>
       <button class="nav-item" data-view="profile"><span class="ico" data-icon="shield"></span>Мой профиль</button>
       <button class="nav-item" data-view="community"><span class="ico" data-icon="users"></span>Сообщество <span class="guard-mini">GUARD</span></button>
-      <button class="nav-item" data-view="wheel"><span class="ico" data-icon="wheel"></span>Новогодний барабан <span class="guard-mini">2027</span></button>
+      
       <div class="side-bottom">
         <div class="side-label">ПРОЕКТ</div>
         <button class="nav-item" id="themeToggle"><span class="ico" data-icon="sun"></span>Сменить оформление</button>
@@ -134,42 +135,13 @@
         <div class="page-intro"><div class="eyebrow muted">YOUR PERSONAL LIST</div><h1>Моё <em>избранное</em></h1><p>Сохраняй любимые истории, чтобы быстро находить их снова.</p></div>
         <div class="series-grid" id="favoritesGrid"></div>
       </section>
+      <section id="downloadsView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">YUPIKX / OFFLINE</div><h1>Мои <em>загрузки</em></h1><p>Скачанные серии доступны без подключения к интернету.</p></div><section class="offline-library"><div class="offline-download-list" id="yxOfflineList">Загрузка списка…</div><button type="button" id="yxOfflineRefresh">Обновить список</button></section></section>
       <section id="historyView" class="view hidden">
         <div class="page-intro"><div class="eyebrow muted">YOUR WATCH HISTORY</div><h1>История <em>просмотров</em></h1><p>Недавно открытые фильмы и сериалы на этом устройстве.</p></div>
         <div class="series-grid" id="historyGrid"></div>
       </section>
       <section id="profileView" class="view hidden"><div class="page-intro"><div class="eyebrow muted">YOUR YUPIKX SPACE</div><h1>Твой <em>профиль</em></h1><p>Личная статистика и твоя коллекция историй.</p></div><div id="profileContent"></div></section>
-      <section id="wheelView" class="view hidden"><div class="yx-wheel">
-  <header class="yx-wheel-head">
-    <div class="yx-wheel-brand"><span>Y.</span><div><b>ЮПИКС<span>.</span></b><small>СПЕЦИАЛЬНОЕ СОБЫТИЕ · 2027</small></div></div>
-    <div class="yx-wheel-status"><i></i> БАРАБАН АКТИВЕН</div>
-  </header>
-  <div class="yx-wheel-intro"><div class="eyebrow"><i></i> YUPIKX / WINTER DROP</div><h1>Твоя удача.<br><em>Твой приз.</em></h1><p>Один поворот — и результат уже твой. Испытай удачу в новогоднем событии Yupikx.</p></div>
-  <div class="yx-event-countdown" id="wheelEventCountdown">ИВЕНТ ЗАВЕРШИТСЯ ЧЕРЕЗ <b>10 ДНЕЙ</b></div>
-  <div class="yx-wheel-layout">
-    <div class="yx-wheel-play">
-      <div class="yx-wheel-play-top"><span>01 / LUCKY SPIN</span><span>2027 EDITION</span></div>
-      <div class="yx-wheel-stage"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" id="wheelDisc" aria-label="Барабан с восемью секторами"><div class="wheel-sector-labels"><span>100<br>STARS</span><span>МИШКА<br>15 STARS</span><span>КОШЕЛЁК</span><span>ПОДАРОК<br>50 STARS</span><span>РЕКЛАМА<br>30 МИН</span><span>БЕЗ<br>ПРИЗА</span><span>БЕЗ<br>ПРИЗА</span><span>БЕЗ<br>ПРИЗА</span></div><div class="wheel-hub">Y<span>.</span></div></div></div>
-      <button class="yx-wheel-spin" id="wheelSpinBtn" type="button"><span>КРУТИТЬ БАРАБАН</span><b>↗</b></button>
-      <div class="yx-wheel-countdown" id="wheelCountdown">Проверяем доступные попытки…</div>
-      <div class="yx-wheel-footnote">РЕЗУЛЬТАТ ФОРМИРУЕТСЯ СЕРВЕРОМ · YUPIKX LIBRARY</div>
-    </div>
-    <aside class="yx-wheel-info">
-      <div class="yx-wheel-section-label">02 / ПРИЗОВОЙ ФОНД</div><h2>Что можно<br><em>забрать?</em></h2>
-      <p class="yx-wheel-info-lead">Выигранный приз можно получить лично у администратора проекта.</p>
-      <div class="yx-wheel-prizes">
-        <div><span>01</span><b>100 Telegram Stars</b><small>Звёзды Telegram</small></div>
-        <div><span>02</span><b>Мишка · 15 Stars</b><small>Подарок Telegram</small></div>
-        <div><span>03</span><b>Открытие кошелька</b><small>Специальный бонус</small></div>
-        <div><span>04</span><b>Подарок · 50 Stars</b><small>Подарок Telegram</small></div>
-        <div class="yx-wheel-prize-featured"><span>05</span><b>Рекламный пост в ТГК</b><small>Размещение на 30 минут</small><i>НОВЫЙ ПРИЗ</i></div>
-      </div>
-      <div class="yx-wheel-claim"><div class="yx-wheel-claim-mark">Y.</div><div><b>Выиграл? Забирай.</b><p>Напиши администратору и отправь скрин результата.</p><a href="https://t.me/Rost1ksOfficial" target="_blank" rel="noopener">@Rost1ksOfficial ↗</a></div></div>
-    </aside>
-  </div>
-  <div class="yx-wheel-bottom">
-    <section class="yx-wheel-ref"><div class="yx-wheel-section-label">03 / БОНУСНЫЕ ПОПЫТКИ</div><h3>Приглашай друзей</h3><p>За каждого нового участника, который впервые запустит Yupikx по твоей ссылке, начисляется дополнительная прокрутка.</p><div class="yx-wheel-ref-stats" id="wheelReferralStats">Загружаем статистику…</div><button class="yx-wheel-invite" id="wheelInviteBtn" type="button">ПРИГЛАСИТЬ ДРУГА ↗</button></section>
-    <section class="yx-wheel-history"><div class="yx-wheel-section-label">04 / ТВОЯ АКТИВНОСТЬ</div><h3>Последние прокрутки</h3><div id="wheelHistoryList">Загружаем историю…</div></section>
+      
   </div>
   <section class="yx-promo-section" id="wheelPromoSection">
     <div class="yx-wheel-section-label">05 / PROMO CODES</div>
@@ -208,7 +180,7 @@
       <footer class="footer"><span>ЮПИКС<span>.</span> LIBRARY</span><span>СОБРАНО ДЛЯ ЛЮБИТЕЛЕЙ ИСТОРИЙ <b>✦</b></span></footer>
     </main>
   </div>
-  <nav class="mobile-nav" aria-label="Нижняя навигация"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="wheel"><span data-icon="wheel"></span>Барабан</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
+  <nav class="mobile-nav" aria-label="Нижняя навигация"><button class="active" data-view="home"><span data-icon="home"></span>Главная</button><button data-view="catalog"><span data-icon="grid"></span>Каталог</button><button data-view="community"><span data-icon="users"></span>Сообщество</button><button data-view="favorites"><span data-icon="heart"></span>Избранное</button><button data-view="downloads"><span data-icon="download"></span>Загрузки</button><button data-view="history"><span data-icon="clock"></span>История</button></nav>
 
   <section class="yx-music-dock" id="yxMusicDock" aria-label="Музыка Yupikx">
     <button class="yx-music-toggle" id="yxMusicToggle" type="button" aria-expanded="false" aria-controls="yxMusicPanel" aria-label="Открыть музыкальный плеер">

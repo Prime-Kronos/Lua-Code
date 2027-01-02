@@ -2502,3 +2502,12 @@ body.yx-video-fullscreen{overflow:hidden!important}
 .offline-progress{height:4px;margin-top:8px;border-radius:8px;background:rgba(255,255,255,.1);overflow:hidden}
 .offline-progress i{display:block;height:100%;border-radius:8px;background:#64d6a0}
 @media(max-width:560px){.episode-actions{gap:5px}.episode-download-btn{width:38px;min-width:38px;height:38px}}
+
+/* Standalone app downloads and Picture-in-Picture controls */
+#downloadsView .offline-library{margin-top:0}#downloadsView #yxOfflineRefresh{display:block;margin-top:16px}.yx-controls #yxPipToggle{font-size:18px;font-weight:800}
+
+.yx-controls #yxPlaybackRate{max-width:68px;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:#171719;color:#fff;padding:0 5px;font-size:11px;font-weight:700}.yx-controls #yxPlaybackRate option{background:#171719;color:#fff}
+
+
+/* Guest-mode notes for features that require an account */
+.guest-feature-note{margin:12px 0 18px;padding:12px 14px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.035);color:var(--muted,#aaa);font-size:13px;line-height:1.5}

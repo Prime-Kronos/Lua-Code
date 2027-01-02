@@ -26,6 +26,10 @@ jobs:
           java-version: '21'
       - name: Install Capacitor plugins
         run: npm install
+      - name: Check JavaScript syntax
+        run: |
+          node --check web/app.js
+          node --check ../server.js
       - name: Verify bundled offline web app
         run: |
           test -s web/index.html
