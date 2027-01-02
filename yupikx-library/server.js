@@ -230,6 +230,105 @@ rateBucketCleanup.unref?.();
 
 app.use(express.json({ limit: '3mb' }));
 
+// Protected Telegram channel publishing API for external ChatGPT/MCP adapters.
+// Keep YUPIKX_PUBLISH_API_KEY only in Render environment variables; never expose it to browsers.
+const YUPIKX_PUBLISH_API_KEY = String(process.env.YUPIKX_PUBLISH_API_KEY || '');
+function publisherAuth(req, res, next) {
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const expected = YUPIKX_PUBLISH_API_KEY;
+  if (expected.length < 32 || !supplied || supplied.length !== expected.length) {
+    return res.status(401).json({ error: 'Publisher authentication failed.' });
+  }
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(expected);
+  if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Publisher authentication failed.' });
+  next();
+}
+function publisherParseMode(value) {
+  const mode = String(value || '').trim();
+  return ['HTML', 'MarkdownV2'].includes(mode) ? mode : undefined;
+}
+function publisherMessageId(value) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+app.get('/api/integrations/telegram/status', publisherAuth, (_req, res) => {
+  res.json({ ok: true, channel: '@' + CHANNEL_USERNAME, bot_configured: !!bot });
+});
+app.post('/api/integrations/telegram/posts', publisherAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Telegram bot is not configured on the server.' });
+  const text = String(req.body?.text || '').trim();
+  const photo = String(req.body?.photo || '').trim();
+  const caption = String(req.body?.caption || '').trim();
+  const parse_mode = publisherParseMode(req.body?.parse_mode);
+  try {
+    let sent;
+    if (photo) {
+      if (photo.length > 2048) return res.status(400).json({ error: 'Photo reference is too long.' });
+      if (caption.length > 1024) return res.status(400).json({ error: 'Photo caption must be 1024 characters or fewer.' });
+      if (!caption) return res.status(400).json({ error: 'A caption is required for photo posts.' });
+      sent = await bot.api.sendPhoto('@' + CHANNEL_USERNAME, photo, {
+        caption, ...(parse_mode ? { parse_mode } : {}),
+        disable_notification: req.body?.silent === true
+      });
+    } else {
+      if (!text || text.length > 4096) return res.status(400).json({ error: 'Post text must contain 1–4096 characters.' });
+      sent = await bot.api.sendMessage('@' + CHANNEL_USERNAME, text, {
+        ...(parse_mode ? { parse_mode } : {}),
+        disable_notification: req.body?.silent === true,
+        link_preview_options: { is_disabled: req.body?.disable_link_preview === true }
+      });
+    }
+    res.status(201).json({ ok: true, channel: '@' + CHANNEL_USERNAME, message_id: sent.message_id, date: sent.date });
+  } catch (error) {
+    console.error('Protected channel publish failed:', error.description || error.message);
+    res.status(502).json({ error: 'Telegram rejected the publication.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+  }
+});
+app.patch('/api/integrations/telegram/posts/:messageId', publisherAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Telegram bot is not configured on the server.' });
+  const messageId = publisherMessageId(req.params.messageId);
+  const kind = String(req.body?.kind || 'text');
+  const text = String(req.body?.text || '').trim();
+  const parse_mode = publisherParseMode(req.body?.parse_mode);
+  if (!messageId) return res.status(400).json({ error: 'Invalid message_id.' });
+  if (kind === 'photo') {
+    const caption = String(req.body?.caption || '').trim();
+    if (!caption || caption.length > 1024) return res.status(400).json({ error: 'Photo caption must contain 1–1024 characters.' });
+    try {
+      await bot.api.editMessageCaption('@' + CHANNEL_USERNAME, messageId, { caption, ...(parse_mode ? { parse_mode } : {}) });
+      return res.json({ ok: true, message_id: messageId, kind: 'photo' });
+    } catch (error) {
+      console.error('Protected channel caption edit failed:', error.description || error.message);
+      return res.status(502).json({ error: 'Telegram rejected the edit.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+    }
+  }
+  if (kind !== 'text' || !text || text.length > 4096) return res.status(400).json({ error: 'Text edit must contain 1–4096 characters and kind must be text or photo.' });
+  try {
+    await bot.api.editMessageText('@' + CHANNEL_USERNAME, messageId, text, {
+      ...(parse_mode ? { parse_mode } : {}),
+      link_preview_options: { is_disabled: req.body?.disable_link_preview === true }
+    });
+    res.json({ ok: true, message_id: messageId, kind: 'text' });
+  } catch (error) {
+    console.error('Protected channel text edit failed:', error.description || error.message);
+    res.status(502).json({ error: 'Telegram rejected the edit.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+  }
+});
+app.post('/api/integrations/telegram/posts/:messageId/pin', publisherAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Telegram bot is not configured on the server.' });
+  const messageId = publisherMessageId(req.params.messageId);
+  if (!messageId) return res.status(400).json({ error: 'Invalid message_id.' });
+  try {
+    await bot.api.pinChatMessage('@' + CHANNEL_USERNAME, messageId, { disable_notification: req.body?.silent === true });
+    res.json({ ok: true, message_id: messageId, pinned: true });
+  } catch (error) {
+    console.error('Protected channel pin failed:', error.description || error.message);
+    res.status(502).json({ error: 'Telegram rejected the pin request.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+  }
+});
+
+
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
   etag: true,
@@ -397,8 +496,7 @@ async function initDb() {
       status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','approved','rejected','added')),
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS content_requests_created_idx ON content_requests(created_at DESC);
+    );    CREATE INDEX IF NOT EXISTS content_requests_created_idx ON content_requests(created_at DESC);
     CREATE TABLE IF NOT EXISTS request_votes (
       request_id BIGINT NOT NULL REFERENCES content_requests(id) ON DELETE CASCADE,
       user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
@@ -797,8 +895,7 @@ async function subscriptionState(userId){
     const cfg=await pool.query("SELECT required_channel FROM app_settings WHERE id=1");
     const channel=String(cfg.rows[0]?.required_channel||'').replace(/^@/,'').trim();
     if(!channel)return {required:false,subscribed:true,channel:''};
-    try{const m=await bot.api.getChatMember('@'+channel,userId);return {required:true,subscribed:['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member),channel};}
-    catch(e){console.warn('Subscription check failed:',e.description||e.message);return {required:true,subscribed:false,channel,unavailable:true};}
+    try{const m=await bot.api.getChatMember('@'+channel,userId);return {required:true,subscribed:['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member),channel};}    catch(e){console.warn('Subscription check failed:',e.description||e.message);return {required:true,subscribed:false,channel,unavailable:true};}
   }
   bot.command('start',async ctx=>{
     await saveUser(ctx.from);
@@ -1197,8 +1294,7 @@ app.get('/api/catalog', async (req, res) => {
         const member = await bot.api.getChatMember('@' + requiredChannel, webUser.id);
         const subscribed = ['creator', 'administrator', 'member'].includes(member.status) ||
           (member.status === 'restricted' && member.is_member);
-        if (!subscribed) {
-          await sendSubscriptionPrompt(webUser.id, requiredChannel);
+        if (!subscribed) {          await sendSubscriptionPrompt(webUser.id, requiredChannel);
           return res.status(403).json({
             error: 'Для доступа к библиотеке подпишитесь на канал @' + requiredChannel + '.',
             required_channel: requiredChannel,
@@ -1597,8 +1693,7 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
       if(/^-?\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
     }
   }
-  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind,mi.caption AS mt_caption,mi.created_at AS mt_created_at FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true`, [req.params.id]);
-  if (!q.rowCount) { console.warn('Video stream episode lookup missed:', { episodeId: String(req.params.id) }); return res.status(404).end('Not found'); }
+  const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind,mi.caption AS mt_caption,mi.created_at AS mt_created_at FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true`, [req.params.id]);  if (!q.rowCount) { console.warn('Video stream episode lookup missed:', { episodeId: String(req.params.id) }); return res.status(404).end('Not found'); }
   if(!streamUser?.id) { console.warn('Video stream auth rejected:', { episodeId: String(req.params.id) }); return res.status(401).end('Open Yupikx inside Telegram.'); }
   if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
   if(q.rows[0].release_at&&new Date(q.rows[0].release_at)>new Date())return res.status(423).end('Episode is not released yet.');
@@ -1997,8 +2092,7 @@ app.post('/api/series/:id/notifications', telegramAuth, async (req,res) => {
   res.json({subscribed});
 });
 async function notifySeriesSubscribers(seriesId, episodeTitle) {
-  if(!bot)return;
-  const q=await pool.query('SELECT ss.user_id,s.title FROM series_subscriptions ss JOIN series s ON s.id=ss.series_id WHERE ss.series_id=$1',[seriesId]);
+  if(!bot)return;  const q=await pool.query('SELECT ss.user_id,s.title FROM series_subscriptions ss JOIN series s ON s.id=ss.series_id WHERE ss.series_id=$1',[seriesId]);
   const escapeHtml=v=>String(v||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   for(const row of q.rows){
     try{await bot.api.sendMessage(row.user_id,'🔔 <b>Новая серия в Yupikx!</b>\n\n<b>'+escapeHtml(row.title)+'</b>\n'+escapeHtml(episodeTitle||'Новая серия')+'\n\nОткройте библиотеку: @YupikxLibary_bot',{parse_mode:'HTML'});}
