@@ -174,7 +174,62 @@ app.post('/api/render/wake', (_req, res) => {
   res.status(200).json({ ok: true, message: 'Yupikx is awake.' });
 });
 
+app.set('trust proxy', 1);
+
+// Baseline HTTP hardening. Keep Telegram Mini App routes and authentication unchanged.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
+
+// Per-process API throttling: conservative defaults to slow scraping, brute force,
+// and accidental request storms. Use a shared Redis/edge limiter before scaling out.
+const apiRateBuckets = new Map();
+function apiRateLimit({ windowMs, max, key }) {
+  return (req, res, next) => {
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 96);
+    const bucketKey = key + ':' + ip;
+    const now = Date.now();
+    let bucket = apiRateBuckets.get(bucketKey);
+    if (!bucket || now >= bucket.resetAt) {
+      bucket = { count: 0, resetAt: now + windowMs };
+      apiRateBuckets.set(bucketKey, bucket);
+    }
+    bucket.count++;
+    res.setHeader('RateLimit-Limit', String(max));
+    res.setHeader('RateLimit-Remaining', String(Math.max(0, max - bucket.count)));
+    res.setHeader('RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
+    if (bucket.count > max) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
+      return res.status(429).json({ error: 'Слишком много запросов. Попробуйте немного позже.' });
+    }
+    next();
+  };
+}
+const generalApiLimiter = apiRateLimit({ windowMs: 5 * 60 * 1000, max: 240, key: 'api' });
+const playbackApiLimiter = apiRateLimit({ windowMs: 5 * 60 * 1000, max: 36, key: 'playback' });
+const streamApiLimiter = apiRateLimit({ windowMs: 5 * 60 * 1000, max: 180, key: 'stream' });
+app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/episodes/') && req.path.endsWith('/stream')) return streamApiLimiter(req, res, next);
+  if (req.path.startsWith('/episodes/') && req.path.endsWith('/playback')) return playbackApiLimiter(req, res, next);
+  return generalApiLimiter(req, res, next);
+});
+const rateBucketCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of apiRateBuckets) if (now >= bucket.resetAt) apiRateBuckets.delete(key);
+  if (apiRateBuckets.size > 10000) {
+    const oldest = [...apiRateBuckets.entries()].sort((a,b) => a[1].resetAt - b[1].resetAt).slice(0, apiRateBuckets.size - 8000);
+    for (const [key] of oldest) apiRateBuckets.delete(key);
+  }
+}, 60 * 1000);
+rateBucketCleanup.unref?.();
+
 app.use(express.json({ limit: '3mb' }));
+
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
   etag: true,
@@ -1165,7 +1220,8 @@ app.get('/api/series/:slug', async (req, res) => {
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
-  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
+  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url,
+       (NULLIF(BTRIM(e.telegram_file_id),'') IS NOT NULL OR NULLIF(BTRIM(e.source_key),'') IS NOT NULL) AS downloadable
     FROM episodes e JOIN seasons s ON s.id=e.season_id
     WHERE s.series_id=$1 AND e.published=true
       AND (NULLIF(BTRIM(e.telegram_file_id),'') IS NOT NULL OR NULLIF(BTRIM(e.source_url),'') IS NOT NULL)
