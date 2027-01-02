@@ -174,8 +174,6 @@ app.post('/api/render/wake', (_req, res) => {
   res.status(200).json({ ok: true, message: 'Yupikx is awake.' });
 });
 
-app.use(express.json({ limit: '3mb' }));
-
 app.set('trust proxy', 1);
 
 // Baseline HTTP hardening. Keep Telegram Mini App routes and authentication unchanged.
@@ -229,6 +227,8 @@ const rateBucketCleanup = setInterval(() => {
   }
 }, 60 * 1000);
 rateBucketCleanup.unref?.();
+
+app.use(express.json({ limit: '3mb' }));
 
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
