@@ -228,7 +228,39 @@ const rateBucketCleanup = setInterval(() => {
 }, 60 * 1000);
 rateBucketCleanup.unref?.();
 
+
 app.use(express.json({ limit: '3mb' }));
+
+// Authenticated Telegram channel publisher for trusted server-side integrations.
+const YUPIKX_PUBLISH_API_KEY = String(process.env.YUPIKX_PUBLISH_API_KEY || '');
+function yupikxPublisherAuth(req, res, next) {
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  if (YUPIKX_PUBLISH_API_KEY.length < 32 || supplied.length !== YUPIKX_PUBLISH_API_KEY.length) {
+    return res.status(401).json({ error: 'Publisher authentication failed.' });
+  }
+  if (!crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(YUPIKX_PUBLISH_API_KEY))) {
+    return res.status(401).json({ error: 'Publisher authentication failed.' });
+  }
+  next();
+}
+app.get('/api/integrations/telegram/status', yupikxPublisherAuth, (_req, res) => {
+  res.json({ ok: true, channel: '@' + CHANNEL_USERNAME, bot_configured: !!bot });
+});
+app.post('/api/integrations/telegram/posts', yupikxPublisherAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Telegram bot is not configured.' });
+  const text = String(req.body?.text || '').trim();
+  if (!text || text.length > 4096) return res.status(400).json({ error: 'Post text must contain 1–4096 characters.' });
+  try {
+    const sent = await bot.api.sendMessage('@' + CHANNEL_USERNAME, text, {
+      disable_notification: req.body?.silent === true,
+      link_preview_options: { is_disabled: req.body?.disable_link_preview === true }
+    });
+    res.status(201).json({ ok: true, channel: '@' + CHANNEL_USERNAME, message_id: sent.message_id, date: sent.date });
+  } catch (error) {
+    console.error('Protected channel publish failed:', error.description || error.message);
+    res.status(502).json({ error: 'Telegram rejected the publication.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+  }
+});
 
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
