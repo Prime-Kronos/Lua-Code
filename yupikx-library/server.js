@@ -175,6 +175,61 @@ app.post('/api/render/wake', (_req, res) => {
 });
 
 app.use(express.json({ limit: '3mb' }));
+
+app.set('trust proxy', 1);
+
+// Baseline HTTP hardening. Keep Telegram Mini App routes and authentication unchanged.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
+
+// Per-process API throttling: conservative defaults to slow scraping, brute force,
+// and accidental request storms. Use a shared Redis/edge limiter before scaling out.
+const apiRateBuckets = new Map();
+function apiRateLimit({ windowMs, max, key }) {
+  return (req, res, next) => {
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 96);
+    const bucketKey = key + ':' + ip;
+    const now = Date.now();
+    let bucket = apiRateBuckets.get(bucketKey);
+    if (!bucket || now >= bucket.resetAt) {
+      bucket = { count: 0, resetAt: now + windowMs };
+      apiRateBuckets.set(bucketKey, bucket);
+    }
+    bucket.count++;
+    res.setHeader('RateLimit-Limit', String(max));
+    res.setHeader('RateLimit-Remaining', String(Math.max(0, max - bucket.count)));
+    res.setHeader('RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
+    if (bucket.count > max) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
+      return res.status(429).json({ error: 'Слишком много запросов. Попробуйте немного позже.' });
+    }
+    next();
+  };
+}
+const generalApiLimiter = apiRateLimit({ windowMs: 5 * 60 * 1000, max: 240, key: 'api' });
+const playbackApiLimiter = apiRateLimit({ windowMs: 5 * 60 * 1000, max: 36, key: 'playback' });
+const streamApiLimiter = apiRateLimit({ windowMs: 5 * 60 * 1000, max: 180, key: 'stream' });
+app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/episodes/') && req.path.endsWith('/stream')) return streamApiLimiter(req, res, next);
+  if (req.path.startsWith('/episodes/') && req.path.endsWith('/playback')) return playbackApiLimiter(req, res, next);
+  return generalApiLimiter(req, res, next);
+});
+const rateBucketCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of apiRateBuckets) if (now >= bucket.resetAt) apiRateBuckets.delete(key);
+  if (apiRateBuckets.size > 10000) {
+    const oldest = [...apiRateBuckets.entries()].sort((a,b) => a[1].resetAt - b[1].resetAt).slice(0, apiRateBuckets.size - 8000);
+    for (const [key] of oldest) apiRateBuckets.delete(key);
+  }
+}, 60 * 1000);
+rateBucketCleanup.unref?.();
+
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
   etag: true,
