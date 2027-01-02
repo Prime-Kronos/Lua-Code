@@ -24,6 +24,14 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npx cap add android
+      - name: Apply app logo
+        run: |
+          mkdir -p android/app/src/main/res/mipmap-mdpi android/app/src/main/res/mipmap-hdpi android/app/src/main/res/mipmap-xhdpi android/app/src/main/res/mipmap-xxhdpi android/app/src/main/res/mipmap-xxxhdpi
+          for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $spec
+            convert -background '#e9e3d7' public/brand.svg -resize "$2"x"$2" -gravity center -extent "$2"x"$2" "android/app/src/main/res/mipmap-$1/ic_launcher.png"
+            cp "android/app/src/main/res/mipmap-$1/ic_launcher.png" "android/app/src/main/res/mipmap-$1/ic_launcher_round.png"
+          done
       - run: npx cap sync android
       - name: Build debug APK
         run: |
