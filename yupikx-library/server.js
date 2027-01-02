@@ -1154,7 +1154,7 @@ app.get('/api/poster/:slug', async (req, res) => {
     'filmartgallery.com','tonikawa.com','lumiere-a.akamaihd.net','contents.oricon.co.jp',
     'assets.voxcinemas.com','miro.medium.com','press.cdn.cdpr.app','i0.wp.com',
     'artworks.thetvdb.com','cdn.myanimelist.net','www.crank-in.net','glitchproductions.store',
-    'www.moviemeter.nl','sickflix.net','fr.web.img2.acsta.net','disney.images.edge.bamgrid.com',
+    'www.moviemeter.nl','sickflix.net','media.kg-portal.ru','fr.web.img2.acsta.net','disney.images.edge.bamgrid.com',
     'cdn1.naekranie.pl','fr.web.img3.acsta.net',
     'homepage-prod-805037111624-ap-northeast-2-an.s3.ap-northeast-2.amazonaws.com',
     'ponycanyon.us','img.anmosugoi.com','www.laughingplace.com','media.services.cinergy.ch',
