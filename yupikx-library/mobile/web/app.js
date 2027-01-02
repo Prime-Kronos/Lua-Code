@@ -57,7 +57,7 @@ function startSpotlightPreview(){
     if(!card)return;
     const img=card.querySelector('img'),label=card.querySelector('span');
     card.classList.add('is-entering');
-    if(img){img.src=item.poster_url||item.banner_url;img.alt=''}
+    if(img){img.dataset.posterSlug=item.slug||'';img.src=assetUrl(item.poster_url||item.banner_url||'');img.alt=''}
     if(label)label.textContent=item.title;
     root.appendChild(card);
     window.requestAnimationFrame(()=>card.classList.remove('is-entering'));
@@ -88,7 +88,7 @@ function startSpotlightRotation(){
         window.requestAnimationFrame(()=>section.classList.remove('is-changing'));
       },220);
     };
-    preload.src=source;
+    preload.src=assetUrl(source);
   },5000);
 }
 const icons = {
@@ -406,7 +406,7 @@ function runRandomPick(){
     [reel[i],reel[j]]=[reel[j],reel[i]];
   }
   const winnerIndex=reel.findIndex(item=>String(item.id)===String(winner.id));
-  const cards=reel.map((s,i)=>'<div class="yx-random-card'+(i===winnerIndex?' is-winner':'')+'" data-reel-index="'+i+'">'+(s.poster_url?'<img src="'+escapeHtml(s.poster_url)+'" alt="" loading="eager" decoding="async">':'<div class="yx-random-placeholder">Y.</div>')+'<span>'+escapeHtml(s.title||'История')+'</span></div>').join('');
+  const cards=reel.map((s,i)=>'<div class="yx-random-card'+(i===winnerIndex?' is-winner':'')+'" data-reel-index="'+i+'">'+(s.poster_url?'<img data-poster-slug="'+escapeHtml(s.slug||'')+'" src="'+escapeHtml(assetUrl(s.poster_url))+'" alt="" loading="eager" decoding="async">':'<div class="yx-random-placeholder">Y.</div>')+'<span>'+escapeHtml(s.title||'История')+'</span></div>').join('');
   overlay.innerHTML='<div class="yx-random-backdrop"></div><div class="yx-random-content"><div class="yx-random-kicker"><i></i> YUPIKX RANDOM PICK</div><h2>Выбираем твою историю</h2><p class="yx-random-subtitle">Сейчас решит случай.</p><div class="yx-random-stage"><div class="yx-random-marker"></div><div class="yx-random-track">'+cards+'</div></div><div class="yx-random-status">ПЕРЕМЕШИВАЕМ КОЛЛЕКЦИЮ <span>✦</span></div><button type="button" class="yx-random-skip">Пропустить анимацию</button></div>';
   document.body.appendChild(overlay);
   const track=overlay.querySelector('.yx-random-track');
@@ -433,7 +433,7 @@ function runRandomPick(){
       '<div class="yx-card-reveal-label">YOUR NEXT STORY</div>'+
       '<div class="yx-picked-card yx-picked-card-static">'+
         '<div class="yx-picked-card-back yx-picked-card-static-face">'+
-          (winner.poster_url?'<img class="yx-picked-card-thumb" src="'+escapeHtml(winner.poster_url)+'" alt="">':'<div class="yx-picked-card-thumb yx-picked-placeholder">Y.</div>')+
+          (winner.poster_url?'<img class="yx-picked-card-thumb" data-poster-slug="'+escapeHtml(winner.slug||'')+'" src="'+escapeHtml(assetUrl(winner.poster_url))+'" alt="">':'<div class="yx-picked-card-thumb yx-picked-placeholder">Y.</div>')+
           '<span>ВЫПАЛО В YUPIKX</span>'+
           '<b>'+escapeHtml(winner.title||'Твоя история')+'</b>'+
           '<small class="yx-card-info-meta">'+escapeHtml(info.join('  /  ')||'YUPIKX SELECTION')+'</small>'+
@@ -532,7 +532,7 @@ function renderSearchResults(query){
   box.innerHTML=results.length?results.map(({series:s})=>{
     const rating=Number(s.user_rating||0),count=Number(s.rating_count||0);
     const score=count?'<small class="search-rating"><b>★ '+rating.toFixed(1)+'/5</b><span>YUPIKX · '+count+' '+(count===1?'оценка':count<5?'оценки':'оценок')+'</span></small>':'<small class="search-rating search-rating-empty">☆ Пока без оценок</small>';
-    return '<button type="button" class="search-result" data-search-series="'+s.id+'">'+(s.poster_url?'<img loading="lazy" decoding="async" fetchpriority="low" src="'+escapeHtml(s.poster_url)+'" alt="">':'<span class="search-result-placeholder">Y</span>')+'<span class="search-result-copy"><b>'+escapeHtml(s.title)+'</b><small>'+escapeHtml([s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join(' / '))+'</small>'+score+'</span><i>↗</i></button>';
+    return '<button type="button" class="search-result" data-search-series="'+s.id+'">'+(s.poster_url?'<img loading="lazy" decoding="async" fetchpriority="low" data-poster-slug="'+escapeHtml(s.slug||'')+'" src="'+escapeHtml(assetUrl(s.poster_url))+'" alt="">':'<span class="search-result-placeholder">Y</span>')+'<span class="search-result-copy"><b>'+escapeHtml(s.title)+'</b><small>'+escapeHtml([s.year||'',(s.genres||[]).slice(0,2).join(' · ')].filter(Boolean).join(' / '))+'</small>'+score+'</span><i>↗</i></button>';
   }).join(''):'<div class="search-empty">Ничего не найдено. Попробуйте другое название.</div>';
   box.classList.remove('hidden');
 }
