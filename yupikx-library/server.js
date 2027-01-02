@@ -1045,63 +1045,28 @@ app.post('/api/age-confirm', telegramAuth, async (req,res) => {
   }
 });
 app.get('/api/poster/:slug', async (req, res) => {
-  const allowedHosts = new Set([
-    'www.impawards.com','impawards.com','upload.wikimedia.org','a.storyblok.com',
-    'image.tmdb.org','media.themoviedb.org','m.media-amazon.com','cdn.posteritati.com',
-    'images.justwatch.com','resizing.flixster.com','images.contentstack.io','images.plex.tv',
-    'filmartgallery.com','tonikawa.com','lumiere-a.akamaihd.net','contents.oricon.co.jp',
-    'assets.voxcinemas.com','miro.medium.com','press.cdn.cdpr.app','i0.wp.com',
-    'artworks.thetvdb.com','cdn.myanimelist.net','www.crank-in.net','glitchproductions.store',
-    'www.moviemeter.nl','sickflix.net','fr.web.img2.acsta.net','disney.images.edge.bamgrid.com',
-    'cdn1.naekranie.pl','fr.web.img3.acsta.net',
-    'homepage-prod-805037111624-ap-northeast-2-an.s3.ap-northeast-2.amazonaws.com',
-    'ponycanyon.us','img.anmosugoi.com','www.laughingplace.com','media.services.cinergy.ch',
-    'horimiya-anime.com','cdn.hk01.com','ixbt.online','avatars.mds.yandex.net',
-    's3.amazonaws.com','www.youloveit.ru','cdn.moviepilot.de','tog-anime.com',
-    'www.cinematerial.com','www.universalpicturesathome.com','gatewayfilmcenter.org',
-    'www.imdb.com','medium.com','www.limitedruns.com','www.hoyts.com.au',
-    'egy.voxcinemas.com','www.themoviedb.org'
-  ]);
   try {
-    const result = await pool.query('SELECT poster_source_url,poster_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
-    if (!result.rowCount) return res.sendStatus(404);
-    const candidates = [...new Set([result.rows[0].poster_source_url,result.rows[0].poster_url].filter(Boolean))];
-    for (const candidate of candidates) {
-      let target;
-      try { target = new URL(candidate); } catch { continue; }
-      if (target.protocol !== 'https:' || !allowedHosts.has(target.hostname)) continue;
-      let upstream = null;
-      for (let hop=0; hop<4; hop++) {
-        try {
-          upstream = await fetch(target.toString(), {
-            redirect: 'manual',
-            headers: { 'User-Agent': 'YupikxLibrary/1.0 (+https://yupikx-library.onrender.com)', 'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
-            signal: AbortSignal.timeout(12000)
-          });
-        } catch { upstream = null; break; }
-        if ([301,302,303,307,308].includes(upstream.status)) {
-          const location = upstream.headers.get('location');
-          if (!location) { upstream = null; break; }
-          try { target = new URL(location,target); } catch { upstream = null; break; }
-          if (target.protocol !== 'https:' || !allowedHosts.has(target.hostname)) { upstream = null; break; }
-          continue;
-        }
-        break;
-      }
-      if (!upstream?.ok) continue;
-      const type = upstream.headers.get('content-type') || '';
-      if (!type.toLowerCase().startsWith('image/')) continue;
-      const bytes = Buffer.from(await upstream.arrayBuffer());
-      if (!bytes.length || bytes.length > 8 * 1024 * 1024) continue;
-      res.set({
-        'Content-Type': type,
-        'Content-Length': String(bytes.length),
-        'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
-        'X-Content-Type-Options': 'nosniff'
-      });
-      return res.status(200).send(bytes);
-    }
-    return res.sendStatus(404);
+    const result = await pool.query('SELECT poster_source_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
+    if (!result.rowCount || !result.rows[0].poster_source_url) return res.sendStatus(404);
+    const posterUrl = new URL(result.rows[0].poster_source_url);
+    const allowedHosts = new Set(['www.impawards.com','impawards.com','upload.wikimedia.org','a.storyblok.com']);
+    if (posterUrl.protocol !== 'https:' || !allowedHosts.has(posterUrl.hostname)) return res.sendStatus(404);
+    const upstream = await fetch(posterUrl.toString(), {
+      headers: { 'User-Agent': 'YupikxLibrary/1.0 (+https://yupikx-library.onrender.com)', 'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!upstream.ok) return res.sendStatus(502);
+    const type = upstream.headers.get('content-type') || '';
+    if (!type.toLowerCase().startsWith('image/')) return res.sendStatus(502);
+    const bytes = Buffer.from(await upstream.arrayBuffer());
+    if (!bytes.length || bytes.length > 8 * 1024 * 1024) return res.sendStatus(502);
+    res.set({
+      'Content-Type': type,
+      'Content-Length': String(bytes.length),
+      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.status(200).send(bytes);
   } catch (error) {
     console.error('Poster proxy failed:', req.params.slug, error.message);
     return res.sendStatus(502);
@@ -1185,8 +1150,7 @@ app.get('/api/series/:slug', async (req, res) => {
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
   const seasons = await pool.query('SELECT * FROM seasons WHERE series_id=$1 ORDER BY season_number', [q.rows[0].id]);
-  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url,
-       (NULLIF(BTRIM(e.telegram_file_id),'') IS NOT NULL OR NULLIF(BTRIM(e.source_key),'') IS NOT NULL) AS downloadable
+  const episodes = await pool.query(`SELECT e.id,e.season_id,e.episode_number,e.title,e.description,e.duration,e.release_at,e.source_url
     FROM episodes e JOIN seasons s ON s.id=e.season_id
     WHERE s.series_id=$1 AND e.published=true
       AND (NULLIF(BTRIM(e.telegram_file_id),'') IS NOT NULL OR NULLIF(BTRIM(e.source_url),'') IS NOT NULL)
@@ -1195,15 +1159,6 @@ app.get('/api/series/:slug', async (req, res) => {
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
 });
 
-app.get('/api/guest/releases', async (_req,res) => {
-  const q=await pool.query(`SELECT s.title AS series_title,s.slug,e.title AS episode_title,e.episode_number,se.season_number,e.release_at
-    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-    LEFT JOIN catalogs c ON c.id=s.catalog_id
-    WHERE e.published=true AND e.release_at>NOW() AND e.release_at<=NOW()+INTERVAL '45 days'
-      AND s.slug=ANY($1::text[]) AND COALESCE(c.min_age,0)<16
-    ORDER BY e.release_at ASC LIMIT 30`,[[...AGE_16_ALLOWED_SLUGS]]);
-  res.json({releases:q.rows,guest:true});
-});
 app.get('/api/releases', telegramAuth, async (req,res) => {
   const allowed=await hasAge16Access(req.telegramUser.id);
   const q=await pool.query(`SELECT s.title AS series_title,s.slug,e.title AS episode_title,e.episode_number,se.season_number,e.release_at
@@ -1213,19 +1168,6 @@ app.get('/api/releases', telegramAuth, async (req,res) => {
       AND s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $2::boolean))
     ORDER BY e.release_at ASC LIMIT 30`,[[...AGE_16_ALLOWED_SLUGS],allowed]);
   res.json({releases:q.rows});
-});
-app.get('/api/guest/series/:id/reviews', async (req,res) => {
-  const id=Number(req.params.id);
-  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Некорректная карточка.'});
-  const series=await pool.query('SELECT s.id,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
-  if(!series.rowCount||Number(series.rows[0].min_age||0)>=16)return res.status(404).json({error:'Отзывы для этой карточки недоступны в гостевом режиме.'});
-  const [stats,reviews]=await Promise.all([
-    pool.query("SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM series_reviews WHERE series_id=$1 AND status<>'rejected'",[id]),
-    pool.query(`SELECT r.rating,r.body,r.created_at,COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Пользователь Yupikx') AS display_name
-      FROM series_reviews r JOIN users u ON u.telegram_id=r.user_id
-      WHERE r.series_id=$1 AND r.status='approved' AND r.body<>'' ORDER BY r.created_at DESC LIMIT 30`,[id])
-  ]);
-  res.json({average:stats.rows[0]?.average||0,count:stats.rows[0]?.count||0,reviews:reviews.rows,guest:true});
 });
 app.get('/api/series/:id/reviews', telegramAuth, async (req,res) => {
   const id=Number(req.params.id);
@@ -1281,13 +1223,6 @@ async function communityModerator(userId) {
   const q=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[userId]);
   return q.rowCount>0;
 }
-app.get('/api/guest/community', async (_req,res) => {
-  const q=await pool.query(`SELECT p.id,p.body,p.created_at,
-      COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Участник') AS display_name
-    FROM community_posts p JOIN users u ON u.telegram_id=p.user_id
-    WHERE p.status='visible' ORDER BY p.created_at DESC LIMIT 100`);
-  res.json({posts:q.rows.map(p=>({...p,is_mine:false,reported:false})),warnings:0,banned:false,moderator:false,guest:true});
-});
 app.get('/api/community', telegramAuth, async (req,res) => {
   const [ban,warnings,posts,moderator]=await Promise.all([
     pool.query('SELECT reason,banned_at FROM community_bans WHERE user_id=$1',[req.telegramUser.id]),
@@ -1475,27 +1410,6 @@ app.post('/api/episodes/:id/request', telegramAuth, async (req, res) => {
     return res.status(502).json({ error: 'Не удалось отправить видео. Сначала откройте бота Yupikx и нажмите /start.' });
   } finally { client.release(); }
 });
-app.post('/api/guest/episodes/:id/playback', async (req,res) => {
-  const episodeId=Number(req.params.id);
-  if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Некорректный номер серии.'});
-  if(!BOT_TOKEN)return res.status(503).json({error:'Гостевой видеоплеер временно недоступен.'});
-  try{
-    const q=await pool.query(`SELECT e.id,e.telegram_file_id,e.source_url,e.source_key,e.release_at,
-      COALESCE(c.min_age,0) AS min_age
-      FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
-      LEFT JOIN catalogs c ON c.id=s.catalog_id
-      WHERE e.id=$1 AND e.published=true AND s.slug=ANY($2::text[])`,[episodeId,[...AGE_16_ALLOWED_SLUGS]]);
-    if(!q.rowCount)return res.status(404).json({error:'Опубликованная серия не найдена.'});
-    const ep=q.rows[0];
-    if(Number(ep.min_age||0)>=16)return res.status(403).json({error:'Для просмотра этого материала требуется подтверждённый возраст 16+ в Telegram.'});
-    if(ep.release_at&&new Date(ep.release_at)>new Date())return res.status(423).json({error:'Серия ещё закрыта по таймеру.'});
-    if(!ep.telegram_file_id&&!ep.source_url&&!ep.source_key)return res.status(409).json({error:'Для этой серии пока нет источника видео.'});
-    const exp=Math.floor(Date.now()/1000)+3600;
-    const payload='guest.'+episodeId+'.'+exp;
-    const signature=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
-    return res.json({ok:true,stream_url:'/api/episodes/'+episodeId+'/stream?token='+encodeURIComponent(payload+'.'+signature),progress:{position_seconds:0,duration_seconds:0,completed:false}});
-  }catch(e){console.error('Guest episode playback setup failed:',e);return res.status(500).json({error:'Не удалось подготовить видеоплеер.'});}
-});
 app.post('/api/episodes/:id/playback', telegramAuth, async (req,res) => {
   const episodeId=Number(req.params.id), user=req.telegramUser;
   if(!Number.isSafeInteger(episodeId)||episodeId<1)return res.status(400).json({error:'Некорректный номер серии.'});
@@ -1532,24 +1446,20 @@ app.get('/api/episodes/:id/stream', async (req, res) => {
   res.on('finish', () => console.log('Video stream response:', { episodeId: String(req.params.id), status: res.statusCode, bytes: res.getHeader('Content-Length') || null, elapsedMs: Date.now() - streamStartedAt }));
   res.on('close', () => { if (!res.writableEnded) console.warn('Video stream client closed early:', { episodeId: String(req.params.id), status: res.statusCode, elapsedMs: Date.now() - streamStartedAt }); });
   let streamUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);
-  let guestStream=false;
   if(!streamUser?.id&&req.query.token){
     const parts=String(req.query.token).split('.');
     if(parts.length===4){
-      const [subject,episodeId,expires,signature]=parts;
-      const payload=subject+'.'+episodeId+'.'+expires;
+      const [userId,episodeId,expires,signature]=parts;
+      const payload=userId+'.'+episodeId+'.'+expires;
       const expected=crypto.createHmac('sha256',BOT_TOKEN).update(payload).digest('hex');
       const a=Buffer.from(expected,'hex'),b=Buffer.from(signature,'hex');
-      if(Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b)){
-        if(subject==='guest')guestStream=true;
-        else if(/^\d+$/.test(subject))streamUser={id:Number(subject)};
-      }
+      if(/^\d+$/.test(userId)&&Number(episodeId)===Number(req.params.id)&&Number(expires)>=Math.floor(Date.now()/1000)&&a.length===b.length&&crypto.timingSafeEqual(a,b))streamUser={id:Number(userId)};
     }
   }
   const q = await pool.query(`SELECT e.telegram_file_id,e.source_url,e.source_key,e.release_at,COALESCE(c.min_age,0) AS min_age,mi.source_chat AS mt_source_chat,mi.source_message_id AS mt_source_message_id,mi.file_size AS mt_file_size,mi.media_kind AS mt_media_kind,mi.caption AS mt_caption,mi.created_at AS mt_created_at FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id LEFT JOIN catalogs c ON c.id=s.catalog_id LEFT JOIN media_imports mi ON e.source_key='media_import:'||mi.id::text WHERE e.id=$1 AND e.published=true`, [req.params.id]);
   if (!q.rowCount) { console.warn('Video stream episode lookup missed:', { episodeId: String(req.params.id) }); return res.status(404).end('Not found'); }
-  if(!streamUser?.id&&!guestStream) { console.warn('Video stream auth rejected:', { episodeId: String(req.params.id) }); return res.status(401).end('Open Yupikx inside Telegram.'); }
-  if(guestStream ? Number(q.rows[0].min_age||0)>=16 : !(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
+  if(!streamUser?.id) { console.warn('Video stream auth rejected:', { episodeId: String(req.params.id) }); return res.status(401).end('Open Yupikx inside Telegram.'); }
+  if (!(await hasCatalogAgeAccess(streamUser.id,q.rows[0].min_age))) return res.status(403).end('Нет доступа к этому материалу.');
   if(q.rows[0].release_at&&new Date(q.rows[0].release_at)>new Date())return res.status(423).end('Episode is not released yet.');
   const row = q.rows[0];
   if (row.source_key && !String(row.source_key).startsWith('media_import:') && b2 && B2_BUCKET) {
@@ -1894,13 +1804,6 @@ app.get('/api/progress', telegramAuth, async (req,res) => {
     JOIN seasons se ON se.id=e.season_id WHERE wp.user_id=$1 AND s.slug=ANY($2::text[])
     ORDER BY wp.updated_at DESC LIMIT 20`,[req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS]]);
   res.json({progress:q.rows});
-});
-app.get('/api/guest/requests', async (_req,res) => {
-  const q=await pool.query(`SELECT r.id,r.title,r.details,r.status,r.created_at,
-    COUNT(v.user_id)::int AS votes
-    FROM content_requests r LEFT JOIN request_votes v ON v.request_id=r.id
-    GROUP BY r.id ORDER BY CASE r.status WHEN 'open' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 60`);
-  res.json({requests:q.rows.map(r=>({...r,voted:false})),guest:true});
 });
 app.get('/api/requests', telegramAuth, async (req,res) => {
   const q=await pool.query(`SELECT r.id,r.title,r.details,r.status,r.created_at,
