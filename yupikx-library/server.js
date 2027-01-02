@@ -230,6 +230,99 @@ rateBucketCleanup.unref?.();
 
 app.use(express.json({ limit: '3mb' }));
 
+// Protected Telegram channel publishing API for external ChatGPT/MCP adapters.
+// Keep YUPIKX_PUBLISH_API_KEY only in Render environment variables; never expose it to browsers.
+const YUPIKX_PUBLISH_API_KEY = String(process.env.YUPIKX_PUBLISH_API_KEY || '');
+function publisherAuth(req, res, next) {
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const expected = YUPIKX_PUBLISH_API_KEY;
+  if (expected.length < 32 || !supplied || supplied.length !== expected.length) {
+    return res.status(401).json({ error: 'Publisher authentication failed.' });
+  }
+  if (!crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) {
+    return res.status(401).json({ error: 'Publisher authentication failed.' });
+  }
+  next();
+}
+function publisherParseMode(value) {
+  const mode = String(value || '').trim();
+  return ['HTML', 'MarkdownV2'].includes(mode) ? mode : undefined;
+}
+function publisherMessageId(value) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+app.get('/api/integrations/telegram/status', publisherAuth, (_req, res) => {
+  res.json({ ok: true, channel: '@' + CHANNEL_USERNAME, bot_configured: !!bot });
+});
+app.post('/api/integrations/telegram/posts', publisherAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Telegram bot is not configured on the server.' });
+  const text = String(req.body?.text || '').trim();
+  const photo = String(req.body?.photo || '').trim();
+  const caption = String(req.body?.caption || '').trim();
+  const parse_mode = publisherParseMode(req.body?.parse_mode);
+  try {
+    let sent;
+    if (photo) {
+      if (photo.length > 2048) return res.status(400).json({ error: 'Photo reference is too long.' });
+      if (!caption || caption.length > 1024) return res.status(400).json({ error: 'Photo caption must contain 1–1024 characters.' });
+      sent = await bot.api.sendPhoto('@' + CHANNEL_USERNAME, photo, {
+        caption, ...(parse_mode ? { parse_mode } : {}),
+        disable_notification: req.body?.silent === true
+      });
+    } else {
+      if (!text || text.length > 4096) return res.status(400).json({ error: 'Post text must contain 1–4096 characters.' });
+      sent = await bot.api.sendMessage('@' + CHANNEL_USERNAME, text, {
+        ...(parse_mode ? { parse_mode } : {}),
+        disable_notification: req.body?.silent === true,
+        link_preview_options: { is_disabled: req.body?.disable_link_preview === true }
+      });
+    }
+    res.status(201).json({ ok: true, channel: '@' + CHANNEL_USERNAME, message_id: sent.message_id, date: sent.date });
+  } catch (error) {
+    console.error('Protected channel publish failed:', error.description || error.message);
+    res.status(502).json({ error: 'Telegram rejected the publication.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+  }
+});
+app.patch('/api/integrations/telegram/posts/:messageId', publisherAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Telegram bot is not configured on the server.' });
+  const messageId = publisherMessageId(req.params.messageId);
+  const kind = String(req.body?.kind || 'text');
+  const text = String(req.body?.text || '').trim();
+  const parse_mode = publisherParseMode(req.body?.parse_mode);
+  if (!messageId) return res.status(400).json({ error: 'Invalid message_id.' });
+  try {
+    if (kind === 'photo') {
+      const caption = String(req.body?.caption || '').trim();
+      if (!caption || caption.length > 1024) return res.status(400).json({ error: 'Photo caption must contain 1–1024 characters.' });
+      await bot.api.editMessageCaption('@' + CHANNEL_USERNAME, messageId, { caption, ...(parse_mode ? { parse_mode } : {}) });
+      return res.json({ ok: true, message_id: messageId, kind: 'photo' });
+    }
+    if (kind !== 'text' || !text || text.length > 4096) return res.status(400).json({ error: 'Text edit must contain 1–4096 characters and kind must be text or photo.' });
+    await bot.api.editMessageText('@' + CHANNEL_USERNAME, messageId, text, {
+      ...(parse_mode ? { parse_mode } : {}),
+      link_preview_options: { is_disabled: req.body?.disable_link_preview === true }
+    });
+    res.json({ ok: true, message_id: messageId, kind: 'text' });
+  } catch (error) {
+    console.error('Protected channel edit failed:', error.description || error.message);
+    res.status(502).json({ error: 'Telegram rejected the edit.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+  }
+});
+app.post('/api/integrations/telegram/posts/:messageId/pin', publisherAuth, async (req, res) => {
+  if (!bot) return res.status(503).json({ error: 'Telegram bot is not configured on the server.' });
+  const messageId = publisherMessageId(req.params.messageId);
+  if (!messageId) return res.status(400).json({ error: 'Invalid message_id.' });
+  try {
+    await bot.api.pinChatMessage('@' + CHANNEL_USERNAME, messageId, { disable_notification: req.body?.silent === true });
+    res.json({ ok: true, message_id: messageId, pinned: true });
+  } catch (error) {
+    console.error('Protected channel pin failed:', error.description || error.message);
+    res.status(502).json({ error: 'Telegram rejected the pin request.', details: String(error.description || error.message || 'Unknown error').slice(0, 300) });
+  }
+});
+
+
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
   etag: true,
@@ -1236,24 +1329,6 @@ app.get('/api/series/:slug', async (req, res) => {
   await refreshCatalogSlugAllowlist();
   const mobileApp=req.headers['x-yupikx-mobile-app']==='1';
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id&&!mobileApp)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel&&!mobileApp){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
-  if (req.params.slug === 'avengers-doomsday' && !mobileApp) {
-    if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @yupikxTg.' });
-    try {
-      const member = await bot.api.getChatMember('@ShriftoGrammer', webUser.id);
-      const subscribed = ['creator','administrator','member'].includes(member.status) ||
-        (member.status === 'restricted' && member.is_member);
-      if (!subscribed) {
-        await sendSubscriptionPrompt(webUser.id, 'yupikxTg', '<b>🔒 Карточка «Мстители: Судный день»</b>\n\nЧтобы открыть карточку, подпишитесь на <b>@ShriftoGrammer</b>, затем нажмите «Проверить подписку».');
-        return res.status(403).json({
-          error: 'Для доступа к карточке подпишитесь на канал @ShriftoGrammer.',
-          required_channel: 'ShriftoGrammer',
-          open_bot: true
-        });
-      }
-    } catch {
-      return res.status(503).json({ error: 'Не удалось проверить подписку на @ShriftoGrammer. Попробуйте позже.' });
-    }
-  }
   const q = await pool.query('SELECT s.*,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.slug=$1 AND s.slug=ANY($2::text[])', [req.params.slug,[...AGE_16_ALLOWED_SLUGS]]);
   if (!q.rowCount) return res.status(404).json({ error: 'Series not found' });
   if (!(await hasCatalogAgeAccess(webUser?.id, q.rows[0].min_age))) return res.status(403).json({error:Number(q.rows[0].min_age || 0) >= 18 ? 'Этот материал недоступен.' : 'Для просмотра этого сериала необходимо подтвердить возраст 16+.'});
