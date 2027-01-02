@@ -1162,7 +1162,7 @@ app.get('/api/poster/:slug', async (req, res) => {
     's3.amazonaws.com','www.youloveit.ru','cdn.moviepilot.de','tog-anime.com',
     'www.cinematerial.com','www.universalpicturesathome.com','gatewayfilmcenter.org',
     'www.imdb.com','medium.com','www.limitedruns.com','www.hoyts.com.au',
-    'egy.voxcinemas.com','www.themoviedb.org'
+    'egy.voxcinemas.com','www.themoviedb.org','pics.filmaffinity.com','filmaffinity.com','static.filmin.es','www.filmin.es','maousama-anime.com'
   ]);
   try {
     const result = await pool.query('SELECT poster_source_url,poster_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
