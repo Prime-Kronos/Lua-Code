@@ -29,7 +29,7 @@ app.use((req, res, next) => {
 const PORT = process.env.PORT || 10000;
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const APP_URL = process.env.APP_URL || '';
-const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'Yupikex_tg').replace(/^@/, '').toLowerCase();
+const CHANNEL_USERNAME = (process.env.YUPIKX_CHANNEL || 'yupikxTg').replace(/^@/, '').toLowerCase();
 const ADMIN_IDS = new Set((process.env.ADMIN_IDS || '').split(',').map(x => x.trim()).filter(Boolean));
 const OWNER_USERNAME = 'rost1ksofficial';
 const AGE_16_ALLOWED_SLUGS = new Set([
@@ -436,6 +436,7 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS episodes_season_idx ON episodes(season_id);
     CREATE INDEX IF NOT EXISTS imports_status_idx ON media_imports(status, created_at DESC);
   `);
+  await pool.query('UPDATE app_settings SET required_channel=$1, updated_at=NOW() WHERE id=1', [CHANNEL_USERNAME]);
 }
 
 
@@ -510,13 +511,13 @@ async function saveUser(user) {
     [user.id, user.username || null, user.first_name || '', user.last_name || '', user.photo_url || null]);
 }
 const BOT_CONTENT_DEFAULTS = {
-  welcome_main: '<b>YUPIKX LIBRARY</b>\n\nДобро пожаловать в библиотеку!\n\n<blockquote>Сериалы, избранное и получение доступных серий — в одном месте.</blockquote>\n\n<b>Как это работает</b>\n1. Откройте каталог и выберите сериал.\n2. Добавьте понравившиеся проекты в избранное.\n3. Запросите доступную серию — бот отправит её вам в Telegram.\n\n<b>Зачем нужен бот?</b>\nЧерез него открывается библиотека, приходят запрошенные серии и важные уведомления.\n\nНовости и обновления публикуются в <a href="https://t.me/Yupikex_tg">официальном канале Yupikx</a>.' ,
+  welcome_main: '<b>YUPIKX LIBRARY</b>\n\nДобро пожаловать в библиотеку!\n\n<blockquote>Сериалы, избранное и получение доступных серий — в одном месте.</blockquote>\n\n<b>Как это работает</b>\n1. Откройте каталог и выберите сериал.\n2. Добавьте понравившиеся проекты в избранное.\n3. Запросите доступную серию — бот отправит её вам в Telegram.\n\n<b>Зачем нужен бот?</b>\nЧерез него открывается библиотека, приходят запрошенные серии и важные уведомления.\n\nНовости и обновления публикуются в <a href="https://t.me/yupikxTg">официальном канале Yupikx</a>.' ,
   welcome_sub: '<b>YUPIKX LIBRARY</b>\n\nДобро пожаловать!\n\n<blockquote>Каталог сериалов, избранное и новые серии — в одном месте.</blockquote>\n\nЧтобы открыть библиотеку, подпишитесь на <b>@{channel}</b>, затем нажмите «Проверить подписку».\n\nБот нужен для запуска библиотеки, получения запрошенных серий и уведомлений.',
   video_caption: '🦉 {series} · Серия {number}\n{title}',
   button_previous: '⬅️ Предыдущий', button_next: 'Следующий ➡️', button_like: '👍 Лайк',
   button_dislike: '👎 Дизлайк', button_share: '↗️ Поделиться', button_open: '🦉 Открыть библиотеку',
   button_channel: '📢 Официальный канал', button_subscribe: '📢 Подписаться на канал',
-  button_check: '↻ Проверить подписку', button_chat: '💬 Чат Yupikx'
+  button_check: '↻ Проверить подписку'
 };
 async function hasAge16Access(userId) {
   if (!userId) return false;
@@ -844,14 +845,13 @@ async function subscriptionState(userId){
     const botUsername = bot.botInfo?.username || 'YupikxLibary_bot';
     const referralLink = 'https://t.me/' + botUsername + '?start=ref_' + ctx.from.id;
     const shareLink = 'https://t.me/share/url?url=' + encodeURIComponent(referralLink) + '&text=' + encodeURIComponent('🦉 Загляни в Yupikx Library — фильмы, сериалы и аниме в Telegram!');
-    kb.url(await getBotContent('button_chat'),'https://t.me/c/1481416214/419965').row()
-      .url('🎁 Пригласить друга', shareLink).row()
-      .url(await getBotContent('button_channel'),'https://t.me/ShriftoGrammer');
+    kb.url('🎁 Пригласить друга', shareLink).row()
+      .url(await getBotContent('button_channel'),'https://t.me/yupikxTg');
     const message=fillBotContent(await getBotContent('welcome_main'), { name: ctx.from.first_name || '' })
-      .replaceAll('https://t.me/Yupikex_tg','https://t.me/ShriftoGrammer');
+      .replaceAll('https://t.me/Yupikex_tg','https://t.me/yupikxTg');
     return sendStart(() => sendWelcome(message,{reply_markup:kb}));
   });
-  bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);const botUsername=bot.botInfo?.username||'YupikxLibary_bot';const referralLink='https://t.me/'+botUsername+'?start=ref_'+ctx.from.id;const shareLink='https://t.me/share/url?url='+encodeURIComponent(referralLink)+'&text='+encodeURIComponent('🦉 Загляни в Yupikx Library — фильмы, сериалы и аниме в Telegram!');kb.url('🎁 Пригласить друга',shareLink).row().url(await getBotContent('button_channel'),'https://t.me/ShriftoGrammer');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
+  bot.callbackQuery('check_yupikx_sub',async ctx=>{const sub=await subscriptionState(ctx.from.id);if(sub.subscribed){await ctx.answerCallbackQuery({text:'Подписка подтверждена!'});const kb=new InlineKeyboard();if(APP_URL)kb.webApp(await getBotContent('button_open'),APP_URL);const botUsername=bot.botInfo?.username||'YupikxLibary_bot';const referralLink='https://t.me/'+botUsername+'?start=ref_'+ctx.from.id;const shareLink='https://t.me/share/url?url='+encodeURIComponent(referralLink)+'&text='+encodeURIComponent('🦉 Загляни в Yupikx Library — фильмы, сериалы и аниме в Telegram!');kb.url('🎁 Пригласить друга',shareLink).row().url(await getBotContent('button_channel'),'https://t.me/yupikxTg');return ctx.reply('✅ Подписка подтверждена! Теперь можно открыть библиотеку.',{reply_markup:kb});}await ctx.answerCallbackQuery({text:sub.unavailable?'Не удалось проверить канал. Попробуйте позже.':'Подписка пока не найдена. Сначала подпишитесь на канал.',show_alert:true});});
   bot.callbackQuery('render:wake', async ctx => {
     const chatId = ctx.callbackQuery.message?.chat?.id;
     const messageId = ctx.callbackQuery.message?.message_id;
@@ -1237,13 +1237,13 @@ app.get('/api/series/:slug', async (req, res) => {
   const mobileApp=req.headers['x-yupikx-mobile-app']==='1';
   const cfg=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');const requiredChannel=String(cfg.rows[0]?.required_channel||'');const webUser=verifyTelegramInitData(req.headers['x-telegram-init-data']);if(requiredChannel&&!webUser?.id&&!mobileApp)return res.status(401).json({error:'Откройте библиотеку через Telegram-бота @YupikxLibary_bot.'});if(requiredChannel&&!mobileApp){try{const m=await bot.api.getChatMember('@'+requiredChannel,webUser.id);if(!(['creator','administrator','member'].includes(m.status)||(m.status==='restricted'&&m.is_member))){await sendSubscriptionPrompt(webUser.id,requiredChannel);return res.status(403).json({error:'Для доступа к библиотеке подпишитесь на канал @'+requiredChannel+'.',required_channel:requiredChannel,open_bot:true});}}catch{return res.status(503).json({error:'Не удалось проверить подписку. Попробуйте позже.'});}}
   if (req.params.slug === 'avengers-doomsday' && !mobileApp) {
-    if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @ShriftoGrammer.' });
+    if (!webUser?.id) return res.status(401).json({ error: 'Откройте карточку через Telegram, затем подпишитесь на @yupikxTg.' });
     try {
       const member = await bot.api.getChatMember('@ShriftoGrammer', webUser.id);
       const subscribed = ['creator','administrator','member'].includes(member.status) ||
         (member.status === 'restricted' && member.is_member);
       if (!subscribed) {
-        await sendSubscriptionPrompt(webUser.id, 'ShriftoGrammer', '<b>🔒 Карточка «Мстители: Судный день»</b>\n\nЧтобы открыть карточку, подпишитесь на <b>@ShriftoGrammer</b>, затем нажмите «Проверить подписку».');
+        await sendSubscriptionPrompt(webUser.id, 'yupikxTg', '<b>🔒 Карточка «Мстители: Судный день»</b>\n\nЧтобы открыть карточку, подпишитесь на <b>@ShriftoGrammer</b>, затем нажмите «Проверить подписку».');
         return res.status(403).json({
           error: 'Для доступа к карточке подпишитесь на канал @ShriftoGrammer.',
           required_channel: 'ShriftoGrammer',
@@ -2049,7 +2049,7 @@ app.get('/api/admin/overview',adminAuth,async(_req,res)=>{
 app.get('/api/admin/settings',adminAuth,async(_req,res)=>{const q=await pool.query('SELECT required_channel FROM app_settings WHERE id=1');res.json({required_channel:q.rows[0]?.required_channel||''});});
 app.put('/api/admin/settings',adminAuth,async(req,res)=>{
  const channel=String(req.body?.required_channel||'').trim().replace(/^@/,'').replace(/^https?:\/\/(www\.)?t\.me\//i,'').replace(/\/$/,'');
- if(channel&&!/^[a-zA-Z0-9_]{5,32}$/.test(channel))return res.status(400).json({error:'Укажите публичный @username, например Yupikex_tg.'});
+ if(channel&&!/^[a-zA-Z0-9_]{5,32}$/.test(channel))return res.status(400).json({error:'Укажите публичный @username, например yupikxTg.'});
  if(channel){try{await bot.api.getChat('@'+channel);}catch{return res.status(400).json({error:'Канал не найден. Проверьте @username и добавьте бота администратором канала.'});}}
  await pool.query('UPDATE app_settings SET required_channel=$1,updated_at=NOW() WHERE id=1',[channel]);res.json({ok:true,required_channel:channel});
 });
