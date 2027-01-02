@@ -69,6 +69,8 @@ function renderBoard() {
     el.dataset.file = file; el.dataset.rank = rank;
     el.setAttribute('aria-label', (p ? (p.color === 'w' ? 'Белая ' : 'Чёрная ') + ({k:'король',q:'ферзь',r:'ладья',b:'слон',n:'конь',p:'пешка'}[p.type]) : 'Пустая клетка') + ' ' + file + rank);
     if (p) el.innerHTML = '<span class="' + p.color + '">' + glyph[p.color + p.type] + '</span>';
+    if (ff.indexOf(file) === 0) { const coord = document.createElement('span'); coord.className = 'coord-rank'; coord.textContent = rank; el.append(coord); }
+    if (rr.indexOf(rank) === rr.length - 1) { const coord = document.createElement('span'); coord.className = 'coord-file'; coord.textContent = file; el.append(coord); }
     if (selected === sq) el.classList.add('selected');
     const move = legal.find(m => m.to === sq);
     if (move) el.classList.add('legal');
