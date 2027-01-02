@@ -136,7 +136,8 @@ function reviewMove(move, beforeWhite, beforeBlack) {
   else if(gained>=900){grade='Отличный';note='Выигран ферзь соперника.';}
   else if(gained>=500){grade='Отличный';note='Выиграна ладья соперника.';}
   else if(gained>=300){grade='Хороший';note='Выиграна лёгкая фигура соперника.';}
-  else if(attacked && ['q','r','b','n'].includes(move.piece)){grade='Зевок?';note='Соперник может взять фигуру на '+move.to+'. Это тактическое предупреждение, проверь возможный размен.';}\n  else if(attacked && ownLoss===0){grade='Неточность';note='Пешка на '+move.to+' находится под ударом.';}
+  else if(attacked && ['q','r','b','n'].includes(move.piece)){grade='Зевок?';note='Соперник может взять фигуру на '+move.to+'. Это тактическое предупреждение, проверь возможный размен.';}
+  else if(attacked && ownLoss===0){grade='Неточность';note='Пешка на '+move.to+' находится под ударом.';}
   else if(ownLoss>=(pieceValue[move.piece]||100)){grade='Зевок';note='После ответа соперник забрал фигуру без компенсации.';}
   else if(move.captured){grade='Хороший';note='Размен: взята фигура соперника.';}
   else if(move.san?.includes('O-O')){grade='Хороший';note='Рокировка: король уходит в безопасность.';}
