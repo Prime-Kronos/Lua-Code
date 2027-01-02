@@ -2505,3 +2505,5 @@ body.yx-video-fullscreen{overflow:hidden!important}
 
 /* Standalone app downloads and Picture-in-Picture controls */
 #downloadsView .offline-library{margin-top:0}#downloadsView #yxOfflineRefresh{display:block;margin-top:16px}.yx-controls #yxPipToggle{font-size:18px;font-weight:800}
+
+.yx-controls #yxPlaybackRate{max-width:68px;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:#171719;color:#fff;padding:0 5px;font-size:11px;font-weight:700}.yx-controls #yxPlaybackRate option{background:#171719;color:#fff}
