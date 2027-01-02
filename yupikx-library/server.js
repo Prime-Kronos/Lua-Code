@@ -1139,7 +1139,8 @@ app.get('/api/poster/:slug', async (req, res) => {
     for (const candidate of candidates) {
       let target;
       try { target = new URL(candidate); } catch { continue; }
-      if (target.protocol !== 'https:' || !allowedHosts.has(target.hostname)) continue;
+      const allowHttpPosterHosts = new Set(['www.impawards.com','impawards.com']);
+      if ((target.protocol !== 'https:' && !(target.protocol === 'http:' && allowHttpPosterHosts.has(target.hostname))) || !allowedHosts.has(target.hostname)) continue;
       let upstream = null;
       for (let hop=0; hop<4; hop++) {
         try {
@@ -1153,10 +1154,9 @@ app.get('/api/poster/:slug', async (req, res) => {
           const location = upstream.headers.get('location');
           if (!location) { upstream = null; break; }
           try { target = new URL(location,target); } catch { upstream = null; break; }
-          // Some approved poster hosts issue an HTTPS-to-HTTP redirect for the same image.
-          // Upgrade that same allowlisted host back to HTTPS rather than following insecure HTTP.
-          if (target.protocol === 'http:' && allowedHosts.has(target.hostname)) target.protocol = 'https:';
-          if (target.protocol !== 'https:' || !allowedHosts.has(target.hostname)) { upstream = null; break; }
+          // IMP Awards permanently redirects these public poster images to HTTP.
+          // Permit HTTP only for that exact allowlisted image host; all other sources stay HTTPS-only.
+          if ((target.protocol !== 'https:' && !(target.protocol === 'http:' && allowHttpPosterHosts.has(target.hostname))) || !allowedHosts.has(target.hostname)) { upstream = null; break; }
           continue;
         }
         break;
