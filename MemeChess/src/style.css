@@ -112,3 +112,26 @@ button{-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px 
 .coord-file{right:4px;bottom:4px;color:var(--coord-color)}
 .square.dark{--coord-color:#eeeed2}.square.light{--coord-color:#769656}
 @media(max-width:600px){.coord-rank,.coord-file{font-size:8px;top:3px;left:3px}.coord-file{top:auto;left:auto;right:3px;bottom:3px}}
+
+
+/* Vector-piece board and polished play surface */
+.piece-svg{width:82%;height:82%;display:block;overflow:visible;filter:drop-shadow(0 2px 1px #0005);transition:transform .12s ease,filter .12s ease;pointer-events:none}
+.square:hover .piece-svg{transform:translateY(-2px);filter:drop-shadow(0 4px 2px #0005)}
+.piece-white{filter:drop-shadow(0 1px 1px #35352d) drop-shadow(0 2px 1px #0004)}
+.piece-black{filter:drop-shadow(0 1px 1px #fff3) drop-shadow(0 2px 1px #0006)}
+.square{overflow:hidden;isolation:isolate}
+.square.selected{z-index:1;box-shadow:inset 0 0 0 4px #f4ed61!important}
+.square.legal:after{z-index:0;box-shadow:0 1px 3px #0003}
+.square.capture:after{z-index:0;box-shadow:inset 0 0 0 2px #20251b44}
+.coord-rank,.coord-file{font-weight:800;text-shadow:0 1px 1px #ffffff45}
+.board-frame{background:#171815;padding:5px;border-radius:7px;box-shadow:0 14px 35px #0006,0 0 0 1px #ffffff20}
+.board{border-radius:3px;overflow:hidden}
+.game-panel{position:relative}.game-head{align-items:center}.game-sub{color:#a8c985!important}
+#opponent{margin-left:auto}#opponent span{display:flex;align-items:center;gap:8px}
+#opponent span:before{content:'♟';font-size:17px;color:#b7d98e}
+.game-controls{align-items:stretch}.game-controls button{min-height:44px}
+#reset{min-width:155px}#status{border-left:3px solid #86b653}
+.info-panel{position:relative;overflow:hidden}
+.info-panel:before{content:'';position:absolute;left:0;top:0;width:100%;height:3px;background:linear-gradient(90deg,#81b64c,#d1ad60,transparent)}
+.turn-pill{box-shadow:inset 0 1px #ffffff12}
+@media(max-width:600px){.piece-svg{width:88%;height:88%}.board-frame{padding:3px;border-radius:5px}#opponent{min-height:39px}.game-controls button{min-width:0}#reset{min-width:0}}
