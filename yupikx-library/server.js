@@ -1153,6 +1153,9 @@ app.get('/api/poster/:slug', async (req, res) => {
           const location = upstream.headers.get('location');
           if (!location) { upstream = null; break; }
           try { target = new URL(location,target); } catch { upstream = null; break; }
+          // Some approved poster hosts issue an HTTPS-to-HTTP redirect for the same image.
+          // Upgrade that same allowlisted host back to HTTPS rather than following insecure HTTP.
+          if (target.protocol === 'http:' && allowedHosts.has(target.hostname)) target.protocol = 'https:';
           if (target.protocol !== 'https:' || !allowedHosts.has(target.hostname)) { upstream = null; break; }
           continue;
         }
