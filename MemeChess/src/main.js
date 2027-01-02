@@ -66,6 +66,8 @@ function renderBoard() {
   for (const rank of rr) for (const file of ff) {
     const sq = file + rank, p = chess.get(sq), el = document.createElement('button');
     el.className = 'square ' + ((files.indexOf(file) + Number(rank)) % 2 === 0 ? 'light' : 'dark');
+    el.dataset.file = file; el.dataset.rank = rank;
+    el.setAttribute('aria-label', (p ? (p.color === 'w' ? 'Белая ' : 'Чёрная ') + ({k:'король',q:'ферзь',r:'ладья',b:'слон',n:'конь',p:'пешка'}[p.type]) : 'Пустая клетка') + ' ' + file + rank);
     if (p) el.innerHTML = '<span class="' + p.color + '">' + glyph[p.color + p.type] + '</span>';
     if (selected === sq) el.classList.add('selected');
     const move = legal.find(m => m.to === sq);
@@ -104,7 +106,7 @@ function updateStudy() {
   const shown = activeOpening.moves.slice(0, practiceIndex);
   $('#study-progress').textContent = 'Ходы: ' + practiceIndex + ' / ' + activeOpening.moves.length + (shown.length ? ' · ' + shown.join(' ') : '');
   $('#study-next').disabled = practiceIndex >= activeOpening.moves.length;
-  $('#study-next').textContent = practiceIndex >= activeOpening.moves.length ? 'Дебют пройден ✓' : 'Следующий ход →';
+  $('#study-next').innerHTML = practiceIndex >= activeOpening.moves.length ? '<span>Дебют пройден</span><span aria-hidden="true">✓</span>' : '<span>Следующий ход</span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
 }
 function resetStudy() { if (!activeOpening) return; chess.reset(); practiceIndex = 0; selected = null; legal = []; renderBoard(); updateStudy(); }
 function nextStudyMove() {
