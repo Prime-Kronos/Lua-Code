@@ -56,7 +56,7 @@ function playBot() {
       }).sort((a,b) => a.score-b.score);
       chosen = ranked[Math.floor(Math.random()*Math.min(4,ranked.length))].move;
     }
-    chess.move({from:chosen.from,to:chosen.to,...(chosen.promotion ? {promotion:chosen.promotion} : {})});
+    const beforeWhite=materialTotal('w'), beforeBlack=materialTotal('b'); const played=chess.move({from:chosen.from,to:chosen.to,...(chosen.promotion ? {promotion:chosen.promotion} : {})}); reviewMove(played,beforeWhite,beforeBlack);
     botThinking = false;
     renderBoard();
     if (!chess.isGameOver()) $('#status').textContent = 'Твой ход. Бот играет чёрными.';
@@ -136,7 +136,7 @@ function reviewMove(move, beforeWhite, beforeBlack) {
   else if(gained>=900){grade='Отличный';note='Выигран ферзь соперника.';}
   else if(gained>=500){grade='Отличный';note='Выиграна ладья соперника.';}
   else if(gained>=300){grade='Хороший';note='Выиграна лёгкая фигура соперника.';}
-  else if(attacked && ownLoss===0){grade='Неточность';note='Фигура на '+move.to+' находится под ударом. Проверь, защищена ли она.';}
+  else if(attacked && ['q','r','b','n'].includes(move.piece)){grade='Зевок?';note='Соперник может взять фигуру на '+move.to+'. Это тактическое предупреждение, проверь возможный размен.';}\n  else if(attacked && ownLoss===0){grade='Неточность';note='Пешка на '+move.to+' находится под ударом.';}
   else if(ownLoss>=(pieceValue[move.piece]||100)){grade='Зевок';note='После ответа соперник забрал фигуру без компенсации.';}
   else if(move.captured){grade='Хороший';note='Размен: взята фигура соперника.';}
   else if(move.san?.includes('O-O')){grade='Хороший';note='Рокировка: король уходит в безопасность.';}
@@ -194,7 +194,7 @@ function renderBoard() {
 function tap(sq) {
   if (botThinking || (botEnabled && chess.turn() !== 'w') || chess.isGameOver()) return;
   if (selected && legal.some(m => m.to === sq)) {
-    try { chess.move({from:selected,to:sq,promotion:'q'}); } catch {}
+    try { const beforeWhite=materialTotal('w'), beforeBlack=materialTotal('b'); const played=chess.move({from:selected,to:sq,promotion:'q'}); reviewMove(played,beforeWhite,beforeBlack); } catch {}
     selected = null; legal = []; renderBoard(); if (botEnabled && !chess.isGameOver()) playBot(); return;
   }
   const p = chess.get(sq);
