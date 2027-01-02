@@ -56,7 +56,13 @@ public class OfflineDownloadsPlugin extends Plugin {
         String url = call.getString("url");
         String title = call.getString("title", "Yupikx episode");
         String episodeId = call.getString("episodeId");
-        if (url == null || episodeId == null || !url.startsWith("https://yupikx-library.onrender.com/")) {
+        Uri parsedUrl = url == null ? null : Uri.parse(url);
+        if (url == null || episodeId == null || parsedUrl == null
+                || !"https".equals(parsedUrl.getScheme())
+                || !"yupikx-library.onrender.com".equals(parsedUrl.getHost())
+                || parsedUrl.getPort() != -1
+                || parsedUrl.getPath() == null
+                || !parsedUrl.getPath().matches("/api/episodes/[0-9]+/stream")) {
             call.reject("Недопустимый адрес загрузки.");
             return;
         }
@@ -109,8 +115,9 @@ public class OfflineDownloadsPlugin extends Plugin {
                 item.put("downloadedBytes", soFar);
                 item.put("totalBytes", total);
                 item.put("reason", reason);
-                Uri uri = status == DownloadManager.STATUS_SUCCESSFUL ? dm.getUriForDownloadedFile(id) : null;
-                if (uri != null) item.put("uri", uri.toString());
+                String localUri = status == DownloadManager.STATUS_SUCCESSFUL
+                    ? cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI)) : null;
+                if (localUri != null) item.put("uri", localUri);
                 items.put(item);
             }
         }
