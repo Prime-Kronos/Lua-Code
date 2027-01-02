@@ -1115,28 +1115,63 @@ app.post('/api/age-confirm', telegramAuth, async (req,res) => {
   }
 });
 app.get('/api/poster/:slug', async (req, res) => {
+  const allowedHosts = new Set([
+    'www.impawards.com','impawards.com','upload.wikimedia.org','a.storyblok.com',
+    'image.tmdb.org','media.themoviedb.org','m.media-amazon.com','cdn.posteritati.com',
+    'images.justwatch.com','resizing.flixster.com','images.contentstack.io','images.plex.tv',
+    'filmartgallery.com','tonikawa.com','lumiere-a.akamaihd.net','contents.oricon.co.jp',
+    'assets.voxcinemas.com','miro.medium.com','press.cdn.cdpr.app','i0.wp.com',
+    'artworks.thetvdb.com','cdn.myanimelist.net','www.crank-in.net','glitchproductions.store',
+    'www.moviemeter.nl','sickflix.net','fr.web.img2.acsta.net','disney.images.edge.bamgrid.com',
+    'cdn1.naekranie.pl','fr.web.img3.acsta.net',
+    'homepage-prod-805037111624-ap-northeast-2-an.s3.ap-northeast-2.amazonaws.com',
+    'ponycanyon.us','img.anmosugoi.com','www.laughingplace.com','media.services.cinergy.ch',
+    'horimiya-anime.com','cdn.hk01.com','ixbt.online','avatars.mds.yandex.net',
+    's3.amazonaws.com','www.youloveit.ru','cdn.moviepilot.de','tog-anime.com',
+    'www.cinematerial.com','www.universalpicturesathome.com','gatewayfilmcenter.org',
+    'www.imdb.com','medium.com','www.limitedruns.com','www.hoyts.com.au',
+    'egy.voxcinemas.com','www.themoviedb.org'
+  ]);
   try {
-    const result = await pool.query('SELECT poster_source_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
-    if (!result.rowCount || !result.rows[0].poster_source_url) return res.sendStatus(404);
-    const posterUrl = new URL(result.rows[0].poster_source_url);
-    const allowedHosts = new Set(['www.impawards.com','impawards.com','upload.wikimedia.org','a.storyblok.com']);
-    if (posterUrl.protocol !== 'https:' || !allowedHosts.has(posterUrl.hostname)) return res.sendStatus(404);
-    const upstream = await fetch(posterUrl.toString(), {
-      headers: { 'User-Agent': 'YupikxLibrary/1.0 (+https://yupikx-library.onrender.com)', 'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
-      signal: AbortSignal.timeout(12000)
-    });
-    if (!upstream.ok) return res.sendStatus(502);
-    const type = upstream.headers.get('content-type') || '';
-    if (!type.toLowerCase().startsWith('image/')) return res.sendStatus(502);
-    const bytes = Buffer.from(await upstream.arrayBuffer());
-    if (!bytes.length || bytes.length > 8 * 1024 * 1024) return res.sendStatus(502);
-    res.set({
-      'Content-Type': type,
-      'Content-Length': String(bytes.length),
-      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
-      'X-Content-Type-Options': 'nosniff'
-    });
-    return res.status(200).send(bytes);
+    const result = await pool.query('SELECT poster_source_url,poster_url FROM series WHERE slug=$1 LIMIT 1', [req.params.slug]);
+    if (!result.rowCount) return res.sendStatus(404);
+    const candidates = [...new Set([result.rows[0].poster_source_url,result.rows[0].poster_url].filter(Boolean))];
+    for (const candidate of candidates) {
+      let target;
+      try { target = new URL(candidate); } catch { continue; }
+      if (target.protocol !== 'https:' || !allowedHosts.has(target.hostname)) continue;
+      let upstream = null;
+      for (let hop=0; hop<4; hop++) {
+        try {
+          upstream = await fetch(target.toString(), {
+            redirect: 'manual',
+            headers: { 'User-Agent': 'YupikxLibrary/1.0 (+https://yupikx-library.onrender.com)', 'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8' },
+            signal: AbortSignal.timeout(12000)
+          });
+        } catch { upstream = null; break; }
+        if ([301,302,303,307,308].includes(upstream.status)) {
+          const location = upstream.headers.get('location');
+          if (!location) { upstream = null; break; }
+          try { target = new URL(location,target); } catch { upstream = null; break; }
+          if (target.protocol !== 'https:' || !allowedHosts.has(target.hostname)) { upstream = null; break; }
+          continue;
+        }
+        break;
+      }
+      if (!upstream?.ok) continue;
+      const type = upstream.headers.get('content-type') || '';
+      if (!type.toLowerCase().startsWith('image/')) continue;
+      const bytes = Buffer.from(await upstream.arrayBuffer());
+      if (!bytes.length || bytes.length > 8 * 1024 * 1024) continue;
+      res.set({
+        'Content-Type': type,
+        'Content-Length': String(bytes.length),
+        'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      return res.status(200).send(bytes);
+    }
+    return res.sendStatus(404);
   } catch (error) {
     console.error('Poster proxy failed:', req.params.slug, error.message);
     return res.sendStatus(502);
@@ -1230,6 +1265,15 @@ app.get('/api/series/:slug', async (req, res) => {
   res.json({ series: q.rows[0], seasons: seasons.rows, episodes: episodes.rows });
 });
 
+app.get('/api/guest/releases', async (_req,res) => {
+  const q=await pool.query(`SELECT s.title AS series_title,s.slug,e.title AS episode_title,e.episode_number,se.season_number,e.release_at
+    FROM episodes e JOIN seasons se ON se.id=e.season_id JOIN series s ON s.id=se.series_id
+    LEFT JOIN catalogs c ON c.id=s.catalog_id
+    WHERE e.published=true AND e.release_at>NOW() AND e.release_at<=NOW()+INTERVAL '45 days'
+      AND s.slug=ANY($1::text[]) AND COALESCE(c.min_age,0)<16
+    ORDER BY e.release_at ASC LIMIT 30`,[[...AGE_16_ALLOWED_SLUGS]]);
+  res.json({releases:q.rows,guest:true});
+});
 app.get('/api/releases', telegramAuth, async (req,res) => {
   const allowed=await hasAge16Access(req.telegramUser.id);
   const q=await pool.query(`SELECT s.title AS series_title,s.slug,e.title AS episode_title,e.episode_number,se.season_number,e.release_at
@@ -1239,6 +1283,19 @@ app.get('/api/releases', telegramAuth, async (req,res) => {
       AND s.slug=ANY($1::text[]) AND (COALESCE(c.min_age,0)<16 OR (COALESCE(c.min_age,0)<18 AND $2::boolean))
     ORDER BY e.release_at ASC LIMIT 30`,[[...AGE_16_ALLOWED_SLUGS],allowed]);
   res.json({releases:q.rows});
+});
+app.get('/api/guest/series/:id/reviews', async (req,res) => {
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Некорректная карточка.'});
+  const series=await pool.query('SELECT s.id,COALESCE(c.min_age,0) AS min_age FROM series s LEFT JOIN catalogs c ON c.id=s.catalog_id WHERE s.id=$1 AND s.slug=ANY($2::text[])',[id,[...AGE_16_ALLOWED_SLUGS]]);
+  if(!series.rowCount||Number(series.rows[0].min_age||0)>=16)return res.status(404).json({error:'Отзывы для этой карточки недоступны в гостевом режиме.'});
+  const [stats,reviews]=await Promise.all([
+    pool.query("SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM series_reviews WHERE series_id=$1 AND status<>'rejected'",[id]),
+    pool.query(`SELECT r.rating,r.body,r.created_at,COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Пользователь Yupikx') AS display_name
+      FROM series_reviews r JOIN users u ON u.telegram_id=r.user_id
+      WHERE r.series_id=$1 AND r.status='approved' AND r.body<>'' ORDER BY r.created_at DESC LIMIT 30`,[id])
+  ]);
+  res.json({average:stats.rows[0]?.average||0,count:stats.rows[0]?.count||0,reviews:reviews.rows,guest:true});
 });
 app.get('/api/series/:id/reviews', telegramAuth, async (req,res) => {
   const id=Number(req.params.id);
@@ -1294,6 +1351,13 @@ async function communityModerator(userId) {
   const q=await pool.query('SELECT 1 FROM admin_users WHERE telegram_id=$1',[userId]);
   return q.rowCount>0;
 }
+app.get('/api/guest/community', async (_req,res) => {
+  const q=await pool.query(`SELECT p.id,p.body,p.created_at,
+      COALESCE(NULLIF(u.first_name,''),NULLIF(u.username,''),'Участник') AS display_name
+    FROM community_posts p JOIN users u ON u.telegram_id=p.user_id
+    WHERE p.status='visible' ORDER BY p.created_at DESC LIMIT 100`);
+  res.json({posts:q.rows.map(p=>({...p,is_mine:false,reported:false})),warnings:0,banned:false,moderator:false,guest:true});
+});
 app.get('/api/community', telegramAuth, async (req,res) => {
   const [ban,warnings,posts,moderator]=await Promise.all([
     pool.query('SELECT reason,banned_at FROM community_bans WHERE user_id=$1',[req.telegramUser.id]),
@@ -1878,6 +1942,13 @@ app.get('/api/progress', telegramAuth, async (req,res) => {
     JOIN seasons se ON se.id=e.season_id WHERE wp.user_id=$1 AND s.slug=ANY($2::text[])
     ORDER BY wp.updated_at DESC LIMIT 20`,[req.telegramUser.id,[...AGE_16_ALLOWED_SLUGS]]);
   res.json({progress:q.rows});
+});
+app.get('/api/guest/requests', async (_req,res) => {
+  const q=await pool.query(`SELECT r.id,r.title,r.details,r.status,r.created_at,
+    COUNT(v.user_id)::int AS votes
+    FROM content_requests r LEFT JOIN request_votes v ON v.request_id=r.id
+    GROUP BY r.id ORDER BY CASE r.status WHEN 'open' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 60`);
+  res.json({requests:q.rows.map(r=>({...r,voted:false})),guest:true});
 });
 app.get('/api/requests', telegramAuth, async (req,res) => {
   const q=await pool.query(`SELECT r.id,r.title,r.details,r.status,r.created_at,
